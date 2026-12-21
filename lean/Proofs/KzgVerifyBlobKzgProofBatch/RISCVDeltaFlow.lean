@@ -1,3 +1,4 @@
+import Proofs.KzgVerifyImpl.RISCVFixed
 import Proofs.KzgVerifyImpl.RISCVAmbient
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVLinearFlow
 
@@ -40,14 +41,18 @@ theorem negateScalar (accept : Contains child (Preparing ctx)) (g : Rights ctx s
   have img : TextImage Crypto.KzgFrNeg.riscvInstructions (Negate.target ctx) s :=
     ⟨site.access.code,site.access.executable⟩
   have path := Walk.poly img Crypto.Kzg.VerifyImpl.RISCV64.Stages.negate_image run
-  exact .walk g path (fun env {_ _ _ _ _} way => accept env (.neg run way))
+  exact .walk g ⟨Crypto.KzgFrNeg.RISCV64.native_registers s 3 (by decide),
+    Crypto.KzgFrNeg.RISCV64.native_registers s 4 (by decide)⟩ path (fun env {_ _ _ _ _} way => accept env (.neg run way))
 
 theorem canonicalScalar {v : Crypto.Kzg.FrCanonical.RISCV64.Invocation (Canonical.target ctx)}
     (accept : Contains child (Preparing ctx)) (g : Rights ctx v.cpu)
     (run : Serial v ops t) :
     Flow ctx child v.cpu (nativeEvents ops) t := by
   have path := Crypto.Kzg.VerifyImpl.RISCV64.Stages.canon_walk v run.path
-  exact .walk g path (fun env {_ _ _ _ _} way => accept env (.canon v run way))
+  have fixed : Crypto.BlsXmd.RISCV64.Plain v.cpu t := by
+    obtain ⟨_,_,_,_,_,rfl⟩ := run.path
+    exact Crypto.Kzg.VerifyImpl.RISCV64.Stages.canonical_fixed v
+  exact .walk g fixed path (fun env {_ _ _ _ _} way => accept env (.canon v run way))
 
 theorem prepareDifference {tr : Delta.PrepTrace} (accept : Contains child (Preparing ctx))
     (g : Rights ctx s) (h : Delta.Prepare ctx r n i s tr t) :

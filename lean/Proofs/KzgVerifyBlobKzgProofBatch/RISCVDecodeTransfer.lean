@@ -65,10 +65,10 @@ theorem Landing.close (h : Landing ctx child env tick m s x r n y)
   have stage : Validate.Stage r ctx.profile ctx.base s (PointArgs.log r.proof s) es u :=
     .call (ctx := env) (tick := tick + (launchLog r s).length)
       start valid h.start i.call i.inside h.moved walk
-  obtain ⟨path,live,access,_,_⟩ := walk.resume h.start valid i.call i.inside h.moved
+  obtain ⟨path,live,access,result,_⟩ := walk.resume h.start valid i.call i.inside h.moved
   have rights := patched i.call i.inside h.moved walk.callRun h.front.rights
   refine ⟨u,stage,h.front.append ?_⟩
-  refine ⟨?_,live,walk.callRun.system,access,rights⟩
+  refine ⟨?_,live,walk.callRun.system,access,rights,⟨result.gp,result.tp⟩⟩
   rw [← h.actual]
   exact .call (accept env (.point h.start.enter.2.1.pc path))
 

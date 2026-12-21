@@ -38,7 +38,7 @@ theorem encoding {y : Bool} (accept : Contains child (Encoding ctx)) (g : Rights
   obtain ⟨_,c,v,run⟩ := leg
   have setup := Flow.wrapper (child := child) g run.entry
   have path := EncodeArgs.resume run.callRun
-  exact setup.append (.linked setup.next path (fun env {_ _ _} r => accept env (.field r)))
+  exact setup.append (.linked setup.next (.abi run.callRun.result.abi) path (fun env {_ _ _} r => accept env (.field r)))
 
 theorem transfer {r : PointRow} (g : Rights ctx s) (h : Records.Transfer ctx r s ops t) :
     Flow ctx child s ops t := by

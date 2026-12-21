@@ -38,7 +38,9 @@ theorem multiply {c : Invocation (WeightStage.target ctx p)}
   have image : TextImage Crypto.Kzg.FrMul.riscvInstructions (WeightStage.target ctx p) c.cpu :=
     ⟨c.code,c.executable⟩
   have path := Walk.poly image (Crypto.Kzg.Challenge.RISCV64.Code.verified .linuxProbe .multiply) run.path
-  exact .walk g path (fun env {_ _ _ _ _} way => accept env (.mul p c run way))
+  have h := Crypto.Kzg.FrMul.RISCV64.result_from_agreement c run.path
+    (Crypto.RISCV64.BorrowAgreement.refl _ _)
+  exact .walk g ⟨h.saved 3 (by decide),h.saved 4 (by decide)⟩ path (fun env {_ _ _ _ _} way => accept env (.mul p c run way))
 
 theorem jumpWeight {n : Nat} (g : Rights ctx s) (h : WeightStage.Exit ctx r n i p s) :
     Flow ctx child s (nativeEvents (WeightStage.jumpLog p s)) (WeightStage.next p s) := by

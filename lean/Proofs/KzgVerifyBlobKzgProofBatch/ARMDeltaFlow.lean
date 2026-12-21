@@ -40,14 +40,14 @@ theorem negateScalar (accept : Contains child (Preparing ctx)) (g : Rights ctx s
     (imageAt := fun _ : Unit => Crypto.KzgFrNeg.ARM64.image (Negate.target ctx)) (routine := ())
     (ops := Crypto.KzgFrNeg.ARM64.program) run
     (Crypto.Poly1305.ARM64.checkStraightLine_permitted Crypto.KzgFrNeg.ARM64.image_decodes)
-  exact .linked g path (fun env {_ _ _} way => accept env (.neg way))
+  exact .linked g (.frame (Crypto.KzgFrNeg.ARM64.frame _) (by decide)) path (fun env {_ _ _} way => accept env (.neg way))
 
 theorem canonicalScalar {v : Crypto.Kzg.FrCanonical.ARM64.Invocation (Canonical.target ctx)}
     (accept : Contains child (Preparing ctx)) (g : Rights ctx v.cpu)
     (run : Serial v ops t) :
     Flow ctx child v.cpu ops t := by
   obtain ⟨_,_,_,path,rfl,rfl⟩ := run.path
-  exact .linked g path.linked (fun env {_ _ _} way => accept env (.canon way))
+  exact .linked g (Crypto.Kzg.VerifyImpl.ARM64.Stages.canonical_fixed v) path.linked (fun env {_ _ _} way => accept env (.canon way))
 
 theorem prepareDifference {tr : Delta.PrepTrace} (accept : Contains child (Preparing ctx))
     (g : Rights ctx s) (h : Delta.Prepare ctx r n i s tr t) :

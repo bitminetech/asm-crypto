@@ -61,7 +61,10 @@ theorem amountFlow (accept : Contains child (Amount ctx)) (g : Rights ctx s)
     Flow ctx child s [r] t := by
   have owned := amountAccess h g
   have eq := h.effect.trans (amount_effect b s h.literal)
-  refine ⟨⟨g.perm.transport (by rw [eq];exact fun _ => rfl)⟩,
+  have fixed : Crypto.Kzg.VerifyImpl.ARM64.Stages.Fixed true s t := by
+    rw [eq]
+    exact ⟨rfl,Crypto.BlsXmd.ARM64.vector_registers rfl,fun _ => rfl,rfl,rfl⟩
+  refine ⟨(fun _ => fixed),⟨g.perm.transport (by rw [eq];exact fun _ => rfl)⟩,
     fun a mem => (List.mem_singleton.mp mem).symm ▸ owned,?_⟩
   intro env fp tick x cpu mem
   let y := env.advance tick x

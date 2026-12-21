@@ -17,6 +17,7 @@ open Crypto.BlsClearCofactor.X86_64 (Permits)
 
 
 
+open Crypto.BlsXmd.X86_64 (stable_of_platform)
 variable {ctx : Context} {s t u : Cpu} {e f : Log} {ops : Events}
 
 open Crypto.Baseline (Region)
@@ -40,7 +41,8 @@ theorem pairing {tr : Pairing.Trace} (accept : Contains child (Checking ctx))
   | @mk body _ site path _ _ =>
     have front := Flow.wrapper (child := child) g site.enter.1
     have inner : Flow ctx child site.cpu body t := by
-      refine ⟨⟨g.perm,g.text⟩,path.rights g.perm,?_⟩
+      refine ⟨stable_of_platform path.platform,
+    ⟨g.perm,g.text⟩,path.rights g.perm,?_⟩
       intro env tick m same
       obtain ⟨n,way,held⟩ := path.scheduled env g.perm (sites site.cpu site.enter.2.1) tick m same
       exact ⟨n,.call (accept env (.check site.cpu site.enter.2.1 way)),held⟩

@@ -40,7 +40,8 @@ theorem mulPoint {tr : PointFront.Trace}
   | @mk body _ site path _ _ =>
     have front := Flow.wrapper (child := child) g site.enter.1
     have inner : Flow ctx child site.cpu body t := by
-      exact .linked front.next (Crypto.Kzg.G1Fft.ARM64.Session.Multiply.arm_path path)
+      exact .linked front.next (.frame (Crypto.BlsG1Mul.ARM64.Standard.family_platform path) (by decide))
+        (Crypto.Kzg.G1Fft.ARM64.Session.Multiply.arm_path path)
         (fun env {_ _ _} way => accept env (.mul way))
     exact front.append inner
 
@@ -52,7 +53,8 @@ theorem addPoint {tr : PointFront.Trace}
   | @mk body _ site path _ _ =>
     have front := Flow.wrapper (child := child) g site.enter.1
     have inner : Flow ctx child site.cpu body t := by
-      exact .linked front.next path
+      exact .linked front.next (.frame (Crypto.BlsG1Add.Standard.ARM64.family_platform path)
+        (by decide)) path
         (fun env {_ _ _} way => accept env (.add p way))
     exact front.append inner
 

@@ -37,7 +37,8 @@ theorem encoding {y : Bool} (accept : Contains child (Encoding ctx)) (g : Rights
     Flow ctx child s (nativeEvents ops ++ nativeEvents body) t := by
   obtain ⟨_,c,v,_,run⟩ := leg
   have setup := Flow.wrapper (child := child) g run.entry
-  exact setup.append (.walk setup.next run.callRun.walk
+  exact setup.append (.walk setup.next
+    ⟨run.callRun.result.fixed 3 (by decide),run.callRun.result.fixed 4 (by decide)⟩ run.callRun.walk
     (fun env {_ _ _ _ _} r => accept env (.field (c.start.invoke v c.ready) run.callRun r)))
 
 theorem transfer {r : PointRow} (g : Rights ctx s) (h : Records.Transfer ctx r s ops t) :

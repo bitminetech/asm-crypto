@@ -1,3 +1,4 @@
+import Proofs.KzgVerifyBlobKzgProofBatch.X86Platform
 import Proofs.KzgVerifyBlobKzgProofBatch.X86WrapperSchedule
 
 set_option autoImplicit false
@@ -35,7 +36,10 @@ structure Rights (ctx : Context) (_s : Cpu) : Prop where
   perm : ScopedAuthority ctx.parent ctx.auth
   text : CodeAuthority (Calls.bytes ctx.adx ctx.profile) ctx.base ctx.auth
 
+open Crypto.X86_64.SHA (stablePlatform)
+
 structure Flow (ctx : Context) (child : Extension ctx) (s : Cpu) (e : Log) (t : Cpu) : Prop where
+  fixed : stablePlatform t = stablePlatform s
   next : Rights ctx t
   access : Permits ctx.parent e
   run : ∀ (env : Environment ctx.parent) (tick : Nat) (m : Mem),
@@ -47,7 +51,7 @@ variable {child : Extension ctx}
 
 theorem Flow.append (p : Flow ctx child s e t) (q : Flow ctx child t f u) :
     Flow ctx child s (e ++ f) u := by
-  refine ⟨q.next,fun a hit => (List.mem_append.mp hit).elim (p.access a) (q.access a),?_⟩
+  refine ⟨q.fixed.trans p.fixed,q.next,fun a hit => (List.mem_append.mp hit).elim (p.access a) (q.access a),?_⟩
   intro env tick m same
   obtain ⟨n,left,agree⟩ := p.run env tick m same
   obtain ⟨o,right,last⟩ := q.run env (tick + e.length) n agree
@@ -56,7 +60,8 @@ theorem Flow.append (p : Flow ctx child s e t) (q : Flow ctx child t f u) :
 theorem Flow.wrapper (g : Rights ctx s) (path : LinkedReplay (code ctx) ctx.auth s ops t) :
     Flow ctx child s ops t := by
   obtain ⟨access,run⟩ := Native.wrapper (ctx := ctx) path g.perm g.text
-  refine ⟨⟨g.perm,g.text⟩,access,?_⟩
+  refine ⟨(platform path),
+    ⟨g.perm,g.text⟩,access,?_⟩
   intro env tick m same
   obtain ⟨out,way,held⟩ := run env tick m same
   exact ⟨out,.wrapper way,held⟩

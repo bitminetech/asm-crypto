@@ -67,8 +67,9 @@ theorem flipWalk (site : Flip.Site ctx r cfg s) (actual : Flip.FullPath (Flip.ta
 theorem flipRun (accept : Contains child (Flipping ctx)) (g : Rights ctx s)
     (run : Flip.Run ctx v r cfg s ops t) : Flow ctx child s (nativeEvents ops) t := by
   cases run with
-  | mk site ready settings serial _ actual =>
-    exact .walk g (flipWalk site actual) (fun env {_ _ _ _ _} way => accept env (.neg actual way))
+  | mk site ready settings serial frame actual =>
+    exact .walk g ⟨frame.result.fixed 3 (by decide),frame.result.fixed 4 (by decide)⟩
+      (flipWalk site actual) (fun env {_ _ _ _ _} way => accept env (.neg actual way))
 
 theorem flipEntry {tr : Flip.Trace} (accept : Contains child (Flipping ctx)) (g : Rights ctx s)
     (h : Flip.Enter ctx v r cfg out s tr t) :

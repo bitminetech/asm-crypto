@@ -1,3 +1,4 @@
+import Proofs.KzgG1Lincomb.RISCVPlatform
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVLinearNative
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVWeightFlow
 
@@ -43,7 +44,8 @@ theorem combination {l : Linear} {n : Nat} {tr : LinearStage.Trace}
       exact .wrapper g site.start.enter.1
     have inner : Flow ctx child site.cpu (nativeEvents body) t := by
       have kept := CombinationSchedule.stable path.path
-      refine ⟨⟨setup.next.perm.keep kept.permissions,setup.next.placed,
+      have fixed := Crypto.Kzg.G1Lincomb.RISCV64.replay_platform _ _ _ path.path site.resources.loaded
+      refine ⟨⟨fixed _ (.inl rfl),fixed _ (.inr rfl)⟩,⟨setup.next.perm.keep kept.permissions,setup.next.placed,
         setup.next.text.advance kept⟩,?_⟩
       intro env tick m x live
       obtain ⟨k,y,way,now,sys,access⟩ := CombinationSchedule.execute site path

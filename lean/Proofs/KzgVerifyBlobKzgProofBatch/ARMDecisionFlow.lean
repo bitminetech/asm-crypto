@@ -34,11 +34,11 @@ theorem pairing {tr : Pairing.Trace} (accept : Contains child (Checking ctx))
     (g : Rights ctx s) (h : Pairing.Run ctx r cfg out s tr t) :
     Flow ctx child s tr.observations t := by
   cases h with
-  | @mk body _ site path _ _ =>
+  | @mk body _ site path effect _ =>
     have front := Flow.wrapper (child := child) g site.enter.1
     have inner : Flow ctx child site.cpu body t := by
       rw [site.enter.2.1] at path
-      exact .linked front.next path (fun env {_ _ _} way => accept env (.check way))
+      exact .linked front.next (.abi effect.abi) path (fun env {_ _ _} way => accept env (.check way))
     exact front.append inner
 
 theorem decision {tr : Decision.Trace} {a : Batch} {rom : Rom}

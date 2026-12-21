@@ -26,11 +26,11 @@ variable {child : Extension ctx} {body : Events}
 def Contains {ctx : Context} (child piece : Extension ctx) :=
   ∀ (env : Ambient ctx.parent) {i m x e n y}, piece env i m x e n y → child env i m x e n y
 
-theorem Flow.walk (g : Rights ctx s) (path : Walk s ops t)
+theorem Flow.walk (g : Rights ctx s) (fixed : Crypto.BlsXmd.RISCV64.Plain s t) (path : Walk s ops t)
     (accept : ∀ env {i m x n y}, StagesRun env i m x (nativeEvents ops) n y →
       child env i m x (nativeEvents ops) n y) :
     Flow ctx child s (nativeEvents ops) t := by
-  refine ⟨⟨g.perm.keep path.stable.permissions,g.placed,g.text.advance path.stable⟩,?_⟩
+  refine ⟨fixed,⟨g.perm.keep path.stable.permissions,g.placed,g.text.advance path.stable⟩,?_⟩
   intro env tick m x live
   have h : Crypto.Kzg.VerifyImpl.RISCV64.Stages.Realized env s (nativeEvents ops) t :=
     .regular path g.perm
@@ -52,7 +52,8 @@ theorem parse {r : BlobRow} (accept : Contains child (Decoder ctx)) (g : Rights 
   have front := Flow.wrapper (child := child) g h.prepare
   have walk := Crypto.Kzg.VerifyBlobKzgProof.RISCV64.Stages.parse_walk h.parser.path
     (fun j => ⟨h.site.images j,h.site.executable j⟩)
-  exact front.append (.walk front.next walk (fun env {i m x n y} run => accept env (.parser h.parser.path run)))
+  exact front.append (.walk front.next
+    ⟨h.parser.fixed 3 (by decide),h.parser.fixed 4 (by decide)⟩ walk (fun env {i m x n y} run => accept env (.parser h.parser.path run)))
 
 
 #print axioms Flow.walk

@@ -17,6 +17,7 @@ open Crypto.BlsClearCofactor.X86_64 (Permits)
 
 
 
+open Crypto.BlsXmd.X86_64 (stable_of_platform)
 variable {ctx : Context} {s t u : Cpu} {e f : Log} {ops : Events}
 
 open Crypto.Baseline (Region)
@@ -37,7 +38,8 @@ theorem negateTwist {c : Crypto.BlsG2Neg.X86_64.Invocation (Flip.target ctx)}
     ⟨fun q z => rights.read q z.1,fun q z => rights.write q z.1,fun q z => rights.exec q z.1⟩
   cases run with
   | mk path =>
-    refine ⟨⟨g.perm,g.text⟩,path.actual.borrowed_accesses small,?_⟩
+    refine ⟨stable_of_platform path.actual.keeps_platform,
+    ⟨g.perm,g.text⟩,path.actual.borrowed_accesses small,?_⟩
     intro env tick m same
     obtain ⟨n,way,held⟩ := path.actual.scheduled env small (fun k j hj =>
       rights.exec _ (c.callerCode _ ⟨k,Crypto.ARM64.Imported.caller_region_contains_offset _

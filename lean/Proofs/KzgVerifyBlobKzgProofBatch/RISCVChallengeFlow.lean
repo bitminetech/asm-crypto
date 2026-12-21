@@ -48,7 +48,8 @@ theorem hash {h : Hash.Site img (hashBase ctx) l k b c s}
     (accept : Contains child (Computing ctx)) (g : Rights ctx s) (run : Hash.Run h t ops) :
     Flow ctx child s (nativeEvents ops) t := by
   have kept := run.path.access
-  refine ⟨⟨g.perm.keep kept.perms,g.placed,g.text.advance ⟨kept.perms,kept.reads,?_⟩⟩,?_⟩
+  refine ⟨⟨run.checked.result.fixed _ (.inl rfl),run.checked.result.fixed _ (.inr rfl)⟩,
+    ⟨g.perm.keep kept.perms,g.placed,g.text.advance ⟨kept.perms,kept.reads,?_⟩⟩,?_⟩
   · intro p ro
     apply run.frame
     intro owned

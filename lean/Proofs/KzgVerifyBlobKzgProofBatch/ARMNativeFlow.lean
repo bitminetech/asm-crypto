@@ -1,3 +1,4 @@
+import Proofs.KzgVerifyBlobKzgProofBatch.ARMPlatform
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMWrapperSchedule
 
 set_option autoImplicit false
@@ -36,6 +37,7 @@ structure Rights (ctx : Context) (s : State) : Prop where
   perm : ScopedPermissions ctx.parent s.mem
 
 structure Flow (ctx : Context) (child : Extension ctx) (s : State) (e : Log) (t : State) : Prop where
+  fixed : ctx.profile ∈ arm64ShaCalls → Crypto.Kzg.VerifyImpl.ARM64.Stages.Fixed true s t
   next : Rights ctx t
   access : ∀ a ∈ e, Crypto.Baseline.CallAccess ctx.parent (observedAccessEvent a)
   run : ∀ (env : BorrowEnvironment ctx.parent (fun _ => True)) (fp : BitVec 32) (tick : Nat) (x : State),
@@ -47,7 +49,7 @@ variable {child : Extension ctx}
 
 theorem Flow.append (p : Flow ctx child s e t) (q : Flow ctx child t f u) :
     Flow ctx child s (e ++ f) u := by
-  refine ⟨q.next,fun a hit => (List.mem_append.mp hit).elim (p.access a) (q.access a),?_⟩
+  refine ⟨(fun placed => (p.fixed placed).trans (q.fixed placed)),q.next,fun a hit => (List.mem_append.mp hit).elim (p.access a) (q.access a),?_⟩
   intro env fp tick x cpu mem
   obtain ⟨y,left,regs,cells⟩ := p.run env fp tick x cpu mem
   obtain ⟨z,right,r,w⟩ := q.run env fp (tick + e.length) y regs cells
@@ -56,7 +58,8 @@ theorem Flow.append (p : Flow ctx child s e t) (q : Flow ctx child t f u) :
 theorem Flow.wrapper (g : Rights ctx s) (path : LinkedExecution (code ctx) s ops t) :
     Flow ctx child s ops t := by
   obtain ⟨next,allowed,run⟩ := Native.wrapper path g.perm
-  refine ⟨⟨next⟩,allowed,?_⟩
+  refine ⟨(fun placed => Crypto.Kzg.VerifyImpl.ARM64.Stages.Fixed.of_full (platform path placed)),
+    ⟨next⟩,allowed,?_⟩
   intro env fp tick x cpu mem
   obtain ⟨y,way,regs,cells⟩ := run env fp tick x cpu mem
   exact ⟨y,.wrapper way,regs,cells⟩

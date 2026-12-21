@@ -17,6 +17,7 @@ open Crypto.BlsClearCofactor.X86_64 (Permits)
 
 
 
+open Crypto.BlsXmd.X86_64 (stable_of_platform)
 variable {ctx : Context} {s t u : Cpu} {e f : Log} {ops : Events}
 
 open Crypto.Kzg.FrMul.X86_64 (Invocation ScheduledExecution)
@@ -37,7 +38,8 @@ theorem multiply {c : Invocation (WeightStage.target ctx p)}
   have path := run.path
   have text := c.codeRights
   rw [same] at path text
-  refine ⟨⟨g.perm,g.text⟩,path.borrowed_accesses g.perm,?_⟩
+  refine ⟨stable_of_platform path.platform,
+    ⟨g.perm,g.text⟩,path.borrowed_accesses g.perm,?_⟩
   intro env tick m eq
   obtain ⟨n,way,held⟩ := path.scheduled env g.perm
     (fun j hj => g.perm.exec _ (text.code j hj).2) tick m eq

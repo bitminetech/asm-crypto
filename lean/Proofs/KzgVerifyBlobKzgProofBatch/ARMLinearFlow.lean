@@ -32,6 +32,28 @@ inductive Combining (ctx : Context) (env : BorrowEnvironment ctx.parent (fun _ =
       (run : FramedSchedule (Crypto.Kzg.G1Lincomb.ARM64.programs (LinearStage.target ctx l))
         env modelStep (modelEnvironment env) i x e y) : Combining ctx env i x e y
 
+open Crypto.Kzg.G1Lincomb.ARM64 (programs main_walk scalar_walk)
+
+theorem combinationFixed {base : Address} (path : LinkedExecution (programs base) s ops t) :
+    Crypto.Kzg.VerifyImpl.ARM64.Stages.Fixed true s t := by
+  induction path with
+  | nil => exact ⟨rfl,Crypto.BlsXmd.ARM64.vector_registers rfl,fun _ => rfl,rfl,rfl⟩
+  | @step state _ op routine trace allowed running declared loaded rest later =>
+    apply Crypto.Kzg.VerifyImpl.ARM64.Stages.Fixed.trans _ later
+    cases routine with
+    | main =>
+      exact .frame (main_walk (base := base)
+        (.step (routine := ()) allowed running declared loaded (.nil _ rest.first_running))).2 (by decide)
+    | scalar i =>
+      exact .frame (scalar_walk (base := base)
+        (.step (routine := i) allowed running declared loaded (.nil _ rest.first_running))).2 (by decide)
+    | add i =>
+      exact .frame (Crypto.BlsG1Add.Standard.ARM64.family_platform
+        (base := Crypto.Kzg.G1Lincomb.ARM64.receiver base .sum)
+        (.step (routine := i) allowed running declared loaded (.nil _ rest.first_running))) (by decide)
+
+#print axioms combinationFixed
+
 theorem combination {l : Linear} {n : Nat} {tr : LinearStage.Trace}
     (accept : Contains child (Combining ctx)) (g : Rights ctx s)
     (h : LinearStage.Run ctx rom l r n a s tr t) :
@@ -42,7 +64,7 @@ theorem combination {l : Linear} {n : Nat} {tr : LinearStage.Trace}
       rw [site.atCall]
       exact .wrapper g site.start.enter.1
     have inner : Flow ctx child site.cpu body t := by
-      exact .linked setup.next (CombinationSchedule.execute site path)
+      exact .linked setup.next (combinationFixed path.path) (CombinationSchedule.execute site path)
         (fun env {_ _ _} way => accept env (.call l way))
     exact setup.append inner
 

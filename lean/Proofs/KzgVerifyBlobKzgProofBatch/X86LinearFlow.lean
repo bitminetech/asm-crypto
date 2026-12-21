@@ -42,7 +42,8 @@ theorem combination {l : Linear} {n : Nat} {tr : LinearStage.Trace}
       exact .wrapper g site.start.enter.1
     have inner : Flow ctx child site.cpu body t := by
       obtain ⟨allowed,run⟩ := CombinationSchedule.execute site path
-      refine ⟨⟨setup.next.perm,setup.next.text⟩,allowed,?_⟩
+      refine ⟨path.path.keeps_platform,
+    ⟨setup.next.perm,setup.next.text⟩,allowed,?_⟩
       intro env tick m same
       obtain ⟨n,way,held⟩ := run env tick m same
       exact ⟨n,.call (accept env (.call l site.resources.auth way)),held⟩

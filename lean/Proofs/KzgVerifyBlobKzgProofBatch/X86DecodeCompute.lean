@@ -43,7 +43,8 @@ theorem hash {img : Crypto.Kzg.Challenge.X86_64.Image}
     Flow ctx child c.cpu e t := by
   obtain ⟨_,_,_,access⟩ := run.scheduled parent
     (Crypto.Kzg.VerifyBlobKzgProof.X86_64.Stages.inert ctx.parent) 0 c.cpu.mem (KeepsBorrowed.refl _ _)
-  refine ⟨⟨g.perm,g.text⟩,access,?_⟩
+  refine ⟨congrArg Prod.fst run.result.platform,
+    ⟨g.perm,g.text⟩,access,?_⟩
   intro env tick m same
   obtain ⟨out,path,held,_⟩ := run.scheduled parent env tick m same
   exact ⟨out,.call (accept env (.challenge img path)),held⟩
@@ -54,7 +55,8 @@ theorem evaluate {c : Crypto.Kzg.Evaluate.X86_64.Context}
     (rights : ScopedAuthority ctx.parent c.auth) (held : CodeHeld c.adx c.base ctx.parent)
     (run : Crypto.Kzg.Evaluate.X86_64.BlobRun c t e) :
     Flow ctx child c.entry e t := by
-  refine ⟨⟨g.perm,g.text⟩,run.permitted rights,?_⟩
+  refine ⟨run.platform,
+    ⟨g.perm,g.text⟩,run.permitted rights,?_⟩
   intro env tick m same
   obtain ⟨out,path,kept⟩ := run.scheduled env rights held tick m same
   exact ⟨out,.call (accept env (.evaluate c pc mode path)),kept⟩

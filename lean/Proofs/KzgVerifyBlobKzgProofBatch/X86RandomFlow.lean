@@ -18,6 +18,7 @@ open Crypto.BlsClearCofactor.X86_64 (Permits)
 
 
 
+open Crypto.BlsXmd.X86_64 (stable_of_platform)
 variable {ctx : Context} {s t u : Cpu} {e f : Log} {ops : Events}
 
 variable {child : Extension ctx}
@@ -46,13 +47,15 @@ theorem randomHash {auth : Authority} {msg : Crypto.Reference.ByteList}
   cases h with
   | scalar slow run =>
     have allowed := NativeHash.scalarAccess g.perm run
-    refine ⟨⟨g.perm,g.text⟩,allowed,?_⟩
+    refine ⟨stable_of_platform run.platform,
+    ⟨g.perm,g.text⟩,allowed,?_⟩
     intro env tick m eq
     obtain ⟨n,path,held⟩ := run.execution.schedule env allowed tick m eq
     exact ⟨n,.call (accept env (.scalar slow path)),held⟩
   | hardware fast run =>
     obtain ⟨read,write⟩ := run.rights g.perm
-    refine ⟨⟨g.perm,g.text⟩,run.access g.perm,?_⟩
+    refine ⟨run.platform,
+    ⟨g.perm,g.text⟩,run.access g.perm,?_⟩
     intro env tick m eq
     obtain ⟨n,path,held,_⟩ := NativeHash.schedule run env read write tick m eq
     exact ⟨n,.call (accept env (.hardware fast path)),held⟩
@@ -66,7 +69,8 @@ theorem randomReduce {site : Reduction.Grant (Reduction.target ctx) s}
   obtain ⟨rights,text⟩ := NativeHash.reductionRights callee small
   rw [run.2]
   have path := run.1.linked
-  refine ⟨⟨g.perm,g.text⟩,path.borrowed_accesses rights,?_⟩
+  refine ⟨stable_of_platform path.keeps_platform,
+    ⟨g.perm,g.text⟩,path.borrowed_accesses rights,?_⟩
   intro env tick m eq
   obtain ⟨n,way,held⟩ := path.scheduled env rights text tick m eq
   exact ⟨n,.call (accept env (.reduce callee way)),held⟩

@@ -49,10 +49,37 @@ inductive Computing (ctx : Context) (env : BorrowEnvironment ctx.parent (fun _ =
 
 variable {img : Variant}
 
+structure Fragment (ctx : Context) (child : Extension ctx) (s : State) (e : Log) (t : State) : Prop where
+  next : Rights ctx t
+  access : ∀ a ∈ e, Crypto.Baseline.CallAccess ctx.parent (observedAccessEvent a)
+  run : ∀ (env : BorrowEnvironment ctx.parent (fun _ => True)) (fp : BitVec 32) (tick : Nat) (x : State),
+    CPUProjection s = CPUProjection x → SameCellsOn ctx.parent.protected s.mem x.mem →
+    ∃ y, Scheduled ctx child env tick ⟨x,fp⟩ e ⟨y,fp⟩ ∧ CPUProjection t = CPUProjection y ∧
+      SameCellsOn ctx.parent.protected t.mem y.mem
+
+theorem Fragment.append (p : Fragment ctx child s e t) (q : Fragment ctx child t f u) :
+    Fragment ctx child s (e ++ f) u := by
+  refine ⟨q.next,fun a hit => (List.mem_append.mp hit).elim (p.access a) (q.access a),?_⟩
+  intro env fp tick x cpu mem
+  obtain ⟨y,left,regs,cells⟩ := p.run env fp tick x cpu mem
+  obtain ⟨z,right,r,w⟩ := q.run env fp (tick + e.length) y regs cells
+  exact ⟨z,.append left right,r,w⟩
+
+theorem Fragment.linked {α : Type} {images : α → Arm64.Program}
+    (g : Rights ctx s) (path : LinkedExecution images s e t)
+    (accept : ∀ env {i x y}, FramedSchedule images env modelStep (modelEnvironment env) i x e y →
+      child env i x e y) :
+    Fragment ctx child s e t := by
+  have access := path.borrowed_accesses g.perm
+  refine ⟨⟨g.perm.transport path.keeps_permissions⟩,access,?_⟩
+  intro env fp tick x cpu mem
+  obtain ⟨y,way,regs,cells⟩ := path.scheduled_owned env access tick x cpu mem
+  exact ⟨y,.call (accept env (lift_schedule way fp)),regs,cells⟩
+
 theorem sha {events : List Event} (accept : Contains child (Computing ctx))
     (fast : img.fast = true) (g : Rights ctx s)
     (h : ObservedSteps (address img (hashBase ctx) .hash) s t events true)
-    (live : t.status = .Running) : Flow ctx child s (events.map Event.observation) t := by
+    (live : t.status = .Running) : Fragment ctx child s (events.map Event.observation) t := by
   have limits := h.directional_of_permissions live g.perm.execute g.perm.read g.perm.write
   have allowed (ev : Event) (hit : ev ∈ events) : CallAccess ctx.parent (observedAccessEvent ev.observation) := by
     obtain ⟨code,data⟩ := limits ev hit
@@ -85,19 +112,22 @@ theorem hash {c : Full img (hashBase ctx)} (accept : Contains child (Computing c
     Flow ctx child c.cpu e t := by
   obtain ⟨before,after,mid,rfl,computing,finish⟩ := h.path
   have live : mid.status = .Running := by cases finish <;> assumption
-  have first : Flow ctx child c.cpu before mid := by
+  have first : Fragment ctx child c.cpu before mid := by
     cases computing with
     | scalar _ run => exact .linked g run (fun env {i x y} r => accept env (.challenge img r))
     | accelerated fast init run =>
-      have head := Flow.linked (child := child) g init (fun env {i x y} r => accept env (.challenge img r))
+      have head := Fragment.linked (child := child) g init (fun env {i x y} r => accept env (.challenge img r))
       exact head.append (sha accept fast head.next run live)
-  exact first.append (.linked first.next finish (fun env {i x y} r => accept env (.challenge img r)))
+  have whole := first.append (.linked first.next finish (fun env {i x y} r => accept env (.challenge img r)))
+  have abi := h.result.abi
+  exact ⟨(fun _ => ⟨congrFun abi.nonvolatile 0,abi.vectors,fun bad => Bool.noConfusion bad,abi.fpsr,abi.threadPointer⟩),
+    whole.next,whole.access,whole.run⟩
 
 theorem evaluate {c : Crypto.Kzg.Evaluate.ARM64.Call (evalBase ctx)}
     (accept : Contains child (Computing ctx)) (g : Rights ctx c.cpu)
     (h : Crypto.Kzg.Evaluate.ARM64.BlobRun c t e) :
     Flow ctx child c.cpu e t :=
-  .linked g h.run (fun env {_ _ _} r => accept env (.evaluate r))
+  .linked g (.frame (Crypto.Kzg.Evaluate.ARM64.path_platform h.run) (by decide)) h.run (fun env {_ _ _} r => accept env (.evaluate r))
 
 #print axioms sha
 #print axioms hash

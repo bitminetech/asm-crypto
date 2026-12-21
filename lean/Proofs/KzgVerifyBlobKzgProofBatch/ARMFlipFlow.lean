@@ -32,8 +32,10 @@ inductive Flipping (ctx : Context) (env : BorrowEnvironment ctx.parent (fun _ =>
 theorem flipRun (accept : Contains child (Flipping ctx)) (g : Rights ctx s)
     (run : Flip.Run ctx v r cfg s ops t) : Flow ctx child s ops t := by
   cases run with
-  | mk site ready settings serial _ actual =>
-    exact .linked g actual (fun env {_ _ _} way => accept env (.neg way))
+  | mk site ready settings serial frame actual =>
+    have f := frame.result.platform
+    exact .linked g ⟨f.2.2.2,Crypto.BlsXmd.ARM64.vector_registers f.1,
+      fun _ => f.1,f.2.1,f.2.2.1⟩ actual (fun env {_ _ _} way => accept env (.neg way))
 
 theorem flipEntry {tr : Flip.Trace} (accept : Contains child (Flipping ctx)) (g : Rights ctx s)
     (h : Flip.Enter ctx v r cfg out s tr t) :

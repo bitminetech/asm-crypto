@@ -1,3 +1,4 @@
+import Proofs.KzgValidateG1.ARMPlatform
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMValidationFlow
 
 set_option autoImplicit false
@@ -26,12 +27,13 @@ def Contains {ctx : Context} (child piece : Extension ctx) :=
   ∀ (env : BorrowEnvironment ctx.parent (fun _ => True)) {i x e y}, piece env i x e y → child env i x e y
 
 theorem Flow.linked {α : Type} {images : α → Arm64.Program}
-    (g : Rights ctx s) (path : LinkedExecution images s e t)
+    (g : Rights ctx s) (fixed : Crypto.Kzg.VerifyImpl.ARM64.Stages.Fixed true s t)
+    (path : LinkedExecution images s e t)
     (accept : ∀ env {i x y}, FramedSchedule images env modelStep (modelEnvironment env) i x e y →
       child env i x e y) :
     Flow ctx child s e t := by
   have access := path.borrowed_accesses g.perm
-  refine ⟨⟨g.perm.transport path.keeps_permissions⟩,access,?_⟩
+  refine ⟨(fun _ => fixed),⟨g.perm.transport path.keeps_permissions⟩,access,?_⟩
   intro env fp tick x cpu mem
   obtain ⟨y,way,regs,cells⟩ := path.scheduled_owned env access tick x cpu mem
   exact ⟨y,.call (accept env (lift_schedule way fp)),regs,cells⟩
@@ -47,7 +49,7 @@ theorem parse {r : BlobRow} (accept : Contains child (Decoder ctx)) (g : Rights 
     (h : Parse.Stage r ctx.profile ctx.base s ops body t) :
     Flow ctx child s (ops ++ body) t := by
   have front := Flow.wrapper (child := child) g h.prepare
-  exact front.append (.linked front.next h.parser.path (fun env {i x y} run => accept env (.parser run)))
+  exact front.append (.linked front.next (.abi h.parser.abi) h.parser.path (fun env {i x y} run => accept env (.parser run)))
 
 theorem point {r : PointRow} (accept : Contains child (Decoder ctx)) (g : Rights ctx s)
     (h : Validate.Stage r ctx.profile ctx.base s ops body t) :
@@ -55,7 +57,8 @@ theorem point {r : PointRow} (accept : Contains child (Decoder ctx)) (g : Rights
   cases h with
   | call start segment =>
     have front := Flow.wrapper (child := child) g segment.prefixRun
-    exact front.append (.linked front.next segment.callRun (fun env {i x y} run => accept env (.point run)))
+    exact front.append (.linked front.next
+      (.frame (Crypto.KzgValidateG1.ARM64.path_platform segment.callRun) (by decide)) segment.callRun (fun env {i x y} run => accept env (.point run)))
 
 #print axioms point
 #print axioms Flow.linked

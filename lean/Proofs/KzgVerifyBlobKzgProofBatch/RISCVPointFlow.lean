@@ -1,3 +1,4 @@
+import Proofs.KzgVerifyImpl.RISCVFixed
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVDeltaFlow
 
 set_option autoImplicit false
@@ -42,7 +43,8 @@ theorem mulPoint {tr : PointFront.Trace}
     have inner : Flow ctx child site.cpu (nativeEvents body) t := by
       have access := site.site.access
       have kept := CombinationSchedule.stable path
-      refine ⟨⟨front.next.perm.keep kept.permissions,front.next.placed,
+      have fixed := Crypto.BlsG1Mul.Standard.RISCV64.replay_platform _ _ _ path access.loaded
+      refine ⟨⟨fixed _ (.inl rfl),fixed _ (.inr rfl)⟩,⟨front.next.perm.keep kept.permissions,front.next.placed,
         front.next.text.advance kept⟩,?_⟩
       intro env tick m x live
       have step : Crypto.Kzg.VerifyImpl.RISCV64.Stages.Realized env site.cpu (nativeEvents body) t :=
@@ -63,7 +65,8 @@ theorem addPoint {tr : PointFront.Trace}
       have code := site.site.access.placed
       have walk := Crypto.Kzg.VerifyImpl.RISCV64.Stages.addP_walk path
         (fun j => ⟨code.image j,code.exec j⟩)
-      exact .walk front.next walk (fun env {_ _ _ _ _} way =>
+      exact .walk front.next
+        ⟨path.platform code _ (.inl rfl),path.platform code _ (.inr rfl)⟩ walk (fun env {_ _ _ _ _} way =>
         accept env (.add p site.site.pc path way))
     simpa only [PointFront.Trace.observations,nativeEvents,List.map_append] using
       front.append inner

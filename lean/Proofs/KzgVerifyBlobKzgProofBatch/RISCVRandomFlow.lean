@@ -41,15 +41,19 @@ theorem randomHash {msg : Crypto.Reference.ByteList}
     (h : NativeHash.Run (HashStage.target ctx) msg s t ops) :
     Flow ctx child s (nativeEvents ops) t := by
   have kept := h.stable place
-  refine ⟨⟨g.perm.keep kept.permissions,g.placed,g.text.advance kept⟩,?_⟩
+  refine ⟨⟨h.result.untouched 3 (by decide),h.result.untouched 4 (by decide)⟩,
+    ⟨g.perm.keep kept.permissions,g.placed,g.text.advance kept⟩,?_⟩
   intro env tick m x live
   obtain ⟨n,y,path,now,sys,rights⟩ := (h.serial place).schedule g.perm env tick live
   exact ⟨n,y,.call (accept env (.sha path)),now,sys,rights⟩
 
 theorem randomReduce {site : Reduction.Grant (Reduction.target ctx) s}
     (accept : Contains child (Randomizing ctx)) (g : Rights ctx s) (run : Reduction.Run site ops t) :
-    Flow ctx child s (nativeEvents ops) t :=
-  .walk g (NativeHash.reduced run) (fun env {_ _ _ _ _} r => accept env (.reduce site run r))
+    Flow ctx child s (nativeEvents ops) t := by
+  have copy := run
+  obtain ⟨_,_,_,_,_,actual,_⟩ := copy
+  have fixed := (Crypto.Kzg.Challenge.RISCV64.Digest.real_control actual site.original).2.2.2
+  exact .walk g ⟨fixed 3 (by decide),fixed 4 (by decide)⟩ (NativeHash.reduced run) (fun env {_ _ _ _ _} r => accept env (.reduce site run r))
 
 #print axioms randomHash
 #print axioms randomReduce

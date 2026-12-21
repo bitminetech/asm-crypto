@@ -46,10 +46,12 @@ theorem randomHash {auth : Authority} {msg : Crypto.Reference.ByteList}
     Flow ctx child s e t := by
   cases h with
   | scalar slow run =>
-    exact .linked g (NativeHash.shaLinked run) (fun env {_ _ _} r => accept env (.scalar slow r))
+    exact .linked g (.abi run.abi) (NativeHash.shaLinked run) (fun env {_ _ _} r => accept env (.scalar slow r))
   | @hardware trace fast run =>
     obtain ⟨kept,foot,allowed⟩ := run.rights g.perm
-    refine ⟨⟨kept⟩,?_,?_⟩
+    have res := run.result
+    refine ⟨(fun _ => ⟨congrFun res.saved 0,res.vectors,fun bad => Bool.noConfusion bad,
+      res.fpStatus,res.threadPointer⟩),⟨kept⟩,?_,?_⟩
     · intro ev hit
       obtain ⟨op,member,rfl⟩ := List.mem_map.mp hit
       exact allowed op member
@@ -61,7 +63,8 @@ theorem randomHash {auth : Authority} {msg : Crypto.Reference.ByteList}
 theorem randomReduce {site : Reduction.Grant (Reduction.target ctx) s}
     (accept : Contains child (Randomizing ctx)) (g : Rights ctx s) (run : Reduction.Run site e t) :
     Flow ctx child s e t :=
-  .linked g (NativeHash.reduced run) (fun env {_ _ _} r => accept env (.reduce r))
+  .linked g (.abi (Crypto.Kzg.Challenge.ARM64.Digest.result_control run).2.2)
+    (NativeHash.reduced run) (fun env {_ _ _} r => accept env (.reduce r))
 
 #print axioms randomHash
 #print axioms randomReduce

@@ -38,7 +38,10 @@ theorem multiply {c : Invocation (WeightStage.target ctx p)}
   have path := Crypto.ARM64.Linked.replay_linked
     (imageAt := fun _ : Unit => Crypto.Kzg.FrMul.ARM64.program (WeightStage.target ctx p)) (routine := ()) run.path
     (Crypto.Poly1305.ARM64.checkStraightLine_permitted Crypto.Kzg.FrMul.ARM64.verified_code.2)
-  exact .linked g path (fun env {_ _ _} way => accept env (.mul p way))
+  have fixed : Crypto.AES128CTR.ARM64.RegisterFrame Crypto.AES128CTR.ARM64.nativeSaved
+      c.cpu (Multiply.out c.cpu) :=
+    Crypto.AES128CTR.ARM64.decoded_register_frame _ Crypto.Kzg.FrMul.ARM64.code c.cpu (by decide +kernel)
+  exact .linked g (.frame fixed (by decide)) path (fun env {_ _ _} way => accept env (.mul p way))
 
 theorem weights {tr : WeightStage.Trace}
     (accept : Contains child (Multiplying ctx)) (g : Rights ctx s)

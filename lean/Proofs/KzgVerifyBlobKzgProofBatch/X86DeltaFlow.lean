@@ -18,6 +18,7 @@ open Crypto.BlsClearCofactor.X86_64 (Permits)
 
 
 
+open Crypto.BlsXmd.X86_64 (stable_of_platform)
 variable {ctx : Context} {s t u : Cpu} {e f : Log} {ops : Events}
 
 open Crypto.Baseline (Region)
@@ -39,7 +40,8 @@ theorem negateScalar (accept : Contains child (Preparing ctx)) (g : Rights ctx s
     Flow ctx child s ops (Negate.out s) := by
   unfold Negate.Path at run
   have access := run.borrowed_accesses g.perm
-  refine ⟨⟨g.perm,g.text⟩,access,?_⟩
+  refine ⟨stable_of_platform (Crypto.KzgFrNeg.X86_64.Replay.keeps_platform run),
+    ⟨g.perm,g.text⟩,access,?_⟩
   intro env tick m same
   obtain ⟨out,way,held⟩ := run.scheduled env access
     (fun j hj => g.perm.exec _ (site.access.codeAccess _
@@ -59,7 +61,8 @@ theorem canonicalScalar {v : Crypto.Kzg.FrCanonical.X86_64.Invocation (Canonical
     cases k
     · exact rights.exec _ (v.codeRights _ (caller_region_contains_offset _ v.codeValid j hj)).2
     · exact rights.exec _ (v.calleeRights _ (caller_region_contains_offset _ v.calleeValid j hj)).2
-  refine ⟨⟨g.perm,g.text⟩,path.linked.borrowed_accesses small,?_⟩
+  refine ⟨stable_of_platform path.linked.keeps_platform,
+    ⟨g.perm,g.text⟩,path.linked.borrowed_accesses small,?_⟩
   intro env tick m same
   obtain ⟨out,way,held⟩ := path.linked.scheduled env small code tick m same
   exact ⟨out,.call (accept env (.canon v eq way)),held⟩

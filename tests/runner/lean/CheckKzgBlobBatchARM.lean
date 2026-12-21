@@ -111,6 +111,7 @@ import Proofs.KzgVerifyBlobKzgProofBatch.ARMEvalStage
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMEvaluationEffect
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMEvaluatorAccess
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMExecutions
+import Proofs.KzgVerifyBlobKzgProofBatch.ARMFPCR
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMFailurePath
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMFlipFlow
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMFlipFrame
@@ -1442,7 +1443,10 @@ run_cmd do
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Native.Call.realize,
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Native.Call.paired,
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Native.certificate,
-    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Native.platform]
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Native.platform,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Native.combinationFixed,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Native.Callee.preservesFPCR,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Native.Scheduled.preservesFPCR]
   let allowed := #[``propext, ``Classical.choice, ``Quot.sound]
   for name in names do
     let axioms ← collectAxioms name

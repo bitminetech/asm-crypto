@@ -35,7 +35,8 @@ theorem ofEval {env : Ambient ctx.parent} {tick : Nat} {m d : Machine} {x : CPU}
   obtain ⟨n,y,path,now,sys,allowed⟩ := run.run
   have kept := run.serial.access
   refine ⟨n,y,.call (accept env (.evaluate h.invoke path)),now,sys,allowed,
-    g.perm.keep kept.perms,g.placed,g.text.advance ⟨kept.perms,kept.reads,?_⟩⟩
+    ⟨g.perm.keep kept.perms,g.placed,g.text.advance ⟨kept.perms,kept.reads,?_⟩⟩,
+    ⟨run.serial.platform _ (.inl rfl),run.serial.platform _ (.inr rfl)⟩⟩
   intro p ro
   apply run.serial.outside
   intro hit

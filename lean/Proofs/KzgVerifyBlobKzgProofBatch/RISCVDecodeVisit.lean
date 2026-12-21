@@ -40,17 +40,18 @@ structure Visit (ctx : Context) (child : Extension ctx) (env : Ambient ctx.paren
   system : SystemRegistersAgree m n
   access : Allowed ctx.parent e
   rights : Rights ctx t
+  fixed : Crypto.BlsXmd.RISCV64.Plain s t
 
 theorem Visit.append (a : Visit ctx child env tick m s x e n t y)
     (b : Visit ctx child env (tick + e.length) n t y f d u z) :
     Visit ctx child env tick m s x (e ++ f) d u z :=
   ⟨.append a.path b.path,b.live,a.system.trans b.system,
-    fun op hit => (List.mem_append.mp hit).elim (a.access op) (b.access op),b.rights⟩
+    fun op hit => (List.mem_append.mp hit).elim (a.access op) (b.access op),b.rights,a.fixed.trans b.fixed⟩
 
 theorem Flow.visit (h : Flow ctx child s e t) (env : Ambient ctx.parent) (tick : Nat)
     (live : Live ctx.parent m s x) : ∃ n y, Visit ctx child env tick m s x e n t y := by
   obtain ⟨n,y,run,now,sys,access⟩ := h.run env tick live
-  exact ⟨n,y,run,now,sys,access,h.next⟩
+  exact ⟨n,y,run,now,sys,access,h.next,h.fixed⟩
 
 theorem patched {base : Addr} (site : PointSite base x)
     (inc : Included (scopeAt base x) ctx.parent) (live : Live ctx.parent m s x)

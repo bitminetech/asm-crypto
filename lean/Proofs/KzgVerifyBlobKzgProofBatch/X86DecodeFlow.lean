@@ -39,7 +39,8 @@ theorem Flow.linked {α : Type} {images : Crypto.X86_64.Linked.Family α} {auth 
     (small : ScopedAuthority ctx.parent auth) (text : Held images ctx.parent)
     (accept : ∀ env {i x y}, LinkedSchedule images auth env i x e y → child env i x e y) :
     Flow ctx child s e t := by
-  refine ⟨⟨g.perm,g.text⟩,path.borrowed_accesses small,?_⟩
+  refine ⟨platform path,
+    ⟨g.perm,g.text⟩,path.borrowed_accesses small,?_⟩
   intro env tick m same
   obtain ⟨n,way,held⟩ := path.scheduled env small text tick m same
   exact ⟨n,.call (accept env way),held⟩

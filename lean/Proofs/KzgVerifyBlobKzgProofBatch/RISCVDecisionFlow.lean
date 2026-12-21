@@ -36,10 +36,10 @@ theorem pairing {tr : Pairing.Trace} (accept : Contains child (Checking ctx))
     (sites : PairCode ctx) (g : Rights ctx s) (exit : Success.Start ctx t) (h : Pairing.Run ctx r cfg out s tr t) :
     Flow ctx child s tr.observations t := by
   cases h with
-  | @mk body _ site path _ _ =>
+  | @mk body _ site path answer _ =>
     have front := Flow.wrapper (child := child) g site.enter.1
     have inner : Flow ctx child site.cpu body t := by
-      refine ⟨⟨front.next.perm.keep (funext path.permissions),exit.profile,exit.code.bytes,?_⟩,?_⟩
+      refine ⟨⟨answer.platform.1,answer.platform.2⟩,⟨front.next.perm.keep (funext path.permissions),exit.profile,exit.code.bytes,?_⟩,?_⟩
       · rw [Arm64.Memory.canExec,Crypto.HMACSHA256.RISCV64.allPerm_eq_of_perm path.permissions]
         exact front.next.text.executable
       intro env tick m x live
