@@ -14,6 +14,7 @@ import Proofs.KzgVerifyBlobKzgProofBatch.ARMCalcRegisters
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMCalcStart
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMCalcTrace
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMCalcWrites
+import Proofs.KzgVerifyBlobKzgProofBatch.ARMCallee
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMCallerColumns
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMCallerEntry
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMCallerKey
@@ -38,6 +39,7 @@ import Proofs.KzgVerifyBlobKzgProofBatch.ARMCountPlan
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMCountSaved
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMCursor
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMDecision
+import Proofs.KzgVerifyBlobKzgProofBatch.ARMDecisionFlow
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMDecisionJourney
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMDecisionPlan
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMDecodeCompute
@@ -108,7 +110,9 @@ import Proofs.KzgVerifyBlobKzgProofBatch.ARMEvalPair
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMEvalStage
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMEvaluationEffect
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMEvaluatorAccess
+import Proofs.KzgVerifyBlobKzgProofBatch.ARMExecutions
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMFailurePath
+import Proofs.KzgVerifyBlobKzgProofBatch.ARMFlipFlow
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMFlipFrame
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMGate
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMGeneratorCopy
@@ -170,6 +174,7 @@ import Proofs.KzgVerifyBlobKzgProofBatch.ARMLoopPlaced
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMLoopState
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMLoops
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMNativeFlow
+import Proofs.KzgVerifyBlobKzgProofBatch.ARMNativeSerial
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMObservations
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMPacketAddFrame
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMPacketAmbient
@@ -180,6 +185,7 @@ import Proofs.KzgVerifyBlobKzgProofBatch.ARMPacketCountRun
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMPacketFlipPair
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMPacketFlipSite
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMPacketFlipStart
+import Proofs.KzgVerifyBlobKzgProofBatch.ARMPacketFlow
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMPacketFront
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMPacketGrants
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMPacketPad
@@ -1405,7 +1411,21 @@ run_cmd do
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Native.transcript,
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Native.multiply,
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Native.weights,
-    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Native.seed]
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Native.seed,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Native.finishBatch,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Native.pairing,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Native.decision,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Native.publish,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Native.flipRun,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Native.flipEntry,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Native.initial,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Native.interior,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Native.journey,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Native.executions,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Native.packetCopy,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Native.packetTwist,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Native.packetPoints,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Native.packet]
   let allowed := #[``propext, ``Classical.choice, ``Quot.sound]
   for name in names do
     let axioms ← collectAxioms name
