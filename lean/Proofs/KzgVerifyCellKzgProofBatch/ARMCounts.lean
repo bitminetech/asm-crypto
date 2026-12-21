@@ -16,9 +16,14 @@ structure Frame where
   ptr : Field → Word
   count : Word
   status : ExecStatus
+  settings : Word
+  keys : Word
+  work : Word
+  result : Word
 
 def frame (s : State) : Frame :=
-  ⟨s.mem,s.sp,fun k => s.readReg64 (site k.key).ptr,s.readReg64 .x26,s.status⟩
+  ⟨s.mem,s.sp,fun k => s.readReg64 (site k.key).ptr,s.readReg64 .x26,s.status,
+    s.readReg64 .x19,s.readReg64 .x20,s.readReg64 .x24,s.readReg64 .x25⟩
 
 def checks : Program State (InstructionObservation) Frame where
   pc := State.pc

@@ -18,9 +18,13 @@ structure Frame where
   count : Word
   live : Option MsErr
   direction : Bool
+  settings : Word
+  keys : Word
+  work : Word
 
 def frame (s : Cpu) : Frame :=
-  ⟨s.mem,s.regs.get .rsp,fun k => s.regs.get (site k.key).ptr,s.regs.get .rax,s.ms,s.flags.df⟩
+  ⟨s.mem,s.regs.get .rsp,fun k => s.regs.get (site k.key).ptr,s.regs.get .rax,s.ms,s.flags.df,
+    s.regs.get .rbx,s.regs.get .rbp,s.regs.get .r15⟩
 
 def checks : Program Cpu (Crypto.X86_64.Event) Frame where
   pc := Cpu.rip

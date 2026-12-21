@@ -15,9 +15,14 @@ structure Frame where
   stack : Word
   ptr : Field → Word
   count : Word
+  settings : Word
+  keys : Word
+  work : Word
+  result : Word
 
 def frame (s : CPU) : Frame :=
-  ⟨s.mem,s.reg 2,fun k => s.reg (site k.key).ptr,s.reg 24⟩
+  ⟨s.mem,s.reg 2,fun k => s.reg (site k.key).ptr,s.reg 24,
+    s.reg 9,s.reg 18,s.reg 22,s.reg 23⟩
 
 def checks : Program CPU (List Access) Frame where
   pc := CPU.pc
