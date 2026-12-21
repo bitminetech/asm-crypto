@@ -51,7 +51,7 @@ theorem copied (h : Copy b c src dst s xs t) (fit : Fits src dst 32) :
 theorem keep (h : Copy b c src dst s xs t) :
     FactorCall.Keep s t := by
   obtain ⟨a,d,e,f,g,i,j,k,n⟩ := h.keep
-  exact ⟨a,d,e,f,g,i,j,k,n,h.index.1,h.index.2.2.1,h.index.2.2.2⟩
+  exact ⟨a,d,e,f,g,i,j,k,n,h.index.1,h.index.2.1,h.index.2.2.1,h.index.2.2.2⟩
 
 theorem Anchor.change (h : Anchor l v u ys i s) (k : FactorCall.Keep s t)
     {a : Arena.Area} (f : Impact l v (stack u) a s.mem t.mem) (ok : a = .short ∨ a = .factor) :

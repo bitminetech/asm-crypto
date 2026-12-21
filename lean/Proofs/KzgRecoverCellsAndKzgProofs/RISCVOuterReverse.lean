@@ -35,6 +35,7 @@ theorem Head.reverse (h : Head l v u ys i s) (r : RootIndex.Run c j s xs t) :
       r.stable.keep 23#5 (by decide) (by decide) (by decide) (by decide),
       r.stable.keep 24#5 (by decide) (by decide) (by decide) (by decide),
       r.stable.keep 25#5 (by decide) (by decide) (by decide) (by decide),
+      r.stable.keep 26#5 (by decide) (by decide) (by decide) (by decide),
       r.stable.keep 27#5 (by decide) (by decide) (by decide) (by decide),
       r.stable.keep 8#5 (by decide) (by decide) (by decide) (by decide)⟩
   have m : t.mem = s.mem := r.stable.mem

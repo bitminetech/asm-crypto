@@ -1,3 +1,4 @@
+import Proofs.KzgRecoverCellsAndKzgProofs.RISCVExtensionPtr
 import Proofs.KzgRecoverCellsAndKzgProofs.RISCVScatterDone
 import Proofs.KzgRecoverCellsAndKzgProofs.Extension
 
@@ -27,6 +28,7 @@ attribute [local irreducible] launch Transform.args Pipeline.filled permuted
 
 structure Extended (c : Context) (l : Layout) (v : Input) (u : CPU) (ys : List CosetEvals)
     (s : CPU) : Prop extends Parsed l v u ys s where
+  ext : s.reg 26 = (area l v .extended).base
   pc : s.pc = c.base + 302#64
   roots : Roots l v s.mem
   values : VectorAt l v .extended s.mem (permuted v ys.toArray)
@@ -45,7 +47,7 @@ theorem End.loaded (h : End c l v u ys s) (k : Second c s) :
 theorem End.extension (h : End c l v u ys s) {k : Second c s}
     (r : Reversal k xs tr t) : Extended c l v u ys t := by
   have frame := r.frame h.1.toHeld h.ptr
-  refine ⟨h.1.toParsed.advance r.back.2 frame (by decide),r.back.1,
+  refine ⟨h.1.toParsed.advance r.back.2 frame (by decide),r.extension_ptr.trans h.ptr,r.back.1,
     frame.roots h.1.table.room (by decide) h.1.roots,?_⟩
   have arg : (Transform.launch c .reverse s).reg 10 = s.reg 26 := k.ready.fields.2.1
   have result := r.body.entries

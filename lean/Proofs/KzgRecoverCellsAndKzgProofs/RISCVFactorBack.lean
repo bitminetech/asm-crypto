@@ -26,9 +26,9 @@ private theorem back_keep (c : Context) (b : Step) (z : CPU)
     (eight : t.reg 8 = (Calls.entered (call b) c.base z).reg 8)
     (last : t.reg 27 = (Calls.entered (call b) c.base z).reg 27) :
     Keep z t := by
-  obtain ⟨_,stack,r0,r1,r2,r3,r4,r5,r6,r7,r8,_⟩ := ret
-  simp (config := {decide := true}) [Calls.entered,CPU.reg,CPU.put] at stack r0 r1 r2 r3 r4 r5 r6 r7 r8 eight last
-  exact ⟨stack,r0,r1,r2,r3,r4,r5,r6,r7,r8,last,eight⟩
+  obtain ⟨_,stack,r0,r1,r2,r3,r4,r5,r6,r7,r8,r9⟩ := ret
+  simp (config := {decide := true}) [Calls.entered,CPU.reg,CPU.put] at stack r0 r1 r2 r3 r4 r5 r6 r7 r8 r9 eight last
+  exact ⟨stack,r0,r1,r2,r3,r4,r5,r6,r7,r8,r9,last,eight⟩
 
 theorem Ready.returned (h : Ready c b s) (ret : Back (launch c b s) t)
     (eight : t.reg 8 = (launch c b s).reg 8) (last : t.reg 27 = (launch c b s).reg 27) :

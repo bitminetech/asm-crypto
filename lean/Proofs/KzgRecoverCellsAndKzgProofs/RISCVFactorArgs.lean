@@ -23,6 +23,7 @@ def Keep (s t : CPU) :=
   t.reg 23 = s.reg 23 ∧
   t.reg 24 = s.reg 24 ∧
   t.reg 25 = s.reg 25 ∧
+  t.reg 26 = s.reg 26 ∧
   t.reg 27 = s.reg 27 ∧
   t.reg 8 = s.reg 8
 

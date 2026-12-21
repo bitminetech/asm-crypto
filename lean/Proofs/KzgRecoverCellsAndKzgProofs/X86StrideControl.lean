@@ -1,0 +1,71 @@
+import Proofs.KzgRecoverCellsAndKzgProofs.X86StrideState
+
+set_option autoImplicit false
+set_option maxRecDepth 46000
+set_option maxHeartbeats 5000000
+namespace Crypto.Kzg.RecoverCellsAndKzgProofs.X86_64.Entrance.Stride.Control
+
+open X86
+open Crypto.Kzg.BatchImages.X86_64 (decodeChunk rd record)
+open Crypto.HMACSHA256.X86_64 (rangeEvents localAccesses)
+open Crypto.X86_64 (dataAccesses operandAccess)
+open Crypto.ChaCha20.X86_64 (execute fromReg below)
+open Crypto.Poly1305.X86_64 (loadWord load_word_effect)
+
+
+
+def cmp : Instr := ⟨.bin .cmp .q (.reg .rcx) (.mem (fromReg .rsp 8)),5⟩
+def inc : Instr := ⟨.bin .add .q (.reg .rcx) (.imm 1),4⟩
+
+private theorem compared (s : Cpu) (live : s.ms = none) :
+    X86.step cmp s = {s with flags := Flags.sub .q (s.regs.get .rcx) (bound s) s.flags, rip := s.rip + 5#64} := by
+  simp (config := {decide := true}) [cmp,X86.step,Cpu.stopped,live,Cpu.readOperand,Cpu.readMem,
+    Cpu.getReg,Value.trunc_q,Cpu.setFlags,Cpu.setRip,bound,fromReg,Ea.addr,Ea.offset,BitVec.add_comm]
+
+private theorem above (a b : Val) (f : Flags) :
+    Cc.a.eval (Flags.sub .q a b f) = decide (b.toNat < a.toNat) := by
+  apply Bool.eq_iff_iff.mpr
+  simp [Cc.eval, Flags.sub, Flags.subCF, Value.uval, Flags.fromResult,
+    Flags.subResult, Value.isZero, ← BitVec.toNat_inj]
+  omega
+
+theorem branch (s : Cpu) (live : s.ms = none)
+    (target : canonical (s.rip + 73#64) = true) :
+    execute (code .test) s =
+      {s with flags := Flags.sub .q (s.regs.get .rcx) (bound s) s.flags
+              rip := s.rip + if (bound s).toNat < (s.regs.get .rcx).toNat then 73#64 else 7#64} := by
+  change execute [cmp,⟨.jcc .a 66,2⟩] s = _
+  simp only [execute,List.foldl_cons,List.foldl_nil]
+  rw [compared _ live,step_jcc _ _ (by exact live) (fun _ => by simp only [BitVec.add_assoc]; exact target)]
+  simp [above,BitVec.add_assoc]
+  split <;> rfl
+
+theorem increased (s : Cpu) (live : s.ms = none) :
+    X86.step inc s = {s with regs := s.regs.set .rcx (s.regs.get .rcx + 1)
+                             flags := Flags.add .q (s.regs.get .rcx) 1 s.flags
+                             rip := s.rip + 4#64} := by
+  simp (config := {decide := true}) [inc,X86.step,Cpu.stopped,live,Cpu.readOperand,
+    Cpu.getReg,Value.trunc_q,Cpu.setFlags,Cpu.setRip,Cpu.writeOperand,Cpu.setReg,Value.writeView_q,Flags.addResult]
+
+theorem advance (s : Cpu) (live : s.ms = none)
+    (target : canonical (s.rip + (-67#64)) = true) :
+    execute (code .back) s = {X86.step inc s with rip := s.rip + (-67#64)} := by
+  change execute [inc,⟨.jmp (.rel (-73#64)),2⟩] s = _
+  simp only [execute,List.foldl_cons,List.foldl_nil]
+  rw [increased s live,step_jmp_rel _ (by exact live) (by simp only [BitVec.add_assoc]; exact target)]
+  simp only [BitVec.add_assoc]
+  rfl
+
+theorem same_trace (s t : Cpu) (ls : s.ms = none) (lt : t.ms = none)
+    (pc : s.rip = t.rip) (sp : s.regs.get .rsp = t.regs.get .rsp) :
+    rangeEvents (code .test) s = rangeEvents (code .test) t ∧
+    rangeEvents (code .back) s = rangeEvents (code .back) t := by
+  simp (config := {decide := true}) [code,rangeEvents,localAccesses,dataAccesses,
+    operandAccess,Ea.addr,Ea.offset,Size.bytes,fromReg,X86.step,Cpu.stopped,ls,lt,
+    Cpu.setRip,Cpu.setFlags,Cpu.writeOperand,Cpu.setReg,pc,sp]
+
+#print axioms branch
+#print axioms increased
+#print axioms advance
+#print axioms same_trace
+end Crypto.Kzg.RecoverCellsAndKzgProofs.X86_64.Entrance.Stride.Control

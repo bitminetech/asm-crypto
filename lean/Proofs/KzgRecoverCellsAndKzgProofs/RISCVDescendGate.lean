@@ -56,7 +56,7 @@ theorem Gate.test (h : Gate c .test s) (f : Bound l v u s i) (lim : i ≤ 64) :
       exact e
     · rintro rfl; rfl
   simp only [move,Control.branch,f.index,zero,h.pc,BitVec.add_assoc]
-  split <;> exact ⟨rfl,by unfold Keep;exact ⟨rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl⟩,trivial⟩
+  split <;> exact ⟨rfl,by unfold Keep;exact ⟨rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl⟩,trivial⟩
 
 theorem Gate.enter (h : Gate c .test s) (f : Current l v u p x i s) :
     Current l v u p x i (move .test s) ∧

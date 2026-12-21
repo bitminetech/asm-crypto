@@ -31,6 +31,7 @@ structure Frame (c : Context) (l : Layout) (v : Input) (u : CPU) (ys : List Cose
     (s : CPU) : Prop extends Parsed l v u ys s where
   image : Installed c s
   base : s.reg 27 = (area l v .missing).base
+  ext : s.reg 26 = (area l v .extended).base
   roots : Roots l v s.mem
   values : VectorAt l v .extended s.mem (permuted v ys.toArray)
   reduced : Reduced l v s.mem
@@ -52,10 +53,10 @@ theorem Frame.step (h : Frame c l v u ys s) (e : Stable s t)
     (image : Installed c t)
     (f : Impact l v (stack u) .missing s.mem t.mem) :
     Frame c l v u ys t := by
-  obtain ⟨eq,n,b⟩ := e
+  obtain ⟨eq,n,b,x⟩ := e
   have room := h.table.room
   exact ⟨h.toParsed.move (Transform.update h.toHeld eq n f) f (by decide),
-    image,b.trans h.base,f.roots room (by decide) h.roots,
+    image,b.trans h.base,x.trans h.ext,f.roots room (by decide) h.roots,
     f.vector (a := .extended) room (by decide) rfl h.values,f.reduced room (by decide) h.reduced⟩
 
 theorem ListAt.same (h : ListAt c l v u ys i s) (e : Stable s t)

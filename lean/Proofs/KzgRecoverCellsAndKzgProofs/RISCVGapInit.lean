@@ -13,7 +13,7 @@ open Crypto.Poly1305.RISCV64 (Op)
 open Crypto.BlsXmd.RISCV64 (li ins lift)
 theorem init (s : CPU) :
     let t := move .init s
-    bank t = bank s ∧ t.mem = s.mem ∧ t.reg 23 = s.reg 23 ∧ t.reg 27 = s.reg 20 + 1581056#64 ∧
+    bank t = bank s ∧ t.mem = s.mem ∧ t.reg 23 = s.reg 23 ∧ t.reg 26 = s.reg 26 ∧ t.reg 27 = s.reg 20 + 1581056#64 ∧
     t.reg 13 = 0 ∧ t.reg 8 = 0 ∧ t.pc = s.pc + 10#64 := by
   simp (config := {decide := true}) [bank,move,code,execute,li,ins,lift,Op.step,Crypto.ChaCha20.RISCV64.Op.step,Crypto.HMACSHA256.RISCV64.Op.step,
     Instruction.step,CPU.reg,CPU.put,CPU.advance,BitVec.add_assoc]

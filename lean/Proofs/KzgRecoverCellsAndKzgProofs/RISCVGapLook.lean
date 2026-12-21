@@ -13,7 +13,7 @@ open Crypto.Poly1305.RISCV64 (Op)
 open Crypto.BlsXmd.RISCV64 (ins lift br)
 
 def Stable (s t : CPU) : Prop :=
-  bank t = bank s ∧ t.reg 23 = s.reg 23 ∧ t.reg 27 = s.reg 27
+  bank t = bank s ∧ t.reg 23 = s.reg 23 ∧ t.reg 27 = s.reg 27 ∧ t.reg 26 = s.reg 26
 
 def Keep (s t : CPU) := Stable s t ∧ t.mem = s.mem ∧ t.reg 13 = s.reg 13 ∧ t.reg 8 = s.reg 8
 

@@ -29,9 +29,9 @@ structure Same (s t : CPU) : Prop where
   missing : t.reg 27 = s.reg 27
 
 theorem fixed (k : FactorCall.Keep s t) : Same s t := by
-  obtain ⟨a,b,_,_,d,e,f,_,q,_,m,n⟩ := k
+  obtain ⟨a,b,_,_,d,e,f,_,q,_,ext,m,n⟩ := k
   refine ⟨?_,q,n,m⟩
-  simp only [main,bank,a,b,d,e,f]
+  simp only [main,bank,a,b,d,e,f,ext]
 
 theorem Same.sp (k : Same s t) : t.reg 2 = s.reg 2 := congrArg Prod.fst k.regs
 

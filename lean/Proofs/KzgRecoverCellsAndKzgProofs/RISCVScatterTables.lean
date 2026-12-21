@@ -26,6 +26,7 @@ attribute [local irreducible] launch Transform.args Pipeline.filled permuted
 
 structure Tables (c : Context) (l : Layout) (v : Input) (u : CPU) (ys : List CosetEvals)
     (s : CPU) : Prop extends Parsed l v u ys s where
+  ext : s.reg 26 = (area l v .extended).base
   pc : s.pc = c.base + 322#64
   roots : Roots l v s.mem
   values : VectorAt l v .extended s.mem (permuted v ys.toArray)
@@ -35,7 +36,7 @@ theorem Extended.tables (h : Extended c l v u ys s) {j : First .small c s}
     (r : Natural j xs tr t) : Tables c l v u ys t := by
   have frame := r.frame h.toHeld
   have room := h.table.room
-  exact ⟨r.parsed h.toParsed,r.back.1,frame.roots room (by decide) h.roots,
+  exact ⟨r.parsed h.toParsed,r.extension_ptr.trans h.ext,r.back.1,frame.roots room (by decide) h.roots,
     frame.vector room (a := .extended) (by decide) rfl h.values,r.table h.toHeld⟩
 
 theorem End.paired (h : End c l v u ys s) (g : End c l v w ys t)

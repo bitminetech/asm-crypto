@@ -51,7 +51,7 @@ theorem Primed.init (h : Primed l v u ys s) (unit : UnitAt c l v s) (b : First c
   have k : Same s t := by
     apply fixed
     obtain ⟨a,d,e,f,g,i,j,o,n⟩ := b.keep
-    exact ⟨a,d,e,f,g,i,j,o,n,b.index.1,b.index.2.2.1,b.index.2.2.2⟩
+    exact ⟨a,d,e,f,g,i,j,o,n,b.index.1,b.index.2.1,b.index.2.2.1,b.index.2.2.2⟩
   obtain ⟨poly,f⟩ := Short.init room unit.fit unit.value cp
   have core := h.toStateAt.change k.regs trivial f (.inl rfl)
   exact ⟨⟨core,k.limit.trans h.length,k.short.trans h.short,k.missing.trans h.missing⟩,poly,b.pc⟩

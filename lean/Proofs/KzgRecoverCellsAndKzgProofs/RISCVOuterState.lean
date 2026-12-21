@@ -26,10 +26,10 @@ def run (b : Block) (s : CPU) := execute (code b) s
 def events (b : Block) (s : CPU) := observations (code b) s
 
 def main (s : CPU) :=
-  ((bank s).top,(bank s).settings,(bank s).work,(bank s).result,(bank s).proofs)
+  ((bank s).top,(bank s).settings,(bank s).work,(bank s).result,(bank s).proofs,s.reg 26)
 
-def expected (l : Layout) (u : CPU) : Address × Address × Address × Address × Address :=
-  ((stack u).body,l.settings,l.work + 8#64,l.result,l.proofs)
+def expected (l : Layout) (u : CPU) : Address × Address × Address × Address × Address × Address :=
+  ((stack u).body,l.settings,l.work + 8#64,l.result,l.proofs,l.work + 8#64 + 262144#64)
 
 structure StateAt (l : Layout) (v : Input) (u : CPU) (ys : List CosetEvals) (s : CPU) : Prop where
   data : Domain l v (stack u) u.mem ys s.mem
@@ -43,9 +43,14 @@ theorem StateAt.sp (h : StateAt l v u ys s) :
 theorem StateAt.work (h : StateAt l v u ys s) :
     s.reg 20 = l.work + 8#64 := congrArg (fun x => x.2.2.1) h.regs
 
+theorem StateAt.ext (h : StateAt l v u ys s) :
+    s.reg 26 = (area l v .extended).base := by
+  rw [Arena.base]
+  exact congrArg (fun x => x.2.2.2.2.2) h.regs
+
 theorem StateAt.start (h : Scan.End c l v u ys s) : StateAt l v u ys s :=
   ⟨⟨⟨h.1.table,h.1.parsed,h.1.roots⟩,h.1.values,h.1.reduced,h.list.1⟩,
-    h.1.slots,by rw [main,h.1.regs];rfl,trivial⟩
+    h.1.slots,by rw [main,h.1.regs,h.1.ext,Arena.base];rfl,trivial⟩
 
 def index (s : CPU) := s.mem.read64 (s.reg 2)
 
@@ -99,7 +104,7 @@ theorem At.descend (h : At l v u ys i s) (trail : Descending.Trail c l v u s xs 
   refine ⟨⟨h.data.keep (f.table h.data.table) keep,h.slots.keep r.space.room f.slots,
     ?_,trivial⟩,f.limit.trans h.length,
     ?_,f.ptr.trans h.short,f.base.trans h.missing⟩
-  · rw [main,f.regs]
+  · rw [main,f.regs,f.ext]
     exact h.regs
   · have top : t.reg 2 = s.reg 2 := congrArg Registers.top f.regs
     have iter := h.iter
@@ -108,6 +113,7 @@ theorem At.descend (h : At l v u ys i s) (trail : Descending.Trail c l v u s xs 
 
 #print axioms StateAt.sp
 #print axioms StateAt.work
+#print axioms StateAt.ext
 #print axioms StateAt.start
 #print axioms StateAt.change
 #print axioms localWord

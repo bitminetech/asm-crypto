@@ -30,6 +30,7 @@ structure Fixed (s t : CPU) : Prop where
   regs : bank t = bank s
   limit : t.reg 8 = s.reg 8
   ptr : t.reg 24 = s.reg 24
+  ext : t.reg 26 = s.reg 26
   base : t.reg 27 = s.reg 27
 
 structure Preserved (l : Layout) (v : Input) (u s t : CPU) : Prop extends Fixed s t where
@@ -40,11 +41,11 @@ structure Preserved (l : Layout) (v : Input) (u s t : CPU) : Prop extends Fixed 
     Unchanged s.mem t.mem (area l v a)
 
 theorem Preserved.refl (l : Layout) (v : Input) (u s : CPU) : Preserved l v u s s :=
-  ⟨⟨rfl,rfl,rfl,rfl⟩,id,fun _ _ => rfl,fun _ _ _ _ _ => rfl⟩
+  ⟨⟨rfl,rfl,rfl,rfl,rfl⟩,id,fun _ _ => rfl,fun _ _ _ _ _ => rfl⟩
 
 theorem Preserved.trans (h : Preserved l v u s t) (g : Preserved l v u t z) :
     Preserved l v u s z :=
-  ⟨⟨g.regs.trans h.regs,g.limit.trans h.limit,g.ptr.trans h.ptr,g.base.trans h.base⟩,g.table ∘ h.table,
+  ⟨⟨g.regs.trans h.regs,g.limit.trans h.limit,g.ptr.trans h.ptr,g.ext.trans h.ext,g.base.trans h.base⟩,g.table ∘ h.table,
     h.slots.trans g.slots,fun a ne diff => (h.other a ne diff).trans (g.other a ne diff)⟩
 
 theorem Preserved.call {a : Arena.Area} (r : Table.Room l v (stack u))
@@ -53,12 +54,12 @@ theorem Preserved.call {a : Arena.Area} (r : Table.Room l v (stack u))
     (which : a = .short ∨ a = temp true) : Preserved l v u s t := by
   have fit := r.space.room
 
-  obtain ⟨aa,b,d,e,ff,g,h,_,y,_,z,o⟩ := k
+  obtain ⟨aa,b,d,e,ff,g,h,_,y,_,ext,z,o⟩ := k
   have regs : bank t = bank s := by
     unfold bank
     rw [Registers.mk.injEq]
     exact ⟨aa,b,d,e,ff,g,h⟩
-  refine ⟨⟨regs,o,y,z⟩,fun state => f.update state,
+  refine ⟨⟨regs,o,y,ext,z⟩,fun state => f.update state,
     (f.locals r).sub (Entrance.split fit).savedLocal,?_⟩
   intro b ne diff
   apply f.other r

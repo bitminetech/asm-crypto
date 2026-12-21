@@ -32,13 +32,13 @@ def Head (c : Context) (l : Layout) (v : Input) (u : CPU) (ys : List CosetEvals)
   Row c l v u ys i s ∧ At c .reset s
 
 theorem Start.beginLoop (h : Start c l v u ys s) : Head c l v u ys 0 (move .init s) := by
-  obtain ⟨eq,m,n,base,ci,len,pc⟩ := init s
+  obtain ⟨eq,m,n,x,base,ci,len,pc⟩ := init s
   have f : Impact l v (stack u) .missing s.mem (move .init s).mem :=
     ⟨fun q _ _ _ => by rw [m]⟩
   have new := h.toParsed.move (Transform.update (t := move .init s) h.toHeld eq n f)
     f (by decide)
   have r : Frame c l v u ys (move .init s) := by
-    refine ⟨new,Blocks.sameImage h.image m,?_, ?_,?_,?_⟩
+    refine ⟨new,Blocks.sameImage h.image m,?_,x.trans h.ext, ?_,?_,?_⟩
     · rw [base,h.toHeld.bindings.work,Arena.base]; rfl
     · rw [m]; exact h.roots
     · rw [m]; exact h.values
