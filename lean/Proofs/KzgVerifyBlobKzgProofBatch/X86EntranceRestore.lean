@@ -34,6 +34,7 @@ open Crypto.HMACSHA256.ARM64 (read64_eq_of_cells)
 structure Restoration (s u : Cpu) : Prop where
   stack : u.regs.get .rsp = s.regs.get .rsp + 8#64
   pc : u.rip = s.mem.readSize .q (s.regs.get .rsp)
+  live : u.ms = none
   mem : u.mem = pushedMemory s 6
   regs : ∀ j : Fin 6, u.regs.get (savedReg j) = s.regs.get (savedReg j)
 
@@ -63,7 +64,7 @@ theorem Save.restore {ctx : Context} {s u : Cpu} (h : Save ctx s)
   have arg := args.trans h.preserves.args
   have mem := ram.trans h.preserves.mem
   have sp : i.regs.get .rsp = s.regs.get .rsp - 48#64 - 104#64 := congrArg Snapshot.stack arg
-  refine ⟨?_,?_,done.mem.trans mem,?_⟩
+  refine ⟨?_,?_,done.live,done.mem.trans mem,?_⟩
   · rw [done.stack,sp,BitVec.sub_add_cancel]
     exact (show ∀ a : BitVec 64, a - 48#64 + 56#64 = a + 8#64 from fun a => by bv_omega) _
   · rw [done.pc,sp,BitVec.sub_add_cancel,BitVec.sub_add_cancel,mem,savedLink]

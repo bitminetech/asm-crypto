@@ -147,6 +147,7 @@ import Proofs.KzgVerifyBlobKzgProofBatch.ARMInitializeStrides
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMInitializeTrace
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMInterior
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMInteriorLimit
+import Proofs.KzgVerifyBlobKzgProofBatch.ARMInvocation
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMJourney
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMJourneyLimit
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMJourneyTrace
@@ -238,6 +239,7 @@ import Proofs.KzgVerifyBlobKzgProofBatch.ARMPointSite
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMPointSites
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMPointStage
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMPointWrites
+import Proofs.KzgVerifyBlobKzgProofBatch.ARMProfileBinding
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMRandomArgs
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMRandomBound
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMRandomCall
@@ -253,6 +255,7 @@ import Proofs.KzgVerifyBlobKzgProofBatch.ARMRandomSite
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMRandomStage
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMRandomStart
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMReachedTables
+import Proofs.KzgVerifyBlobKzgProofBatch.ARMRealization
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMRecordAccess
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMRecordCycle
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMRecordExit
@@ -293,6 +296,7 @@ import Proofs.KzgVerifyBlobKzgProofBatch.ARMSeedPath
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMSeedPlan
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMSeedState
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMSerializeFrame
+import Proofs.KzgVerifyBlobKzgProofBatch.ARMStatus
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMSuccessOps
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMSuccessRestore
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMSuccessReturn
@@ -1425,7 +1429,16 @@ run_cmd do
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Native.packetCopy,
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Native.packetTwist,
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Native.packetPoints,
-    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Native.packet]
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Native.packet,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Binding.installed,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Binding.sharedSHA,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Native.liveEnd,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Native.rejectionLive,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Native.journeyLive,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Native.Call.code,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Native.liveExecutions,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Native.Call.realize,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Native.Call.paired]
   let allowed := #[``propext, ``Classical.choice, ``Quot.sound]
   for name in names do
     let axioms ← collectAxioms name
