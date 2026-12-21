@@ -161,6 +161,7 @@ import Proofs.KzgVerifyBlobKzgProofBatch.RISCVLoopAccess
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVLoopPair
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVLoopPlaced
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVLoopState
+import Proofs.KzgVerifyBlobKzgProofBatch.RISCVLoopVisit
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVLoops
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVNativeFlow
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVObservations
@@ -261,6 +262,7 @@ import Proofs.KzgVerifyBlobKzgProofBatch.RISCVRowEffect
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVRowFlow
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVRowGate
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVRowMiddle
+import Proofs.KzgVerifyBlobKzgProofBatch.RISCVRowPairFlow
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVRowPrefix
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVRowSites
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVRowSource
@@ -1388,7 +1390,9 @@ run_cmd do
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Native.decode,
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Native.Visit.follow,
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Native.parseVisit,
-    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Native.digestVisit]
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Native.digestVisit,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Native.validationPair,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Native.rowPair]
   let allowed := #[``propext, ``Classical.choice, ``Quot.sound]
   for name in names do
     let axioms ← collectAxioms name
