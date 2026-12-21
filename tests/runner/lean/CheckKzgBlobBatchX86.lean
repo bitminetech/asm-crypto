@@ -215,6 +215,7 @@ import Proofs.KzgVerifyBlobKzgProofBatch.X86ParseWrites
 import Proofs.KzgVerifyBlobKzgProofBatch.X86ParserAccess
 import Proofs.KzgVerifyBlobKzgProofBatch.X86Pipeline
 import Proofs.KzgVerifyBlobKzgProofBatch.X86Placed
+import Proofs.KzgVerifyBlobKzgProofBatch.X86Platform
 import Proofs.KzgVerifyBlobKzgProofBatch.X86PointAccess
 import Proofs.KzgVerifyBlobKzgProofBatch.X86PointArgs
 import Proofs.KzgVerifyBlobKzgProofBatch.X86PointCall
@@ -1444,7 +1445,8 @@ run_cmd do
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Native.Call.code,
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Native.liveExecutions,
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Native.Call.realize,
-    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Native.Call.paired]
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Native.Call.paired,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Native.platform]
   let allowed := #[``propext, ``Classical.choice, ``Quot.sound]
   for name in names do
     let axioms ← collectAxioms name
