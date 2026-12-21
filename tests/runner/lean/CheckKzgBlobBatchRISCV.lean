@@ -82,7 +82,9 @@ import Proofs.KzgVerifyBlobKzgProofBatch.RISCVEncodeArgs
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVEncodeCall
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVEncodeInvoke
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVEncodePair
+import Proofs.KzgVerifyBlobKzgProofBatch.RISCVEncodeSerial
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVEncodeStart
+import Proofs.KzgVerifyBlobKzgProofBatch.RISCVEncodeWalk
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVEntranceChecks
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVEntranceCode
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVEntranceEntry
@@ -1392,7 +1394,10 @@ run_cmd do
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Native.parseVisit,
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Native.digestVisit,
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Native.validationPair,
-    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Native.rowPair]
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Native.rowPair,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.EncodeArgs.Segment.record,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.EncodeArgs.verified,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.EncodeArgs.Serial.walk]
   let allowed := #[``propext, ``Classical.choice, ``Quot.sound]
   for name in names do
     let axioms ← collectAxioms name

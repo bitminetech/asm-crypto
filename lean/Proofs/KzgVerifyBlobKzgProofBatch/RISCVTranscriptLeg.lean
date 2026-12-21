@@ -1,4 +1,4 @@
-import Proofs.KzgVerifyBlobKzgProofBatch.RISCVEncodePair
+import Proofs.KzgVerifyBlobKzgProofBatch.RISCVEncodeSerial
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVCursor
 
 set_option autoImplicit false
@@ -34,14 +34,14 @@ variable {ctx : Context} {l : BlobRow} {y : Bool} {s t u : CPU} {time : Nat} {ar
 def Leg (ctx : Context) (l : BlobRow) (y : Bool) (s : CPU) (time : Nat)
     (args body : Events) (u : CPU) :=
   args.length = 5 ∧ ∃ (c : Call ctx l y s) (v : l.Valid) (f : Machine),
-    EncodeArgs.Segment c.start v c.ready c.env time c.machine args body f u
+    EncodeArgs.Recorded c.start v c.ready c.env time c.machine args body f u
 
 theorem Call.pair (c : Call ctx l y s) (d : Call ctx l y t) (v : l.Valid)
     (stack : s.reg 2 = t.reg 2) (tick : Nat) :
     ∃ args body u w, Leg ctx l y s tick args body u ∧ Leg ctx l y t tick args body w := by
   obtain ⟨xs,es,f,g,u,w,left,right,len⟩ := c.start.pair d.start v c.ready d.ready stack c.env d.env tick
     c.machine d.machine c.ram c.board d.board c.initial d.initial c.code d.code
-  exact ⟨xs,es,u,w,⟨len,c,v,f,left⟩,⟨len,d,v,g,right⟩⟩
+  exact ⟨xs,es,_,_,⟨len,c,v,f,left.record⟩,⟨len,d,v,g,right.record⟩⟩
 
 theorem Leg.result (leg : Leg ctx l y s time args body u) :
     Transcript.Converted l.scratch l.count l.index y s.mem u.mem ∧

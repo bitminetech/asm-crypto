@@ -1,4 +1,4 @@
-import Proofs.KzgVerifyBlobKzgProofBatch.X86EncodePair
+import Proofs.KzgVerifyBlobKzgProofBatch.X86EncodeSerial
 import Proofs.KzgVerifyBlobKzgProofBatch.X86Cursor
 
 set_option autoImplicit false
@@ -32,12 +32,13 @@ variable {ctx : Context} {l : BlobRow} {y : Bool} {s t u : Cpu} {time : Nat} {ar
 def Leg (ctx : Context) (l : BlobRow) (y : Bool) (s : Cpu) (time : Nat)
     (args body : Events) (u : Cpu) :=
   args.length = 6 ∧ ∃ (c : Call ctx l y s) (v : l.Valid),
-    EncodeArgs.Segment c.start v c.ready c.env time args body u
+    EncodeArgs.Segment c.start v c.ready (EncodeArgs.stationary ctx.parent) time args body u
 
 theorem Call.pair (c : Call ctx l y s) (d : Call ctx l y t) (v : l.Valid)
     (stack : PointArgs.sp s = PointArgs.sp t) (tick : Nat) :
     ∃ args body u w, Leg ctx l y s tick args body u ∧ Leg ctx l y t tick args body w := by
-  obtain ⟨xs,es,u,w,left,right,len⟩ := c.start.pair d.start v c.ready d.ready stack c.env d.env tick
+  obtain ⟨xs,es,u,w,left,right,len⟩ := c.start.pair d.start v c.ready d.ready stack
+    (EncodeArgs.stationary ctx.parent) (EncodeArgs.stationary ctx.parent) tick
   exact ⟨xs,es,u,w,⟨len,c,v,left⟩,⟨len,d,v,right⟩⟩
 
 theorem Leg.result (leg : Leg ctx l y s time args body u) :
