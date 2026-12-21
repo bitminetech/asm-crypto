@@ -1,0 +1,52 @@
+import Proofs.KzgVerifyCellKzgProofBatch.RISCVShiftEntry
+
+set_option autoImplicit false
+set_option maxRecDepth 50000
+set_option maxHeartbeats 4200000
+namespace Crypto.Kzg.VerifyCellKzgProofBatch.RISCV64.Entrance.Shift
+open Blocks (Context Installed Path)
+open Crypto.RISCV64 (CPU Instruction)
+open Crypto.Poly1305.RISCV64 (execute Op)
+
+open Table (Prefix)
+open Crypto.Reference.KzgCellIndices (indexValue)
+
+open Crypto.Poly1305.RISCV64 (observations)
+
+variable {c : Context} {l : Layout} {v : Input} {u w s t : CPU} {y : Values} {p : Prefix} {i : Nat}
+
+open EthLib.Cryptography.Kzg (KZGCommitment CosetEvals KZGProof)
+variable {cs : Array KZGCommitment} {es : Array CosetEvals} {ps : Array KZGProof}
+  {first other : CPU} {prior log : Log}
+
+structure Run (c : Context) (l : Layout) (v : Input) (p : Prefix) (y : Values)
+    (u first : CPU) (log : Log) (s : CPU) : Prop where
+  done : Done c l v p y u s
+  path : Path c first log s
+  steps : log.length = 1 + length v.commitments.size
+  keep : Arrays.Keep first s
+  outside : BatchInverse.Outside (Shifts.area l v) first.mem s.mem
+
+theorem Entry.finish (h : Entry c l v p y u s) (r : Loop c l v p y u (init s) log t) :
+    Run c l v p y u s (observations (code .init) s ++ log) t := by
+  obtain ⟨keep,_,_,mem⟩ := init_effect s
+  refine ⟨r.done,h.path.append r.path,?_,keep.trans r.keep,?_⟩
+  · rw [List.length_append,r.steps]
+    rfl
+  · have frame := r.outside
+    rw [mem] at frame
+    exact frame
+
+theorem Entry.paired (h : Entry c l v p y u s) (g : Entry c l v p y w t)
+    (ok : Values.Valid v cs es ps y) (same : stack u = stack w)
+    (one : Supply c l v p y u (init s)) (two : Supply c l v p y w (init t)) :
+    ∃ log f z, Run c l v p y u s log f ∧ Run c l v p y w t log z := by
+  obtain ⟨_,_,_,left,right,_⟩ := one.paired two ok same h.first g.first
+  have trace := init_trace s t (h.pc.trans g.pc.symm)
+  have result := g.finish right
+  rw [← trace] at result
+  exact ⟨_,_,_,h.finish left,result⟩
+
+#print axioms Entry.finish
+#print axioms Entry.paired
+end Crypto.Kzg.VerifyCellKzgProofBatch.RISCV64.Entrance.Shift
