@@ -31,6 +31,9 @@ noncomputable def context (rights : BorrowScope) (s : CPU) (n size : Nat) :
 
 structure Access (rom : Rom) (s : CPU) (n size : Nat) where
   rights : BorrowScope
+  loaded : Crypto.RISCV64.Linked.Loaded (G1Lincomb.RISCV64.images s) s.mem
+  placed : ∀ i : G1Lincomb.RISCV64.Piece, Crypto.RISCV64.SailPort.ChunkCodePlacement
+    ((G1Lincomb.RISCV64.images s).bytes i) ((G1Lincomb.RISCV64.images s).address i) s.mem
   ready : G1Lincomb.RISCV64.Ready (context rights s n size)
     (Crypto.BlsFp6Mul.RISCV64.view rights s)
   live : G1Lincomb.RISCV64.Live s

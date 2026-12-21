@@ -18,7 +18,8 @@ open Crypto.Kzg.VerifyImpl.RISCV64 (cycleEvents)
 variable {c : Context} {l : Layout} {v : Input} {s t u w : CPU} {a : Values}
 
 open Crypto.Kzg.BatchImages (CellRoutine)
-open Crypto.BlsPairingCheck.RISCV64 (Call buffers memory Allowed instructionBound)
+open Finish (Call)
+open Crypto.BlsPairingCheck.RISCV64 (buffers memory Allowed instructionBound)
 open EthLib.Cryptography.Kzg (KZGCommitment KZGProof CosetEvals)
 variable {z y : CPU} {p : Address}
 variable {cs : Array KZGCommitment} {es : Array CosetEvals} {ps : Array KZGProof}
@@ -44,7 +45,7 @@ theorem Check.stackInside (d : Check c l v z s child) :
 
 theorem Check.outside (d : Check c l v z s child)
     (pkt : Packet (Assembly.pairs (l.scratch v)) s.mem v a)
-    {out : CPU} (res : child.Result out) (q : Address) (held : child.sc.protected q)
+    {out : CPU} (res : child.Result out) (q : Address)
     (free : ¬(stack z).full.Contains q) (away : ¬(l.scratch v).Contains q)
     (miss : ¬l.out.Contains q) :
     out.mem.cells q = s.mem.cells q := by
@@ -59,7 +60,7 @@ theorem Check.outside (d : Check c l v z s child)
     · exact miss hit
     · exact away (scratch.inside q hit)
     · exact free (d.stackInside q hit)
-  refine (res.published.frame q held safe).trans ?_
+  refine (res.frame q safe).trans ?_
   rw [d.cpu]
   exact d.here.stackOnly q free
 

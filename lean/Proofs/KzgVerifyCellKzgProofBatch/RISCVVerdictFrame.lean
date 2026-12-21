@@ -39,7 +39,7 @@ theorem Verdict.stackPost (r : Verdict j rom a events m) :
     cases after with
     | mk _ args _ _ _ result _ _ =>
       have top := args.fields.2.2.2.1
-      exact result.top.trans top
+      exact result.stack.trans top
 
 #print axioms Verdict.stackPost
 end Crypto.Kzg.VerifyCellKzgProofBatch.RISCV64.Entrance.Challenge.Delivery

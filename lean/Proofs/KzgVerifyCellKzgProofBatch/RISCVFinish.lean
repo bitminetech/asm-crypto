@@ -11,7 +11,7 @@ open Crypto.Baseline (Region Address)
 open Crypto.Kzg.BatchImages (CellRoutine)
 open Crypto.Kzg.BatchImages.CellRoutine.RISCV64.Calls (calls bytes)
 open Crypto.Keccak256 (byteLength)
-open Crypto.BlsPairingCheck.RISCV64 (Call buffers memory Allowed instructionBound)
+open Crypto.BlsPairingCheck.RISCV64 (buffers memory Allowed instructionBound Begin Placement Inputs Path Outcome SamePublic serial)
 open VerifyBlobKzgProofBatch (packet)
 open EthLib.Cryptography.Kzg (KZGCommitment KZGProof CosetEvals)
 open Crypto.RISCV64 (CPU Instruction)
@@ -37,6 +37,20 @@ variable {l : Layout} {v : Input} {a : Values} {root : Address}
 def Answer (l : Layout) (v : Input) (s : CPU) :=
   ∃ b, reference v = (0,some b) ∧ (memory s).read64 l.result = if b then 1 else 0
 
+/-- The pairing packet sits in the caller's writable scratch region. The
+callee uses the enclosing scope for its complete serial path. -/
+structure Call (base : Address) where
+  cpu : CPU
+  xs : List Crypto.BlsPairingCheck.Pair
+  sc : Crypto.Baseline.BorrowScope
+  entry : Begin cpu sc
+  input : Inputs cpu sc (buffers cpu) xs
+  placed : Placement cpu sc
+  pc : cpu.pc = base
+
+abbrev Call.Result {base : Address} (c : Call base) (u : CPU) := Outcome c.cpu u c.xs
+abbrev Call.Run {base : Address} (c : Call base) := Path c.cpu c.sc c.cpu
+
 structure AtCall (l : Layout) (v : Input) (a : Values) (root : Address)
     (c : Call (CellRoutine.target site root)) : Prop where
   args : buffers c.cpu = pairingLayout (l.scratch v) l.result
@@ -54,21 +68,24 @@ theorem AtCall.inputs (h : AtCall l v a root c) :
 theorem AtCall.answer (h : AtCall l v a root c) (valid : Values.Valid v cs es ps a)
     {u : CPU} (result : c.Result u) :
     u.pc = root + 1332#64 ∧ Answer l v u := by
-  have value := result.published.value
+  have value := result.value
   rw [h.args,h.inputs] at value
-  exact ⟨result.returned.trans h.link,h.data.answer valid value⟩
+  exact ⟨result.link.trans h.link,h.data.answer valid value⟩
 
 theorem paired (valid : Values.Valid v cs es ps a) (p : AtCall l v a root c)
     (q : AtCall l v a root d) (stack : c.cpu.reg 2 = d.cpu.reg 2)
-    (left : c.Environment) (right : d.Environment) :
-    ∃ u z events, events.length ≤ instructionBound 2 ∧ c.Run left events u ∧ d.Run right events z ∧
+    :
+    ∃ u z events, events.length ≤ instructionBound 2 ∧ c.Run events u ∧ d.Run events z ∧
       c.Result u ∧ d.Result z ∧ Allowed c.sc events ∧ Allowed d.sc events ∧
       (u.pc = root + 1332#64 ∧ Answer l v u) ∧ (z.pc = root + 1332#64 ∧ Answer l v z) := by
-  have same : c.Same d := ⟨⟨c.pc.trans d.pc.symm,stack,p.link.trans q.link.symm,
+  have same : SamePublic c.cpu d.cpu ∧ c.xs = d.xs := ⟨⟨c.pc.trans d.pc.symm,stack,p.link.trans q.link.symm,
     p.args.trans q.args.symm⟩,p.inputs.trans ((p.data.same q.data).trans q.inputs.symm)⟩
-  obtain ⟨u,z,events,bound,first,second,x,y,one,two⟩ := c.paired d left right same
-  rw [Call.bound,p.args] at bound
-  exact ⟨u,z,events,bound,first,second,x,y,one,two,p.answer valid x,q.answer valid y⟩
+  have input := d.input
+  rw [← same.2] at input
+  obtain ⟨u,z,events,bound,first,second,x,y⟩ := serial c.entry d.entry same.1 c.input input
+  rw [same.2] at y
+  rw [p.args] at bound
+  exact ⟨u,z,events,bound,first,second,x,y,first.rights,second.rights,p.answer valid x,q.answer valid y⟩
 
 private theorem zero (u : CPU) :
     (execute status u).reg 10 = 0 := by

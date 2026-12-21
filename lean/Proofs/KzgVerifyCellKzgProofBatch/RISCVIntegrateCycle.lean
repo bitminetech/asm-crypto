@@ -32,6 +32,7 @@ variable {protect : Address → Prop} {log : Events}
 structure Access (protect : Address → Prop) (h : Visit c l v p y es u i s) (r : Request c s) : Prop where
   held : ∀ q, (stack u).full.Contains q ∨ (l.scratch v).Contains q → r.holds q
   extra : ∀ q, protect q → r.holds q
+  covers : ∀ q, r.holds q → protect q
   after : ∀ {xs body m}, Interpolation h r xs body m → RowAccess c l v p y es u i m
 
 structure RowRun (protect : Address → Prop) (c : Context) (l : Layout) (v : Input)

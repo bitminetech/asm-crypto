@@ -1,3 +1,4 @@
+import Proofs.KzgVerifyCellKzgProofBatch.RISCVInterpolationView
 import Proofs.KzgVerifyCellKzgProofBatch.RISCVIntegrateEnter
 
 set_option autoImplicit false
@@ -25,21 +26,39 @@ def budget := Crypto.Kzg.Interpolate.RISCV64.limit Crypto.Kzg.Interpolate.RISCV6
 
 attribute [local irreducible] entered target
 
+open Crypto.Kzg.Interpolate.RISCV64 (FullEnvironment scope fullScope)
+open Crypto.BlsFp6Mul.RISCV64 (view)
+open Crypto.Kzg.ComputeCells.RISCV64 (Holds)
+
 structure Request (c : Context) (s : CPU) where
   child : Crypto.Kzg.Interpolate.RISCV64.FullCall (target c)
   cpu : child.cpu = entered c s
   env : Crypto.Kzg.Interpolate.RISCV64.FullEnvironment (target c) child.cpu
 
+  holds : Address → Prop
+  cover : ∀ q, (scope (target c) child.cpu).protected q → holds q
+  stable : ∀ q, holds q → Holds env.schedule q
+
 variable {r : Request c s} {log : Events}
 
 structure Run (r : Request c s) (log : Events) (t : CPU) : Prop where
-  native : Crypto.Kzg.Interpolate.RISCV64.Native r.child r.env log t
+  path : ∃ (e : FullEnvironment (target c) r.child.cpu) (actual : CPU),
+    Crypto.Kzg.Interpolate.RISCV64.Native r.child e log actual ∧
+    (∀ q, r.holds q → Holds e.schedule q) ∧ t = view (Crypto.Kzg.Interpolate.RISCV64.retained r.holds) actual
   bound : log.length ≤ budget
 
 theorem Run.returned (h : Run r log t) :
     Crypto.Kzg.Interpolate.RISCV64.Returned (target c) (entered c s) t := by
   rw [← r.cpu]
-  exact h.native.returned
+  obtain ⟨_,_,native,_,rfl⟩ := h.path
+  exact native.returned.restrict r.cover
+
+theorem Run.keeps (h : Run r log t) {q : Address} (held : r.holds q)
+    (free : ¬(fullScope (target c) r.child.cpu).exclusive q) :
+    t.mem.cells q = r.child.cpu.mem.cells q := by
+  obtain ⟨_,_,native,keep,rfl⟩ := h.path
+  rw [Crypto.BlsHashToG2Point.RISCV64.Stages.exclusive_cell (sc := Crypto.Kzg.Interpolate.RISCV64.retained r.holds) _ q held]
+  exact native.keeps (keep q held) free
 
 
 theorem Visit.shared (h : Visit c l v p y es u i s) (g : Visit c l v p y es w i t)
@@ -59,8 +78,10 @@ theorem Visit.child_pair (h : Visit c l v p y es u i s) (g : Visit c l v p y es 
     ∃ log m n, Run one log m ∧ Run two log n := by
   obtain ⟨log,m,n,left,right,bound⟩ := Crypto.Kzg.Interpolate.RISCV64.bounded_pair
     (a := one.child) (b := two.child) one.env two.env (h.shared g same one two)
-  exact ⟨log,m,n,⟨left,bound⟩,⟨right,bound⟩⟩
+  exact ⟨log,_,_,⟨⟨one.env,m,left,one.stable,rfl⟩,bound⟩,
+    ⟨⟨two.env,n,right,two.stable,rfl⟩,bound⟩⟩
 
+#print axioms Run.keeps
 #print axioms Run.returned
 #print axioms Visit.shared
 #print axioms Visit.child_pair

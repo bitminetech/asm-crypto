@@ -18,7 +18,8 @@ open Crypto.Kzg.VerifyImpl.RISCV64 (cycleEvents)
 variable {c : Context} {l : Layout} {v : Input} {s t u w : CPU} {a : Values}
 
 open Crypto.Kzg.BatchImages (CellRoutine)
-open Crypto.BlsPairingCheck.RISCV64 (Call buffers memory Allowed instructionBound)
+open Finish (Call)
+open Crypto.BlsPairingCheck.RISCV64 (buffers memory Allowed instructionBound)
 open EthLib.Cryptography.Kzg (KZGCommitment KZGProof CosetEvals)
 variable {z y : CPU} {p : Address}
 variable {cs : Array KZGCommitment} {es : Array CosetEvals} {ps : Array KZGProof}
@@ -73,12 +74,12 @@ theorem Check.paired (g : Check c l v y t other) (same : stack z = stack y)
     (valid : Values.Valid v cs es ps a)
     (one : Packet (Assembly.pairs (l.scratch v)) s.mem v a)
     (two : Packet (Assembly.pairs (l.scratch v)) t.mem v a)
-    (left : first.Environment) (right : other.Environment) :
-    ∃ u z events, events.length ≤ instructionBound 2 ∧ first.Run left events u ∧ other.Run right events z ∧
+    :
+    ∃ u z events, events.length ≤ instructionBound 2 ∧ first.Run events u ∧ other.Run events z ∧
       first.Result u ∧ other.Result z ∧ Allowed first.sc events ∧ Allowed other.sc events ∧
       (u.pc = c.base + 1332#64 ∧ Finish.Answer l v u) ∧ (z.pc = c.base + 1332#64 ∧ Finish.Answer l v z) := by
   exact Finish.paired valid (h.call one) (g.call two)
-    (by rw [h.fields.2.2.2.1,g.fields.2.2.2.1,same]) left right
+    (by rw [h.fields.2.2.2.1,g.fields.2.2.2.1,same])
 
 #print axioms Here.check
 #print axioms Check.fields

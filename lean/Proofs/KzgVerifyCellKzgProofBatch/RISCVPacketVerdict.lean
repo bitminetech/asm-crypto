@@ -31,12 +31,12 @@ variable {totals setup callLog domain : Events} {z : CPU}
 open Crypto.BlsFp12Frobenius.RISCV64 (nativeEvents)
 structure PacketPlan (j : Delivery image h outer) (rom : Rom) (a : Values) : Prop where
   start : ScalePlan j rom a
-  resources : ∀ {history t}, Calculated j rom a history t → Packing.Plan c l v u t
+  resources : ∀ {history t}, Calculated j rom a history t → Packing.Plan outer c l v u t
 
 inductive Verdict (j : Delivery image h outer) (rom : Rom) (a : Values) :
     BlsPairingCheck.RISCV64.Trace → CPU → Prop where
   | mk {history t tail m} (before : Calculated j rom a history t)
-      (after : Packing.Complete c l v u t tail m) :
+      (after : Packing.Complete outer c l v u t tail m) :
       Verdict j rom a (nativeEvents history ++ tail) m
 
 variable {events : BlsPairingCheck.RISCV64.Trace} {m : CPU}

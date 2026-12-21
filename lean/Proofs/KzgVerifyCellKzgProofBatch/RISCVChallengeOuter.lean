@@ -1,3 +1,5 @@
+import Proofs.KzgVerifyCellKzgProofBatch.RISCVDigestGuard
+import Proofs.KzgVerifyCellKzgProofBatch.RISCVRebase
 import Proofs.KzgVerifyCellKzgProofBatch.RISCVPowerBranch
 import Proofs.KzgComputeVerifyCellKzgProofBatchChallenge.RISCVDigestConnect
 
@@ -52,10 +54,24 @@ def budget (j : Delivery image h outer) := 15 + Crypto.Kzg.CellChallenge.RISCV64
 
 structure Segment (j : Delivery image h outer) (xs log : List (List Crypto.RISCV64.Access)) (out : (CPU × Crypto.RISCV64.SailPort.Machine)) : Prop where
   setup : Path c s xs (launch c s)
-  body : j.env.Execution log out
+  state : Crypto.RISCV64.SailPort.StateAgrees out.2 out.1
   bound : log.length ≤ j.budget
-  result : j.env.Result out
+  result : Digest.Certified j.env log out.1
   allowed : ∀ e ∈ log, ∀ a ∈ e, CallAccess outer (Crypto.RISCV64.memoryEvent a)
+
+open Crypto.RISCV64.SailPort
+open Crypto.Kzg.CellChallenge.RISCV64 (Trace)
+
+theorem serial (j : Delivery image h outer) :
+    ∃ out : CPU × Machine, ∃ tail, Trace j.child.body tail ∧ StateAgrees out.2 out.1 ∧
+      (j.child.head ++ tail).length ≤ j.budget ∧
+      Digest.Certified j.env (j.child.head ++ tail) out.1 ∧
+      ∀ e ∈ j.child.head ++ tail, ∀ a ∈ e, CallAccess outer (Crypto.RISCV64.memoryEvent a) := by
+  obtain ⟨serial,tail,tr,cert,cost,allowed⟩ := Digest.certify j.env
+  obtain ⟨events,eq,ready⟩ := cert.body
+  obtain ⟨a,source,_⟩ := Digest.guard j.env j.env.schedule 0 j.env.board j.env.initial (.refl _ _)
+  obtain ⟨actual,⟨_,_,_,_,_,_,_,_,⟨_,state,_⟩,_⟩,agreement⟩ := ready.run a source
+  exact ⟨(serial,resumeRAM actual.2 serial.mem),tail,tr,Rebase.serialState agreement state,cost,cert,allowed⟩
 
 attribute [local irreducible] launch cpu
 
@@ -65,15 +81,16 @@ theorem paired (left : Delivery image h outer) (right : Delivery image g other)
   obtain ⟨xs,first,second,count⟩ := h.path.pair g.path sp
   have pub := left.same right sp
   obtain ⟨a,events0,tr0,run0,cost0,res0,allow0⟩ :=
-    left.env.execute
+    serial left
   obtain ⟨b,events1,tr1,run1,cost1,res1,allow1⟩ :=
-    right.env.execute
+    serial right
   have eq := Crypto.Kzg.CellChallenge.RISCV64.trace_public (Public.enough pub) tr0 tr1
   have head : left.child.head = right.child.head := pub.head
-  rw [← eq,← head] at run1 cost1 allow1
+  rw [← eq,← head] at res1 cost1 allow1
   exact ⟨xs,_,a,b,⟨first,run0,cost0,res0,allow0⟩,
     ⟨second,run1,cost1,res1,allow1⟩,count⟩
 
+#print axioms serial
 #print axioms same
 #print axioms paired
 end Delivery

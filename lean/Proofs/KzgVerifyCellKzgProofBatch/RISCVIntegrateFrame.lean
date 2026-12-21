@@ -54,9 +54,6 @@ theorem Visit.complete (h : Visit c l v p y es u i s) (child : Run r log t) :
   obtain ⟨dst,table,input,inv,_⟩ := h.regions
   rwa [dst,table,input,inv] at result
 
-def Request.holds (r : Request c s) (q : Address) :=
-  Crypto.Kzg.ComputeCells.RISCV64.Holds r.env.toEnvironment.schedule q
-
 theorem Visit.kept (h : Visit c l v p y es u i s) (child : Run r log t) (q : Address)
     (held : r.holds q) (free : ∀ d ≤ (stack u).depth, ¬(stackRegion (stack u).child d).Contains q)
     (miss : ¬(Accumulator.buffer l v).Contains q) (away : ¬(CellRow.make l v i).poly.Contains q) :
@@ -74,7 +71,7 @@ theorem Visit.kept (h : Visit c l v p y es u i s) (child : Run r log t) (q : Add
       exact away bad
     · rw [inv] at bad
       exact miss (right q bad)
-  have kept := child.native.keeps held clean
+  have kept := child.keeps held clean
   rw [r.cpu] at kept
   exact kept
 
