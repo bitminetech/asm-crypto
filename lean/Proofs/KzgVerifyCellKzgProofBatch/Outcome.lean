@@ -6,12 +6,12 @@ set_option maxRecDepth 32000
 set_option maxHeartbeats 3200000
 namespace Crypto.Kzg.VerifyCellKzgProofBatch
 open EthLib.Cryptography.Kzg (KZGCommitment KZGProof CosetEvals KzgError
-  cellToCosetEvals computePowers size_computePowers computeVerifyCellKzgProofBatchChallenge)
-open EthLib.Cryptography.Bls (Fr)
+  uncompressG1 cellToCosetEvals computePowers size_computePowers computeVerifyCellKzgProofBatchChallenge)
+open EthLib.Cryptography.Bls (Fr G1 pairingCheck)
 open Crypto.Reference.KzgCellIndices
 open BatchImages.ArrayLengths (parsed_size)
 open BatchImages.CellParsing
-open VerifyBlobKzgProofBatch (combine_ok)
+open VerifyBlobKzgProofBatch (Point combine combine_ok combine_call)
 open BatchResult
 
 def addRow (acc : Array Fr) (row : Fr × CosetEvals × Fr) :=
@@ -55,42 +55,113 @@ theorem Parsed.shifts (h : Parsed v cs es ps) :
     exact shift_valid _ (of_decide_eq_true (List.all_eq_true.mp all b hb))
   contradiction
 
-/-- No later operation can turn an accepted batch into a parser error,
-even for an empty batch or when every commitment repeats. -/
-theorem Parsed.pairing (h : Parsed v cs es ps) :
-    ∃ result, reference v = (0,some result) ∧
-      equation v.setup (scan cs.toList).1 (scan cs.toList).2
-        (v.indices.map indexValue).toArray es ps = .ok result := by
+inductive Linear where
+  | proofs | commitments | interpolant | scaled
+
+structure Values where
+  points : Array Point
+  proofs : Array Point
+  shifts : Array Fr
+  sum : Array Fr
+  powers : Array Fr
+  totals : Array Fr
+
+namespace Values
+def scaled (a : Values) := Array.zipWith (fun p h => p * h ^ (Fr.ofNat 64)) a.powers a.shifts
+
+def terms (v : Input) (a : Values) : Linear → Array Point × Array Fr
+  | .proofs => (a.proofs,a.powers)
+  | .commitments => (a.points,a.totals)
+  | .interpolant => (v.setup.g1Monomial.toArray.extract 0 64,a.sum)
+  | .scaled => (a.proofs,a.scaled)
+
+def term (v : Input) (a : Values) (k : Linear) :=
+  combine (a.terms v k).1 (a.terms v k).2
+
+def right (v : Input) (a : Values) :=
+  G1.add (G1.add (a.term v .commitments) (G1.neg (a.term v .interpolant))) (a.term v .scaled)
+
+def verdict (v : Input) (a : Values) :=
+  pairingCheck #[(a.term v .proofs,v.setup.g2Monomial[64]),(a.right v,G1.neg v.setup.g2Monomial[0])]
+
+structure Valid (v : Input) (cs : Array KZGCommitment) (es : Array CosetEvals)
+    (ps : Array KZGProof) (a : Values) : Prop extends Parsed v cs es ps where
+  cg : (scan cs.toList).1.mapM (fun c => uncompressG1 c.bytes) = .ok a.points
+  pg : ps.mapM (fun p => uncompressG1 p.bytes) = .ok a.proofs
+  shiftsOK : (v.indices.map indexValue).toArray.mapM shiftAt = .ok a.shifts
+  powersOK : a.powers = computePowers (computeVerifyCellKzgProofBatchChallenge
+    (scan cs.toList).1 (scan cs.toList).2 (v.indices.map indexValue).toArray es ps)
+      (v.indices.map indexValue).toArray.size
+  totalsOK : a.totals = weights (scan cs.toList).1.size (scan cs.toList).2 a.powers
+  sumOK : (a.shifts.zip (es.zip a.powers)).foldlM addRow (Array.replicate 64 Fr.zero) = .ok a.sum
+  width : a.sum.size = 64
+
+variable {a : Values}
+
+theorem Valid.lengths (h : Valid v cs es ps a) (k : Linear) :
+    (a.terms v k).1.size = (a.terms v k).2.size := by
+  have p : a.proofs.size = v.indices.length := by
+    rw [parsed_size _ _ h.pg]
+    simpa [h.indices,h.proofs] using parsed_size _ _ h.proofsOK
+  have n : a.powers.size = v.indices.length := by simp [h.powersOK,size_computePowers]
+  cases k with
+  | proofs => exact p.trans n.symm
+  | commitments =>
+    change a.points.size = a.totals.size
+    rw [h.totalsOK,weights_size,parsed_size _ _ h.cg]
+  | interpolant =>
+    simp only [terms,h.width,Array.size_extract,Vector.size_toArray]
+    rfl
+  | scaled =>
+    simp [terms,scaled,p,n,parsed_size _ _ h.shiftsOK]
+
+theorem Valid.linear (h : Valid v cs es ps a) (k : Linear) :
+    G1Lincomb.reference (37160 + 32 * (a.terms v k).1.size)
+      (a.terms v k).1 (a.terms v k).2 = (0,some (a.term v k)) :=
+  combine_call (h.lengths k)
+
+theorem Valid.equation (h : Valid v cs es ps a) :
+    VerifyCellKzgProofBatch.equation v.setup (scan cs.toList).1 (scan cs.toList).2
+      (v.indices.map indexValue).toArray es ps = .ok (a.verdict v) := by
+  unfold VerifyCellKzgProofBatch.equation
+  dsimp only
+  rw [h.pg,h.cg,h.shiftsOK,← h.powersOK]
+  simp only [bind,Except.bind]
+  erw [combine_ok (h.lengths .proofs)]
+  rw [← h.totalsOK]
+  erw [combine_ok (h.lengths .commitments),h.sumOK]
+  dsimp only
+  erw [combine_ok (h.lengths .interpolant),combine_ok (h.lengths .scaled)]
+  rfl
+
+theorem Valid.reference (h : Valid v cs es ps a) :
+    VerifyCellKzgProofBatch.reference v = (0,some (a.verdict v)) :=
+  (reference_pairing v h.space h.cells h.proofs h.indices h.valid cs es ps h.commitmentsOK
+    h.cellsOK h.proofsOK _).mpr h.equation
+end Values
+
+theorem Parsed.values (h : Parsed v cs es ps) : ∃ a, Values.Valid v cs es ps a := by
   obtain ⟨⟨cg,cgOK⟩,⟨pg,pgOK⟩⟩ := h.points
   obtain ⟨shifts,shiftOK⟩ := h.shifts
   let indices := (v.indices.map indexValue).toArray
   let powers := computePowers (computeVerifyCellKzgProofBatchChallenge
     (scan cs.toList).1 (scan cs.toList).2 indices es ps) indices.size
   obtain ⟨sum,sumOK,width⟩ := h.sum shifts powers
-  have powerSize : powers.size = indices.size := size_computePowers _ _
-  have pgSize : pg.size = indices.size := by
-    rw [parsed_size _ _ pgOK]
-    simpa [indices,h.indices,h.proofs] using parsed_size _ _ h.proofsOK
-  have cgSize : cg.size = (weights (scan cs.toList).1.size (scan cs.toList).2 powers).size := by
-    rw [weights_size,parsed_size _ _ cgOK]
-  have setupSize : (v.setup.g1Monomial.toArray.extract 0 64).size = sum.size := by
-    rw [width,Array.size_extract,Vector.size_toArray]
-    rfl
-  have scaled : pg.size = (Array.zipWith (fun p s => p * s ^ (Fr.ofNat 64)) powers shifts).size := by
-    rw [Array.size_zipWith,pgSize,powerSize,parsed_size _ _ shiftOK,Nat.min_self]
-  have success : ∃ b, equation v.setup (scan cs.toList).1 (scan cs.toList).2 indices es ps = .ok b := by
-    unfold equation
-    dsimp only
-    rw [pgOK,cgOK,shiftOK]
-    simp only [bind,Except.bind]
-    erw [combine_ok (pgSize.trans powerSize.symm),combine_ok cgSize]
-    erw [sumOK]
-    dsimp only
-    erw [combine_ok setupSize,combine_ok scaled]
-    exact ⟨_,rfl⟩
-  obtain ⟨b,hb⟩ := success
-  exact ⟨b,(reference_pairing v h.space h.cells h.proofs h.indices h.valid cs es ps
-    h.commitmentsOK h.cellsOK h.proofsOK b).mpr hb,hb⟩
+  exact ⟨⟨cg,pg,shifts,sum,powers,weights (scan cs.toList).1.size (scan cs.toList).2 powers⟩,
+    h,cgOK,pgOK,shiftOK,rfl,rfl,sumOK,width⟩
+
+/-- No later operation can turn an accepted batch into a parser error,
+even for an empty batch or when every commitment repeats. -/
+theorem Parsed.pairing (h : Parsed v cs es ps) :
+    ∃ result, reference v = (0,some result) ∧
+      equation v.setup (scan cs.toList).1 (scan cs.toList).2
+        (v.indices.map indexValue).toArray es ps = .ok result := by
+  obtain ⟨a,valid⟩ := h.values
+  exact ⟨a.verdict v,valid.reference,valid.equation⟩
+
+#print axioms Values.Valid.linear
+#print axioms Values.Valid.reference
+#print axioms Parsed.values
 
 /-- Possible exits in program order. A false pairing is a successful return. -/
 inductive Exit (v : Input) : BitVec 64 × Option Bool → Prop where
