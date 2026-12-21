@@ -92,6 +92,7 @@ import Proofs.KzgVerifyBlobKzgProofBatch.X86EntranceReturn
 import Proofs.KzgVerifyBlobKzgProofBatch.X86EntranceSave
 import Proofs.KzgVerifyBlobKzgProofBatch.X86EntranceStep
 import Proofs.KzgVerifyBlobKzgProofBatch.X86EntranceTrace
+import Proofs.KzgVerifyBlobKzgProofBatch.X86EntryFlow
 import Proofs.KzgVerifyBlobKzgProofBatch.X86EvalPair
 import Proofs.KzgVerifyBlobKzgProofBatch.X86EvalStage
 import Proofs.KzgVerifyBlobKzgProofBatch.X86EvaluationEffect
@@ -155,6 +156,7 @@ import Proofs.KzgVerifyBlobKzgProofBatch.X86LoopPair
 import Proofs.KzgVerifyBlobKzgProofBatch.X86LoopPlaced
 import Proofs.KzgVerifyBlobKzgProofBatch.X86LoopState
 import Proofs.KzgVerifyBlobKzgProofBatch.X86Loops
+import Proofs.KzgVerifyBlobKzgProofBatch.X86NativeFlow
 import Proofs.KzgVerifyBlobKzgProofBatch.X86Observations
 import Proofs.KzgVerifyBlobKzgProofBatch.X86PacketAddFrame
 import Proofs.KzgVerifyBlobKzgProofBatch.X86PacketBuild
@@ -1336,7 +1338,11 @@ run_cmd do
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Validation.Complete.observed,
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Validation.Stopped.complete,
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Validation.ToReturn.complete,
-    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Native.wrapper]
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Native.wrapper,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Native.Memory.rights,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Native.screen,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Native.Flow.append,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Native.Flow.wrapper]
   let allowed := #[``propext, ``Classical.choice, ``Quot.sound]
   for name in names do
     let axioms ← collectAxioms name

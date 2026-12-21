@@ -92,6 +92,7 @@ import Proofs.KzgVerifyBlobKzgProofBatch.RISCVEntranceReturn
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVEntranceSave
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVEntranceStep
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVEntranceTrace
+import Proofs.KzgVerifyBlobKzgProofBatch.RISCVEntryFlow
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVEvalPair
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVEvalStage
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVEvaluationEffect
@@ -155,6 +156,7 @@ import Proofs.KzgVerifyBlobKzgProofBatch.RISCVLoopPair
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVLoopPlaced
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVLoopState
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVLoops
+import Proofs.KzgVerifyBlobKzgProofBatch.RISCVNativeFlow
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVObservations
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVPacketAddFrame
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVPacketBuild
@@ -1344,7 +1346,11 @@ run_cmd do
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Validation.ToReturn.complete,
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Native.callDecode,
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Native.installedDecode,
-    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Native.wrapper]
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Native.wrapper,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Native.Memory.rights,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Native.screen,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Native.Flow.append,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Native.Flow.wrapper]
   let allowed := #[``propext, ``Classical.choice, ``Quot.sound]
   for name in names do
     let axioms ← collectAxioms name
