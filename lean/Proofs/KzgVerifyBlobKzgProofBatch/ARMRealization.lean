@@ -55,8 +55,18 @@ theorem Call.realize (c : Call base) (env : c.Environment) {tr : Journey.Trace}
   have plan := c.entry.plan.stages.challenge
   have valid := plan.validation.setup.space.valid
   obtain ⟨out,walk,regs,cells⟩ := h.flow.run env c.fpcr 0 c.cpu rfl (fun _ _ => rfl)
+  have placed : c.info.context.profile ∈ arm64ShaCalls :=
+    c.entry.profile.symm ▸ Binding.installed c.info.context.image
+  have fixed := h.flow.fixed placed
+  have x18 : out.readReg64 .x18 = t.readReg64 .x18 := by
+    simpa only [projection_read64] using
+      (congrArg (fun cpu => cpu.readReg64 .x18) regs).symm
+  have vec : out.vregs = t.vregs := (congrArg Arm64.State.vregs regs).symm
   exact ⟨⟨out,c.fpcr⟩,walk,⟨publish h.serial valid plan.held regs cells,
-    (congrArg Arm64.State.status regs).symm.trans live,rfl⟩,h.flow.access⟩
+    (congrArg Arm64.State.status regs).symm.trans live,rfl,x18.trans fixed.platform,
+    (Crypto.BlsXmd.ARM64.vector_registers vec).trans fixed.vectors,
+    (congrArg Arm64.State.fpsr regs).symm.trans fixed.fpsr,
+    (congrArg Arm64.State.tpidrEl0 regs).symm.trans fixed.threadPointer⟩,h.flow.access⟩
 
 theorem Call.paired (c d : Call base) (left : c.Environment) (right : d.Environment)
     (same : c.Same d) :

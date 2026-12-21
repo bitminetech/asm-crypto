@@ -106,6 +106,7 @@ import Proofs.KzgVerifyBlobKzgProofBatch.ARMEntranceSave
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMEntranceStep
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMEntranceTrace
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMEntryFlow
+import Proofs.KzgVerifyBlobKzgProofBatch.ARMEqual
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMEvalPair
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMEvalStage
 import Proofs.KzgVerifyBlobKzgProofBatch.ARMEvaluationEffect
@@ -1446,7 +1447,8 @@ run_cmd do
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Native.platform,
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Native.combinationFixed,
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Native.Callee.preservesFPCR,
-    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Native.Scheduled.preservesFPCR]
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.Native.Scheduled.preservesFPCR,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.ARM64.kzg_verify_blob_kzg_proof_batch.equal]
   let allowed := #[``propext, ``Classical.choice, ``Quot.sound]
   for name in names do
     let axioms ← collectAxioms name

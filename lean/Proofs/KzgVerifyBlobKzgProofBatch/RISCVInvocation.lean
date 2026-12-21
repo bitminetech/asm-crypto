@@ -78,6 +78,8 @@ noncomputable def Call.bound (c : Call base) :=
 structure Call.Result (c : Call base) (out : CPU) : Prop where
   post : Post c.info.scope c.info.layout c.info.arg c.cpu out
   returned : out.pc = c.cpu.reg 1
+  gp : out.reg 3 = c.cpu.reg 3
+  tp : out.reg 4 = c.cpu.reg 4
 
 def Call.Same (c d : Call base) : Prop :=
   c.info = d.info ∧ c.cpu.reg 2 = d.cpu.reg 2 ∧ c.cpu.reg 1 = d.cpu.reg 1

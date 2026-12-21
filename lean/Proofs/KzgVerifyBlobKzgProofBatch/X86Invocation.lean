@@ -74,6 +74,7 @@ noncomputable def Call.bound (c : Call base) :=
 structure Call.Result (c : Call base) (out : Cpu) : Prop where
   post : Post c.info.scope c.info.layout c.info.arg c.cpu out
   live : out.ms = none
+  platform : Crypto.X86_64.SHA.stablePlatform out = Crypto.X86_64.SHA.stablePlatform c.cpu
 
 def Call.Same (c d : Call base) : Prop :=
   c.info = d.info ∧ c.cpu.regs.get .rsp = d.cpu.regs.get .rsp ∧

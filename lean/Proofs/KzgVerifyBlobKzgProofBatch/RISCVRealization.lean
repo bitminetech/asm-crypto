@@ -38,8 +38,11 @@ theorem Call.realize (c : Call base) (env : c.Environment) {tr : Journey.Trace}
   have plan := c.entry.plan.stages.challenge
   have valid := plan.validation.setup.space.valid
   have post := publish h.serial valid plan.held h.visit.live.agree
+  have reg (i : Crypto.RISCV64.Reg) : out.reg i = t.reg i := by
+    simp only [CPU.reg,h.visit.live.agree.registers]
   exact ⟨⟨last,h.visit.path,h.visit.live.state,h.visit.system⟩,
-    ⟨post,exactReturn post.restore c.entry.link⟩,h.visit.access⟩
+    ⟨post,exactReturn post.restore c.entry.link,
+      (reg 3).trans h.visit.fixed.gp,(reg 4).trans h.visit.fixed.tp⟩,h.visit.access⟩
 
 theorem Call.paired (c d : Call base) (left : c.Environment) (right : d.Environment)
     (same : c.Same d) :

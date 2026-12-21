@@ -56,7 +56,7 @@ theorem Call.realize (c : Call base) (env : c.Environment) {tr : Journey.Trace}
   have plan := c.entry.plan.stages.challenge
   have valid := plan.validation.setup.space.valid
   obtain ⟨m,walk,cells⟩ := h.flow.run env 0 c.cpu.mem (.refl _ _)
-  exact ⟨_,walk,⟨publish h.serial valid plan.held m cells,live⟩,h.flow.access⟩
+  exact ⟨_,walk,⟨publish h.serial valid plan.held m cells,live,h.flow.fixed⟩,h.flow.access⟩
 
 theorem Call.paired (c d : Call base) (left : c.Environment) (right : d.Environment)
     (same : c.Same d) :

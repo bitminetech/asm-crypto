@@ -105,6 +105,7 @@ import Proofs.KzgVerifyBlobKzgProofBatch.X86EntranceSave
 import Proofs.KzgVerifyBlobKzgProofBatch.X86EntranceStep
 import Proofs.KzgVerifyBlobKzgProofBatch.X86EntranceTrace
 import Proofs.KzgVerifyBlobKzgProofBatch.X86EntryFlow
+import Proofs.KzgVerifyBlobKzgProofBatch.X86Equal
 import Proofs.KzgVerifyBlobKzgProofBatch.X86EvalPair
 import Proofs.KzgVerifyBlobKzgProofBatch.X86EvalStage
 import Proofs.KzgVerifyBlobKzgProofBatch.X86EvaluationEffect
@@ -1446,7 +1447,10 @@ run_cmd do
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Native.liveExecutions,
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Native.Call.realize,
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Native.Call.paired,
-    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Native.platform]
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.Native.platform,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.profile_equal,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.kzg_verify_blob_kzg_proof_batch.equal,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.X86_64.ADX.kzg_verify_blob_kzg_proof_batch.equal]
   let allowed := #[``propext, ``Classical.choice, ``Quot.sound]
   for name in names do
     let axioms ← collectAxioms name

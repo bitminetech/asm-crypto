@@ -73,6 +73,10 @@ structure Call.Result (c : Call base) (out : Machine) : Prop where
   post : Post c.info.scope c.info.layout c.info.arg c.cpu out.cpu
   live : out.cpu.status = .Running
   fpcr : out.fpcr = c.fpcr
+  x18 : out.cpu.readReg64 .x18 = c.cpu.readReg64 .x18
+  vectors : Crypto.ARM64.SHA.PreservedVectors c.cpu out.cpu
+  fpsr : out.cpu.fpsr = c.cpu.fpsr
+  threadPointer : out.cpu.tpidrEl0 = c.cpu.tpidrEl0
 
 def Call.Same (c d : Call base) : Prop :=
   c.info = d.info ∧ c.cpu.sp = d.cpu.sp ∧ c.cpu.readReg64 .lr = d.cpu.readReg64 .lr
