@@ -95,6 +95,9 @@ import Proofs.KzgRecoverCellsAndKzgProofs.RISCVHistory
 import Proofs.KzgRecoverCellsAndKzgProofs.ARMNumeratorFlow
 import Proofs.KzgRecoverCellsAndKzgProofs.X86NumeratorFlow
 import Proofs.KzgRecoverCellsAndKzgProofs.RISCVNumeratorFlow
+import Proofs.KzgRecoverCellsAndKzgProofs.ARMReconstructionFlow
+import Proofs.KzgRecoverCellsAndKzgProofs.X86ReconstructionFlow
+import Proofs.KzgRecoverCellsAndKzgProofs.RISCVReconstructionFlow
 import Lean.Util.CollectAxioms
 
 -- Supporting theorems for both wrappers. Only the completed baseline can issue an equal receipt.
@@ -7239,3 +7242,54 @@ run_cmd checkNames #[
     ``Crypto.Kzg.RecoverCellsAndKzgProofs.X86_64.Native.wrap,
     ``Crypto.Kzg.RecoverCellsAndKzgProofs.X86_64.Native.rows,
     ``Crypto.Kzg.RecoverCellsAndKzgProofs.X86_64.Native.validation]
+
+run_cmd checkNames #[
+    ``Crypto.Kzg.RecoverCellsAndKzgProofs.ARM64.Entrance.Cosets.embed,
+    ``Crypto.Kzg.RecoverCellsAndKzgProofs.ARM64.Entrance.Cosets.power,
+    ``Crypto.Kzg.RecoverCellsAndKzgProofs.ARM64.Entrance.Cosets.fourier,
+    ``Crypto.Kzg.RecoverCellsAndKzgProofs.ARM64.Entrance.Cosets.wrapper,
+    ``Crypto.Kzg.RecoverCellsAndKzgProofs.ARM64.Entrance.Cosets.phase,
+    ``Crypto.Kzg.RecoverCellsAndKzgProofs.ARM64.Entrance.Cosets.linked,
+    ``Crypto.Kzg.RecoverCellsAndKzgProofs.ARM64.Native.twist,
+    ``Crypto.Kzg.RecoverCellsAndKzgProofs.ARM64.Native.shift,
+    ``Crypto.Kzg.RecoverCellsAndKzgProofs.ARM64.Native.copy,
+    ``Crypto.Kzg.RecoverCellsAndKzgProofs.ARM64.Native.denominator,
+    ``Crypto.Kzg.RecoverCellsAndKzgProofs.ARM64.Native.reciprocal,
+    ``Crypto.Kzg.RecoverCellsAndKzgProofs.ARM64.Native.division,
+    ``Crypto.Kzg.RecoverCellsAndKzgProofs.ARM64.Native.restore,
+    ``Crypto.Kzg.RecoverCellsAndKzgProofs.RISCV64.Native.turnPair,
+    ``Crypto.Kzg.RecoverCellsAndKzgProofs.RISCV64.Native.denominator,
+    ``Crypto.Kzg.RecoverCellsAndKzgProofs.RISCV64.Entrance.Cosets.component,
+    ``Crypto.Kzg.RecoverCellsAndKzgProofs.RISCV64.Entrance.Cosets.chain,
+    ``Crypto.Kzg.RecoverCellsAndKzgProofs.RISCV64.Entrance.Cosets.kept,
+    ``Crypto.Kzg.RecoverCellsAndKzgProofs.RISCV64.Entrance.Cosets.permissions,
+    ``Crypto.Kzg.RecoverCellsAndKzgProofs.RISCV64.Native.adapted,
+    ``Crypto.Kzg.RecoverCellsAndKzgProofs.RISCV64.Native.cosetVisit,
+    ``Crypto.Kzg.RecoverCellsAndKzgProofs.RISCV64.Native.divide,
+    ``Crypto.Kzg.RecoverCellsAndKzgProofs.RISCV64.Native.initial,
+    ``Crypto.Kzg.RecoverCellsAndKzgProofs.RISCV64.Native.shift,
+    ``Crypto.Kzg.RecoverCellsAndKzgProofs.RISCV64.Native.invertAt,
+    ``Crypto.Kzg.RecoverCellsAndKzgProofs.RISCV64.Native.restore,
+    ``Crypto.Kzg.RecoverCellsAndKzgProofs.RISCV64.Native.secondCopy,
+    ``Crypto.Kzg.RecoverCellsAndKzgProofs.RISCV64.Native.Visit.append,
+    ``Crypto.Kzg.RecoverCellsAndKzgProofs.RISCV64.Native.Flow.visit,
+    ``Crypto.Kzg.RecoverCellsAndKzgProofs.RISCV64.Native.Visit.follow,
+    ``Crypto.Kzg.RecoverCellsAndKzgProofs.RISCV64.Native.Visit.nil,
+    ``Crypto.Kzg.RecoverCellsAndKzgProofs.RISCV64.Native.Together.finish,
+    ``Crypto.Kzg.RecoverCellsAndKzgProofs.RISCV64.Native.Together.append,
+    ``Crypto.Kzg.RecoverCellsAndKzgProofs.RISCV64.Native.Together.start,
+    ``Crypto.Kzg.RecoverCellsAndKzgProofs.X86_64.Native.cosetWrap,
+    ``Crypto.Kzg.RecoverCellsAndKzgProofs.X86_64.Native.cosetFft,
+    ``Crypto.Kzg.RecoverCellsAndKzgProofs.X86_64.Native.cosetShift,
+    ``Crypto.Kzg.RecoverCellsAndKzgProofs.X86_64.Native.cosetInner,
+    ``Crypto.Kzg.RecoverCellsAndKzgProofs.X86_64.Native.cosetBody,
+    ``Crypto.Kzg.RecoverCellsAndKzgProofs.X86_64.Native.twist,
+    ``Crypto.Kzg.RecoverCellsAndKzgProofs.X86_64.Native.shift,
+    ``Crypto.Kzg.RecoverCellsAndKzgProofs.X86_64.Native.copy,
+    ``Crypto.Kzg.RecoverCellsAndKzgProofs.X86_64.Native.denominator,
+    ``Crypto.Kzg.RecoverCellsAndKzgProofs.X86_64.Native.reciprocal,
+    ``Crypto.Kzg.RecoverCellsAndKzgProofs.X86_64.Native.division,
+    ``Crypto.Kzg.RecoverCellsAndKzgProofs.X86_64.Native.restore,
+    ``Crypto.Kzg.RecoverCellsAndKzgProofs.RISCV64.Entrance.Cosets.owned,
+    ``Crypto.Kzg.RecoverCellsAndKzgProofs.RISCV64.Entrance.Cosets.outside,
+    ``Crypto.Kzg.RecoverCellsAndKzgProofs.RISCV64.Entrance.Cosets.collect]
