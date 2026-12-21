@@ -38,6 +38,7 @@ import Proofs.KzgVerifyBlobKzgProofBatch.RISCVCursor
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVDecision
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVDecisionJourney
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVDecisionPlan
+import Proofs.KzgVerifyBlobKzgProofBatch.RISCVDecodeCompute
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVDecodeFlow
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVDecodeLanding
 import Proofs.KzgVerifyBlobKzgProofBatch.RISCVDecodeRegisters
@@ -1367,7 +1368,9 @@ run_cmd do
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Native.pointStart,
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Native.land,
     ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Native.Landing.moved,
-    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Native.Landing.close]
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Native.Landing.close,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Native.Landing.source,
+    ``Crypto.Kzg.VerifyBlobKzgProofBatch.RISCV64.Native.Landing.pair]
   let allowed := #[``propext, ``Classical.choice, ``Quot.sound]
   for name in names do
     let axioms ← collectAxioms name
