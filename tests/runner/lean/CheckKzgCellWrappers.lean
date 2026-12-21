@@ -62,6 +62,10 @@ import Proofs.KzgRecoverCellsAndKzgProofs.RISCVFactorStep
 import Proofs.KzgRecoverCellsAndKzgProofs.ARMDescendSafe
 import Proofs.KzgRecoverCellsAndKzgProofs.X86DescendSafe
 import Proofs.KzgRecoverCellsAndKzgProofs.RISCVDescendSafe
+import Proofs.KzgRecoverCellsAndKzgProofs.ARMWordLoop
+import Proofs.KzgRecoverCellsAndKzgProofs.X86WordLoop
+import Proofs.KzgRecoverCellsAndKzgProofs.RISCVWordLoop
+import Proofs.KzgRecoverCellsAndKzgProofs.RISCVSeedLoop
 import Lean.Util.CollectAxioms
 
 -- Supporting theorems for both wrappers. Only the completed baseline can issue an equal receipt.
@@ -6021,3 +6025,55 @@ run_cmd checkNames #[
     ``Crypto.Kzg.RecoverCellsAndKzgProofs.X86_64.Entrance.Descending.Gate.back_preserved,
     ``Crypto.Kzg.RecoverCellsAndKzgProofs.X86_64.Entrance.Descending.Trail.protect,
     ``Crypto.Kzg.RecoverCellsAndKzgProofs.X86_64.Entrance.Descending.initial]
+
+run_cmd checkNames #[
+    ``Crypto.Kzg.RecoverCellsAndKzgProofs.ARM64.Entrance.RootIndex.reverse_checked,
+    ``Crypto.Kzg.RecoverCellsAndKzgProofs.ARM64.Entrance.RootIndex.reverse_effect,
+    ``Crypto.Kzg.RecoverCellsAndKzgProofs.ARM64.Entrance.RootIndex.reverse_value,
+    ``Crypto.Kzg.RecoverCellsAndKzgProofs.ARM64.Entrance.RootIndex.reverse_events,
+    ``Crypto.Kzg.RecoverCellsAndKzgProofs.ARM64.Entrance.RootIndex.reverse_linked,
+    ``Crypto.Kzg.RecoverCellsAndKzgProofs.ARM64.Entrance.RootIndex.Ready.paired,
+    ``Crypto.Kzg.RecoverCellsAndKzgProofs.ARM64.Entrance.WordLoop.copy_effect,
+    ``Crypto.Kzg.RecoverCellsAndKzgProofs.ARM64.Entrance.WordLoop.copy_trace,
+    ``Crypto.Kzg.RecoverCellsAndKzgProofs.ARM64.Entrance.WordLoop.At.move,
+    ``Crypto.Kzg.RecoverCellsAndKzgProofs.ARM64.Entrance.WordLoop.At.paired,
+    ``Crypto.Kzg.RecoverCellsAndKzgProofs.ARM64.Entrance.WordLoop.linked,
+    ``Crypto.Kzg.RecoverCellsAndKzgProofs.ARM64.Entrance.WordLoop.replay,
+    ``Crypto.Kzg.RecoverCellsAndKzgProofs.RISCV64.Entrance.RootIndex.linked,
+    ``Crypto.Kzg.RecoverCellsAndKzgProofs.RISCV64.Entrance.RootIndex.rev_check_linked,
+    ``Crypto.Kzg.RecoverCellsAndKzgProofs.RISCV64.Entrance.RootIndex.rev_body_linked,
+    ``Crypto.Kzg.RecoverCellsAndKzgProofs.RISCV64.Entrance.RootIndex.Ready.run,
+    ``Crypto.Kzg.RecoverCellsAndKzgProofs.RISCV64.Entrance.RootIndex.Ready.paired,
+    ``Crypto.Kzg.RecoverCellsAndKzgProofs.RISCV64.Entrance.RootIndex.rev_run,
+    ``Crypto.Kzg.RecoverCellsAndKzgProofs.RISCV64.Entrance.SeedLoop.effect,
+    ``Crypto.Kzg.RecoverCellsAndKzgProofs.RISCV64.Entrance.SeedLoop.same_trace,
+    ``Crypto.Kzg.RecoverCellsAndKzgProofs.RISCV64.Entrance.SeedLoop.Cursor.path,
+    ``Crypto.Kzg.RecoverCellsAndKzgProofs.RISCV64.Entrance.SeedLoop.Cursor.next,
+    ``Crypto.Kzg.RecoverCellsAndKzgProofs.RISCV64.Entrance.SeedLoop.Cursor.paired,
+    ``Crypto.Kzg.RecoverCellsAndKzgProofs.RISCV64.Entrance.SeedLoop.linked,
+    ``Crypto.Kzg.RecoverCellsAndKzgProofs.RISCV64.Entrance.SeedLoop.replay,
+    ``Crypto.Kzg.RecoverCellsAndKzgProofs.RISCV64.Entrance.WordLoop.effect,
+    ``Crypto.Kzg.RecoverCellsAndKzgProofs.RISCV64.Entrance.WordLoop.same_trace,
+    ``Crypto.Kzg.RecoverCellsAndKzgProofs.RISCV64.Entrance.WordLoop.Cursor.path,
+    ``Crypto.Kzg.RecoverCellsAndKzgProofs.RISCV64.Entrance.WordLoop.Cursor.next,
+    ``Crypto.Kzg.RecoverCellsAndKzgProofs.RISCV64.Entrance.WordLoop.Cursor.paired,
+    ``Crypto.Kzg.RecoverCellsAndKzgProofs.RISCV64.Entrance.WordLoop.linked,
+    ``Crypto.Kzg.RecoverCellsAndKzgProofs.RISCV64.Entrance.WordLoop.replay,
+    ``Crypto.Kzg.RecoverCellsAndKzgProofs.Short.copiedBytes,
+    ``Crypto.Kzg.RecoverCellsAndKzgProofs.Short.copiedScalar,
+    ``Crypto.Kzg.RecoverCellsAndKzgProofs.Short.sourceFits,
+    ``Crypto.Kzg.RecoverCellsAndKzgProofs.Short.leadFits,
+    ``Crypto.Kzg.RecoverCellsAndKzgProofs.Short.readRoot,
+    ``Crypto.Kzg.RecoverCellsAndKzgProofs.Short.lead,
+    ``Crypto.Kzg.RecoverCellsAndKzgProofs.Short.init,
+    ``Crypto.Kzg.RecoverCellsAndKzgProofs.X86_64.Entrance.RootIndex.linked,
+    ``Crypto.Kzg.RecoverCellsAndKzgProofs.X86_64.Entrance.RootIndex.arithmetic_linked,
+    ``Crypto.Kzg.RecoverCellsAndKzgProofs.X86_64.Entrance.RootIndex.Ready.run,
+    ``Crypto.Kzg.RecoverCellsAndKzgProofs.X86_64.Entrance.RootIndex.Ready.paired,
+    ``Crypto.Kzg.RecoverCellsAndKzgProofs.X86_64.Entrance.RootIndex.rev_run,
+    ``Crypto.Kzg.RecoverCellsAndKzgProofs.X86_64.Entrance.WordLoop.copy_effect,
+    ``Crypto.Kzg.RecoverCellsAndKzgProofs.X86_64.Entrance.WordLoop.copy_trace,
+    ``Crypto.Kzg.RecoverCellsAndKzgProofs.X86_64.Entrance.WordLoop.At.move,
+    ``Crypto.Kzg.RecoverCellsAndKzgProofs.X86_64.Entrance.WordLoop.At.paired,
+    ``Crypto.Kzg.RecoverCellsAndKzgProofs.X86_64.Entrance.WordLoop.linked,
+    ``Crypto.Kzg.RecoverCellsAndKzgProofs.X86_64.Entrance.WordLoop.replay]
