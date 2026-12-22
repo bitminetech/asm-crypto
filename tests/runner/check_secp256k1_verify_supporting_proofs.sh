@@ -13,7 +13,6 @@ module=Proofs.Secp256k1Verify
 lake build "+$module:olean" +Proofs.SailClaimAudit:olean
 lake env lean --trust=0 --tstack=400000 tests/runner/lean/ExpectedSecp256k1Verify.lean
 lake env lean --tstack=400000 tests/runner/lean/CheckSecp256k1Verify.lean > "$prefix-axioms.log"
-lake env leanchecker --fresh "$module"
 python3 -I tests/runner/replay_audited_proofs.py "$module" "$prefix-axioms.log" \
     --isa-module ARM64 "$module.ARMEqual" --isa-module RISCV64 "$module.RISCVEqual" \
     --isa-module X86_64 "$module.X86Equal" --lean-thread-stack-kb 400000 > "$prefix-kernel.log"

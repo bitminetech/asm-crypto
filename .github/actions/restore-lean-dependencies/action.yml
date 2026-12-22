@@ -17,3 +17,4 @@ runs:
         archive="$RUNNER_TEMP/asm-crypto-lean-dependencies"
         test "$(cat "$archive/commit")" = "$(git rev-parse HEAD)"
         tar --zstd -xf "$archive/imported-models.tar.zst"
+        rm -rf "$archive"

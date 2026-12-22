@@ -1,11 +1,13 @@
 #!/usr/bin/env bash
-# The larger proof graphs can exhaust the hosted runner's default swap.
+# Free unused preinstalled runner SDKs so 28G swap + Lake builds never exhaust /.
 set -euo pipefail
-sudo fallocate -l 24G /swapfile2
+sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /usr/local/share/boost /opt/hostedtoolcache/CodeQL || true
+sudo fallocate -l 28G /swapfile2
 sudo chmod 600 /swapfile2
 sudo mkswap /swapfile2
 sudo swapon /swapfile2
 free -h
+df -h /
 
 # Release downloads can return a transient 403 during the proof matrix.
 curl -fsSL --retry 5 --retry-all-errors --retry-delay 15 -o "$RUNNER_TEMP/lean.tar.zst" https://github.com/leanprover/lean4/releases/download/v4.29.1/lean-4.29.1-linux.tar.zst

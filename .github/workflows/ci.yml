@@ -7537,9 +7537,9 @@ jobs:
           path: build/verification/
 
   bls-pairing-check-proofs:
-    needs: [build, lean-dependencies]
+    needs: [build, fp6-dependencies]
     runs-on: ubuntu-24.04
-    timeout-minutes: 240
+    timeout-minutes: 360
     steps:
       - *checkout-source
       - *clean-source
@@ -7550,7 +7550,9 @@ jobs:
           proofs: --bls-pairing-check
       - *install-lean-if-needed
       - *fetch-imported-mathlib-if-needed
-      - *restore-models-if-needed
+      - uses: ./.github/actions/restore-lean-dependencies
+        if: steps.replay.outputs.matched != 'true'
+        with: { archive: fp6-dependencies }
       - name: Check BLS pairing check axioms, fresh kernel replay and artifacts
         run: |
           export PATH="/usr/lib/llvm-18/bin:$PATH"
@@ -7577,9 +7579,9 @@ jobs:
           path: build/verification/
 
   bls-miller-loop-proofs:
-    needs: [build, lean-dependencies]
+    needs: [build, fp6-dependencies]
     runs-on: ubuntu-24.04
-    timeout-minutes: 240
+    timeout-minutes: 360
     steps:
       - *checkout-source
       - *clean-source
@@ -7590,7 +7592,9 @@ jobs:
           proofs: --bls-miller-loop
       - *install-lean-if-needed
       - *fetch-imported-mathlib-if-needed
-      - *restore-models-if-needed
+      - uses: ./.github/actions/restore-lean-dependencies
+        if: steps.replay.outputs.matched != 'true'
+        with: { archive: fp6-dependencies }
       - name: Check BLS Miller loop axioms, fresh kernel replay and artifacts
         run: |
           export PATH="/usr/lib/llvm-18/bin:$PATH"
@@ -7857,16 +7861,16 @@ jobs:
           path: build/verification/
 
   bls-fp2-add-compat-proofs:
-    needs: [build, lean-dependencies]
+    needs: [build, field-dependencies]
     runs-on: ubuntu-24.04
-    timeout-minutes: 120
+    timeout-minutes: 360
     steps:
       - *checkout-source
       - *clean-source
       - *download-build
-      - *install-lean-if-needed
-      - *fetch-mathlib-if-needed
-      - *restore-models-if-needed
+      - *install-lean
+      - *fetch-curve-mathlib
+      - *restore-field
       - name: Check BLS Fp2 output-first addition axioms, fresh kernel replay and artifacts
         run: |
           export PATH="/usr/lib/llvm-18/bin:$PATH"
@@ -7888,16 +7892,16 @@ jobs:
           path: build/verification/
 
   bls-fp2-sub-compat-proofs:
-    needs: [build, lean-dependencies]
+    needs: [build, field-dependencies]
     runs-on: ubuntu-24.04
-    timeout-minutes: 120
+    timeout-minutes: 360
     steps:
       - *checkout-source
       - *clean-source
       - *download-build
-      - *install-lean-if-needed
-      - *fetch-mathlib-if-needed
-      - *restore-models-if-needed
+      - *install-lean
+      - *fetch-curve-mathlib
+      - *restore-field
       - name: Check BLS Fp2 output-first subtraction axioms, fresh kernel replay and artifacts
         run: |
           export PATH="/usr/lib/llvm-18/bin:$PATH"
@@ -7919,16 +7923,16 @@ jobs:
           path: build/verification/
 
   bls-fp2-mul-nr-compat-proofs:
-    needs: [build, lean-dependencies]
+    needs: [build, field-dependencies]
     runs-on: ubuntu-24.04
-    timeout-minutes: 120
+    timeout-minutes: 360
     steps:
       - *checkout-source
       - *clean-source
       - *download-build
-      - *install-lean-if-needed
-      - *fetch-mathlib-if-needed
-      - *restore-models-if-needed
+      - *install-lean
+      - *fetch-curve-mathlib
+      - *restore-field
       - name: Check BLS Fp2 output-first multiplication by 1 + u axioms, fresh kernel replay and artifacts
         run: |
           export PATH="/usr/lib/llvm-18/bin:$PATH"
@@ -7950,16 +7954,16 @@ jobs:
           path: build/verification/
 
   bls-fp2-neg-legacy-proofs:
-    needs: [build, lean-dependencies]
+    needs: [build, field-dependencies]
     runs-on: ubuntu-24.04
-    timeout-minutes: 120
+    timeout-minutes: 360
     steps:
       - *checkout-source
       - *clean-source
       - *download-build
-      - *install-lean-if-needed
-      - *fetch-mathlib-if-needed
-      - *restore-models-if-needed
+      - *install-lean
+      - *fetch-curve-mathlib
+      - *restore-field
       - name: Check BLS Fp2 output-first negation axioms, fresh kernel replay and artifacts
         run: |
           export PATH="/usr/lib/llvm-18/bin:$PATH"
@@ -7981,13 +7985,13 @@ jobs:
           path: build/verification/
 
   p256-sign-proofs:
-    needs: [build, lean-dependencies]
+    needs: [build, field-dependencies]
     runs-on: ubuntu-24.04
-    timeout-minutes: 240
+    timeout-minutes: 360
     env:
       SOURCE_DATE_EPOCH: "0"
       LEAN_NUM_THREADS: "2"
-      ASM_CRYPTO_REPLAY_JOBS: "3"
+      ASM_CRYPTO_REPLAY_JOBS: "1"
     steps:
       - *checkout-source
       - *clean-source
@@ -7999,7 +8003,9 @@ jobs:
           proofs: --p256-sign
       - *install-lean-if-needed
       - *fetch-mathlib-if-needed
-      - *restore-models-if-needed
+      - uses: ./.github/actions/restore-lean-dependencies
+        if: steps.replay.outputs.matched != 'true'
+        with: { archive: field-dependencies }
       - name: Check P-256 ECDSA signing axioms, fresh kernel replay and artifacts
         run: |
           export PATH="/usr/lib/llvm-18/bin:$PATH"
@@ -8025,13 +8031,13 @@ jobs:
           path: build/verification/
 
   p256-verify-proofs:
-    needs: [build, lean-dependencies]
+    needs: [build, field-dependencies]
     runs-on: ubuntu-24.04
-    timeout-minutes: 240
+    timeout-minutes: 360
     env:
       SOURCE_DATE_EPOCH: "0"
       LEAN_NUM_THREADS: "2"
-      ASM_CRYPTO_REPLAY_JOBS: "3"
+      ASM_CRYPTO_REPLAY_JOBS: "1"
     steps:
       - *checkout-source
       - *clean-source
@@ -8043,7 +8049,9 @@ jobs:
           proofs: --p256-verify
       - *install-lean-if-needed
       - *fetch-mathlib-if-needed
-      - *restore-models-if-needed
+      - uses: ./.github/actions/restore-lean-dependencies
+        if: steps.replay.outputs.matched != 'true'
+        with: { archive: field-dependencies }
       - name: Check P-256 ECDSA verification axioms, fresh kernel replay and artifacts
         run: |
           export PATH="/usr/lib/llvm-18/bin:$PATH"
@@ -8069,13 +8077,13 @@ jobs:
           path: build/verification/
 
   secp256k1-sign-proofs:
-    needs: [build, lean-dependencies]
+    needs: [build, field-dependencies]
     runs-on: ubuntu-24.04
-    timeout-minutes: 240
+    timeout-minutes: 360
     env:
       SOURCE_DATE_EPOCH: "0"
       LEAN_NUM_THREADS: "2"
-      ASM_CRYPTO_REPLAY_JOBS: "3"
+      ASM_CRYPTO_REPLAY_JOBS: "1"
     steps:
       - *checkout-source
       - *clean-source
@@ -8087,7 +8095,9 @@ jobs:
           proofs: --secp256k1-sign
       - *install-lean-if-needed
       - *fetch-mathlib-if-needed
-      - *restore-models-if-needed
+      - uses: ./.github/actions/restore-lean-dependencies
+        if: steps.replay.outputs.matched != 'true'
+        with: { archive: field-dependencies }
       - name: Check secp256k1 ECDSA signing axioms, fresh kernel replay and artifacts
         run: |
           export PATH="/usr/lib/llvm-18/bin:$PATH"
@@ -8113,13 +8123,13 @@ jobs:
           path: build/verification/
 
   secp256k1-verify-proofs:
-    needs: [build, lean-dependencies]
+    needs: [build, field-dependencies]
     runs-on: ubuntu-24.04
-    timeout-minutes: 240
+    timeout-minutes: 360
     env:
       SOURCE_DATE_EPOCH: "0"
       LEAN_NUM_THREADS: "2"
-      ASM_CRYPTO_REPLAY_JOBS: "3"
+      ASM_CRYPTO_REPLAY_JOBS: "1"
     steps:
       - *checkout-source
       - *clean-source
@@ -8131,7 +8141,9 @@ jobs:
           proofs: --secp256k1-verify
       - *install-lean-if-needed
       - *fetch-mathlib-if-needed
-      - *restore-models-if-needed
+      - uses: ./.github/actions/restore-lean-dependencies
+        if: steps.replay.outputs.matched != 'true'
+        with: { archive: field-dependencies }
       - name: Check secp256k1 ECDSA verification axioms, fresh kernel replay and artifacts
         run: |
           export PATH="/usr/lib/llvm-18/bin:$PATH"
@@ -8640,7 +8652,7 @@ jobs:
   kzg-fft-proofs:
     needs: [build, lean-dependencies]
     runs-on: ubuntu-24.04
-    timeout-minutes: 240
+    timeout-minutes: 360
     env:
       SOURCE_DATE_EPOCH: "0"
       LEAN_NUM_THREADS: "2"
