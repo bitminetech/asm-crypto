@@ -28,6 +28,8 @@ TARGETS = {
 }
 COMPACT_MANIFEST = b"ASM-EQUAL-COMPACT1\n"
 COMPACT_MANIFEST_FIELDS = ("expected_statement", "source_closure_sha256")
+COMPACT_DIGEST_MANIFEST = b"ASM-EQUAL-COMPACT2\n"
+COMPACT_DIGEST_MANIFEST_FIELDS = ("expected_statement_sha256", "source_closure_sha256")
 PROOF_CHECKS = {"supporting_checks": "passed", "kernel_replay": "fresh kernel; successful exit"}
 BLS_G1_NEG_BRIDGE = frozenset((
     "Crypto.BlsG1Neg.ARM64Actual.Invocation.serialEthLib",
@@ -11701,6 +11703,17 @@ def validate_manifest(root, raw, expected_sha256, proof=HMAC):
         # The external payload carries the reviewed statement and closure hash.
         # Its separate digest still selects the complete canonical manifest.
         selected.update(pinned)
+        if sha256(raw_json(selected)) != expected_sha256:
+            raise ValueError(f"external {proof.name} manifest digest differs")
+        return selected
+    if raw.startswith(COMPACT_DIGEST_MANIFEST):
+        pinned = json.loads(raw[len(COMPACT_DIGEST_MANIFEST):])
+        if type(pinned) is not dict or set(pinned) != set(COMPACT_DIGEST_MANIFEST_FIELDS):
+            raise ValueError(f"invalid compact {proof.name} manifest")
+        selected = manifest(root, proof)
+        if (pinned["expected_statement_sha256"] != sha256(selected["expected_statement"].encode())
+                or pinned["source_closure_sha256"] != selected["source_closure_sha256"]):
+            raise ValueError(f"external {proof.name} statements or semantic source closure differ")
         if sha256(raw_json(selected)) != expected_sha256:
             raise ValueError(f"external {proof.name} manifest digest differs")
         return selected
