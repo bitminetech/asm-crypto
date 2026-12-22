@@ -4,14 +4,13 @@ import re
 import subprocess
 from tempfile import TemporaryDirectory
 
-import check_arm64_artifacts as artifacts
-from check_arm64_artifacts import archive_object, require
+from check_arm64_artifacts import CORE_OBJECTS, archive_object, require
 from check_hmac_linked_images import read_images
 from check_x25519_add_linked_images import macho_code, object_code, pe_code, sha256
 from check_x86_sha256_artifacts import archive_binding
 
 ROOT = Path(__file__).resolve().parents[2]
-IMAGE = "lean/Models/ModularAddImage.lean"
+IMAGE = "lean/Models/Ed25519ScalarAddImage.lean"
 
 TARGETS = {'arm64': ('ARM64', 183), 'x86_64': ('X86_64', 62), 'riscv64': ('RISCV64', 243)}
 ROUTINES = {'p256': 'crypto_p256_mod_add', 'secp256k1': 'crypto_secp256k1_mod_add', 'ed25519': 'crypto_ed25519_scalar_add'}
@@ -48,14 +47,14 @@ def check_leaf(build, nm, root, *, kind, image, leaf, accelerated=False):
                 directory = build / target
                 obj = directory / member
                 library = directory / ("libasm-crypto-sha.a" if accelerated else "libasm-crypto.a")
-                artifacts.CORE_OBJECTS = tuple(
+                members = tuple(
                     "sha256x.o" if accelerated and name == "sha256.o" else
                     "bls12381x.o" if accelerated and isa == "x86_64" and name == "bls12381.o" else name
-                    for name in ("sha256.o", "keccak.o", "hmac.o", "aes.o", "secp256k1.o",
-                                 "chacha20.o", "x25519.o", "p256.o", "sha512.o", "ed25519.o", "bls12381.o"))
+                    for name in CORE_OBJECTS)
                 raw = library.read_bytes()
                 object_bytes = obj.read_bytes()
-                require(archive_object(raw, member) == object_bytes, f'{target}: object differs from archive')
+                require(archive_object(raw, member, expected_members=members) == object_bytes,
+                        f'{target}: object differs from archive')
                 symbol = f'_{exported}' if os_name == 'macos' else exported
                 binding = archive_binding(os_name, raw, object_bytes, symbol.encode(), member)
                 obj_start, obj_code = object_code(obj, os_name, size, nm, 'llvm-objdump', leaf=leaf)
@@ -105,12 +104,10 @@ def check_leaf(build, nm, root, *, kind, image, leaf, accelerated=False):
 
 
 def check(build, nm="llvm-nm", root=ROOT, *, kind):
-    if kind in ("ed25519", "secp256k1"):
-        image = "lean/Models/Ed25519ScalarAddImage.lean"
-        baseline = check_leaf(build, nm, root, kind=kind, image=image, leaf=ROUTINES[kind])
-        accelerated = check_leaf(build, nm, root, kind=kind, image=image, leaf=ROUTINES[kind], accelerated=True)
-        return {**baseline, **{f"{name}-sha": value for name, value in accelerated.items()}}
-    return check_leaf(build, nm, root, kind=kind, image=IMAGE, leaf=ROUTINES[kind])
+    image = IMAGE
+    baseline = check_leaf(build, nm, root, kind=kind, image=image, leaf=ROUTINES[kind])
+    accelerated = check_leaf(build, nm, root, kind=kind, image=image, leaf=ROUTINES[kind], accelerated=True)
+    return {**baseline, **{f"{name}-sha": value for name, value in accelerated.items()}}
 
 
 if __name__ == '__main__':

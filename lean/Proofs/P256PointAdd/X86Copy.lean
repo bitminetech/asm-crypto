@@ -19,6 +19,11 @@ open Crypto.P256.ModAdd.ARM64 (readLimbs)
 set_option maxRecDepth 16000
 set_option maxHeartbeats 7500000
 
+/-- Scalar multiplication and its callers use RAX for the copying temporary. -/
+def copyWord (dst src : GPR) (out inp loadWidth storeWidth : Nat) : List Instr :=
+  [⟨.mov .q (.reg .rax) (.mem (fromReg src (BitVec.ofNat 64 inp))), loadWidth⟩,
+    ⟨.mov .q (.mem (fromReg dst (BitVec.ofNat 64 out))) (.reg .rax), storeWidth⟩]
+
 structure CopyLayout where
   fromReg : GPR
   toReg : GPR
@@ -28,17 +33,6 @@ structure CopyLayout where
   storeWidth : Nat → Nat
   notSource : fromReg ≠ .rax
   notTarget : toReg ≠ .rax
-
-def copyIn : CopyLayout :=
-  ⟨.rsi, .rsp, 0, 0, (fun i => if i = 0 then 3 else 4), (fun i => if i = 0 then 4 else 5),
-    by decide, by decide⟩
-
-def copyInSecond : CopyLayout :=
-  ⟨.rdx, .rsp, 0, 96, (fun i => if i = 0 then 3 else 4), (fun i => if i < 4 then 5 else 8),
-    by decide, by decide⟩
-
-def copyOut : CopyLayout :=
-  ⟨.rsp, .rbx, 352, 0, (fun _ => 8), (fun i => if i = 0 then 3 else 4), by decide, by decide⟩
 
 def source (shape : CopyLayout) (s : Cpu) : Region :=
   ⟨s.regs.get shape.fromReg + BitVec.ofNat 64 shape.fromOffset, 96⟩
@@ -51,10 +45,6 @@ def copyAt (shape : CopyLayout) (i : Nat) : List Instr :=
     (shape.loadWidth i) (shape.storeWidth i)
 
 def copies (shape : CopyLayout) (n : Nat) : List Instr := (List.range n).flatMap (copyAt shape)
-
-theorem input_copy_shape : copies copyIn 12 = copyFirst := by decide +kernel
-theorem second_copy_shape : copies copyInSecond 12 = copySecond := by decide +kernel
-theorem output_copy_shape : copies copyOut 12 = copyOutput := by decide +kernel
 
 structure Copied (shape : CopyLayout) (s t : Cpu) (n : Nat) : Prop where
   memory : byteView t.mem = writeWords (byteView s.mem) (destination shape s).base

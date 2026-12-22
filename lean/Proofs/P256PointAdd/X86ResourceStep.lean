@@ -8,7 +8,6 @@ open Crypto.ARM64.Imported (DataAccess)
 open Crypto.X86_64 (DataByte byteView byteView_read64)
 open Crypto.X86_64.Linked (LinkedReplay)
 open Crypto.HMACSHA256.X86_64 (PermittedAccesses)
-open Crypto.P256.PointLoad.X86_64 (FieldEffect fieldCode)
 open Crypto.P256.ModAdd.ARM64 (readLimbs)
 open Crypto.P256.ModAdd (Words)
 open Crypto.ChaCha20.X86_64 (execute)
@@ -101,8 +100,7 @@ theorem resources_after {base : Val} {rights : Authority} {i : CallIndex} {s : C
   have modulus : t.regs.get .r15 = s.regs.get .r15 := effect.constants.trans entry.parentModulus
   have returns : canonical ((entered i s).mem.readSize .q ((entered i s).regs.get .rsp)) = true := by
     rw [entry.link]; exact grants.returns
-  have coeff : t.regs.get .r14 = s.regs.get .r14 :=
-    (keeps_coefficient _ _ grants.operands entry.live returns).trans entry.parentCoefficient
+  have coeff : t.regs.get .r14 = s.regs.get .r14 := effect.coefficient.trans entry.parentCoefficient
   have ptr (slot : Slot) : argumentAddress t slot = argumentAddress s slot := by
     simp only [argumentAddress, stack, coeff]
   have slots (slot : Slot) : slotRegion t slot = slotRegion s slot := by simp only [slotRegion, ptr]

@@ -7,8 +7,7 @@ open Arm64 (State)
 open Crypto.ARM64.Imported (runDecoded instructionObservation)
 open Crypto.AES128CTR.ARM64 (PublicRegisters needsFlags call_observation_public)
 open Crypto.HMACSHA256.ARM64 (decodedEvents)
-open Crypto.P256.ModPow.ARM64 (fixedRegisters paired_flow checkedFlow operations)
-open Crypto.P256.PointLoad.ARM64 (fieldCode fieldRun)
+open Crypto.Secp256k1.ModPow.ARM64 (fixedRegisters paired_flow checkedFlow operations)
 open Crypto.Poly1305.ARM64 (fragment_replay)
 
 set_option maxHeartbeats 7500000
@@ -19,7 +18,7 @@ structure SameWork (s t : State) : Prop where
   stack : s.sp = t.sp
   input : s.readReg64 .x20 = t.readReg64 .x20
   output : s.readReg64 .x19 = t.readReg64 .x19
-  pool : s.readReg64 .x28 = t.readReg64 .x28
+  pool : s.readReg64 .x21 = t.readReg64 .x21
 
 theorem SameWork.address {s t : State} (h : SameWork s t) (op : Operand) :
     slotAddress s op = slotAddress t op := by cases op <;> simp only [slotAddress, h.stack, h.input, h.output]
@@ -29,7 +28,7 @@ theorem SameWork.after {s t u v : State} (h : SameWork s t) (a : FrameRegisters 
   ⟨pc, a.stack.trans (h.stack.trans b.stack.symm), a.input.trans (h.input.trans b.input.symm),
     a.output.trans (h.output.trans b.output.symm), a.modulus.trans (h.pool.trans b.modulus.symm)⟩
 
-private def parentRegs : List (BitVec 5) := [19, 20, 28]
+private def parentRegs : List (BitVec 5) := [19, 20, 21]
 
 private theorem arguments_public {s t : State} (same : SameWork s t) (i : ProductIndex)
     (liveS : s.status = .Running) (liveT : t.status = .Running) :
@@ -64,10 +63,10 @@ private theorem nested_public {base : BitVec 64} {i : ProductIndex} {s t : State
   intro r member
   simp only [Crypto.P256.ModMul.ARM64.publicArgs, List.mem_cons, List.not_mem_nil, or_false] at member
   rcases member with rfl | rfl | rfl | rfl | rfl
-  · exact a.output.trans ((same.address _).trans b.output.symm)
   · exact a.left.trans ((same.address _).trans b.left.symm)
   · exact a.right.trans ((same.address _).trans b.right.symm)
   · exact a.modulus.trans (same.pool.trans b.modulus.symm)
+  · exact a.output.trans ((same.address _).trans b.output.symm)
   · exact a.link.trans b.link.symm
 
 theorem product_trace_public {base : BitVec 64} {s t : State} (same : SameWork s t) (i : ProductIndex)
@@ -81,34 +80,32 @@ theorem product_trace_public {base : BitVec 64} {s t : State} (same : SameWork s
     (a.frame.stack.trans (same.stack.trans b.frame.stack.symm))
   have entryS := product_entry i s pc
   have entryT := product_entry i t (same.pc.symm.trans pc)
-  have codeS : (Crypto.P256.ModMul.ARM64.program (multiplyBase base)).CodeLoaded (enteredProduct i s).mem := by
+  have codeS : (Crypto.Ed25519.ScalarMul.ARM64.program (multiplyBase base)).CodeLoaded (enteredProduct i s).mem := by
     rw [entryS.memory, ← linked_multiplier]; exact left.loaded _
-  have codeT : (Crypto.P256.ModMul.ARM64.program (multiplyBase base)).CodeLoaded (enteredProduct i t).mem := by
+  have codeT : (Crypto.Ed25519.ScalarMul.ARM64.program (multiplyBase base)).CodeLoaded (enteredProduct i t).mem := by
     rw [entryT.memory, ← linked_multiplier]; exact right.loaded _
-  obtain ⟨eventsS, pathS⟩ := fragment_replay Crypto.P256.ModMul.ARM64.verified_code.2
+  obtain ⟨eventsS, pathS⟩ := fragment_replay Crypto.Ed25519.ScalarMul.ARM64.checkedCode.2
     (by simpa using entryS.pc) codeS runS
-  obtain ⟨eventsT, pathT⟩ := fragment_replay Crypto.P256.ModMul.ARM64.verified_code.2
+  obtain ⟨eventsT, pathT⟩ := fragment_replay Crypto.Ed25519.ScalarMul.ARM64.checkedCode.2
     (by simpa using entryT.pc) codeT runT
-  have child := Crypto.P256.ModMul.ARM64.public_trace pathS pathT (nested_public same entryS entryT)
+  have child := Crypto.Ed25519.ScalarMul.ARM64.publicTrace pathS pathT (nested_public same entryS entryT)
   rw [pathS.decoded_events, pathT.decoded_events] at child
-  change decodedEvents (fieldCode .mul) (enteredProduct i s) =
-    decodedEvents (fieldCode .mul) (enteredProduct i t) at child
+  change decodedEvents Crypto.Ed25519.ScalarMul.ARM64.code (enteredProduct i s) =
+    decodedEvents Crypto.Ed25519.ScalarMul.ARM64.code (enteredProduct i t) at child
   unfold productEvents
   rw [arguments_public same i left.live right.live, child]
   exact congrArg (fun event => (decodedEvents (arguments (product i)) t ++ [event]) ++
-    decodedEvents (fieldCode .mul) (enteredProduct i t)) branch
+    decodedEvents Crypto.Ed25519.ScalarMul.ARM64.code (enteredProduct i t)) branch
 
 attribute [local irreducible] productRun in
 theorem products_trace_public {base : BitVec 64} {s t : State} (same : SameWork s t)
-    (pc : s.pc = base + 80#64) (a : ProductControls base s) (b : ProductControls base t) :
+    (pc : s.pc = base + 64#64) (a : ProductControls base s) (b : ProductControls base t) :
     allProductEvents s = allProductEvents t := by
   have public1 := same.after a.frame1 b.frame1 (a.pc1.trans b.pc1.symm)
   have public2 := same.after a.frame2 b.frame2 (a.pc2.trans b.pc2.symm)
-  have public3 := same.after a.frame3 b.frame3 (a.pc3.trans b.pc3.symm)
   have trace0 := product_trace_public same 0 pc a.s0 b.s0 a.s1.live b.s1.live
   have trace1 := product_trace_public public1 1 a.pc1 a.s1 b.s1 a.s2.live b.s2.live
-  have trace2 := product_trace_public public2 2 a.pc2 a.s2 b.s2 a.s3.live b.s3.live
-  have trace3 := product_trace_public public3 3 a.pc3 a.s3 b.s3 a.live4 b.live4
-  simp only [allProductEvents, trace0, trace1, trace2, trace3]
+  have trace2 := product_trace_public public2 2 a.pc2 a.s2 b.s2 a.live3 b.live3
+  simp only [allProductEvents, trace0, trace1, trace2]
 
 end Crypto.P256.PointAffine.ARM64

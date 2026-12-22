@@ -13,22 +13,22 @@ set_option maxRecDepth 18000
 set_option maxHeartbeats 8500000
 
 def argumentAddress (s : CPU) (slot : Slot) : Addr :=
-  if slot.val = 10 then s.reg 26
+  if slot.val = 9 then s.reg 26
   else s.reg 2 + BitVec.ofNat 64 (32 * slot.val)
 
 private theorem address_step (s : CPU) (dst : Reg) (slot : Slot) :
     (argument dst slot).step s = (s.advance 2).put dst (argumentAddress s slot) := by
   have zero : s.reg 0#5 = 0#64 := reg_zero s
-  by_cases coefficient : slot.val = 10 <;> by_cases start : slot.val = 0 <;>
+  by_cases coefficient : slot.val = 9 <;> by_cases start : slot.val = 0 <;>
     simp [argument, argumentAddress, coefficient, start, moveArgument, addressArgument, scalar, Op.step,
       Crypto.ChaCha20.RISCV64.Op.step, Crypto.HMACSHA256.RISCV64.Op.step,
       Crypto.RISCV64.Instruction.step, zero]
 
 structure Prepared (op : Operation) (s t : CPU) : Prop where
-  output : t.reg 10 = argumentAddress s op.dst
-  lhs : t.reg 11 = argumentAddress s op.left
-  rhs : t.reg 12 = argumentAddress s op.right
-  modulus : t.reg 13 = s.reg 27
+  output : t.reg 13 = argumentAddress s op.dst
+  lhs : t.reg 10 = argumentAddress s op.left
+  rhs : t.reg 11 = argumentAddress s op.right
+  modulus : t.reg 12 = s.reg 27
   parentOutput : t.reg 9 = s.reg 9
   parentCoefficient : t.reg 26 = s.reg 26
   parentModulus : t.reg 27 = s.reg 27
@@ -38,7 +38,7 @@ structure Prepared (op : Operation) (s t : CPU) : Prop where
 
 theorem prepare (op : Operation) (s : CPU) : Prepared op s (execute (arguments op) s) := by
   have modulus_step (before : CPU) :
-      (moveArgument 13 27).step before = (before.advance 2).put 13 (before.reg 27) := by
+      (moveArgument 12 27).step before = (before.advance 2).put 12 (before.reg 27) := by
     have zero : before.reg 0#5 = 0#64 := reg_zero before
     simp [moveArgument, scalar, Op.step, Crypto.ChaCha20.RISCV64.Op.step, Crypto.HMACSHA256.RISCV64.Op.step,
       Crypto.RISCV64.Instruction.step, zero]

@@ -1,4 +1,4 @@
-"""Bind the four argument producers and call target at every secp256k1 exponentiation site."""
+"""Bind each exponentiation argument sequence and call target for both curves."""
 from check_arm64_artifacts import require
 from check_kzg_fr_mul_linked_images import elf_executable_bytes
 from check_x25519_add_linked_images import macho_code_at, pe_code_at
@@ -41,22 +41,42 @@ SITES = {
 }
 
 
-def validate(isa, prefix):
-    for offset, expected in SITES[isa]:
+P256_SITES = {
+    "arm64": (
+        (-4236, "e0a30d91c1b80010e2031aaae3230e91"),  # sign
+        (-3432, "e0830b91a19f0010e2031aaae3030a91"),  # verify
+        (-100, "8002019181360010e20315aae3030091"),  # affine
+    ),
+    "riscv64": (
+        (-5632, "a81697250000938565e766863407"),  # sign
+        (-3398, "8815971500009385c55b66861405"),  # verify
+        (-90, "13050904971500009385e58a56868a86"),  # affine
+    ),
+    "x86_64": (
+        (-5610, "488dbc2468030000488d35e31c00004c89fa488d8c2488030000"),  # sign
+        (-4448, "488dbc24e0020000488d35591800004c89fa488d8c2480020000"),  # verify
+        (-103, "488d7d40488d35440700004c89fa4889e1"),  # affine
+    ),
+}
+
+
+def validate(isa, prefix, sites=SITES):
+    for offset, expected in sites[isa]:
         start = len(prefix) + offset
         setup = bytes.fromhex(expected)
         require(start >= 0 and prefix[start:start + len(setup)] == setup,
                 f"{isa}: modular exponentiation arguments differ at leaf {offset:+d}")
         require(decode_call(isa, prefix, start + len(setup)) == len(prefix),
                 f"{isa}: modular exponentiation target differs at leaf {offset:+d}")
-    return len(SITES[isa])
+    return len(sites[isa])
 
 
-def check(path, platform, isa, address):
-    size = -SITES[isa][0][0]
+def check(path, platform, isa, address, leaf="crypto_secp256k1_mod_pow"):
+    sites = SITES if leaf == "crypto_secp256k1_mod_pow" else P256_SITES
+    size = -sites[isa][0][0]
     if platform == "linux":
         code = elf_executable_bytes(path, address - size, size)
     else:
         extract = pe_code_at if platform == "windows" else macho_code_at
-        code = extract(path, isa, address - size, size, leaf="crypto_secp256k1_mod_pow")
-    return validate(isa, code)
+        code = extract(path, isa, address - size, size, leaf=leaf)
+    return validate(isa, code, sites)

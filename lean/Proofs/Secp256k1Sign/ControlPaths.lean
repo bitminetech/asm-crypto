@@ -1,0 +1,3 @@
+import Proofs.Secp256k1Sign.ARMControlReplay
+import Proofs.Secp256k1Sign.X86ControlReplay
+import Proofs.Secp256k1Sign.RISCVControlReplay

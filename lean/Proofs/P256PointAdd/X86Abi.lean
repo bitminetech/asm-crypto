@@ -9,7 +9,7 @@ open Crypto.HMACSHA256.ARM64 (writeWords_outside)
 open Crypto.HMACSHA256.X86_64 (savedBase restoredState restored_stack_and_link restored_register
   frame_saved_outside frame_saved_memory frame_saved_word)
 open Crypto.P256.ModMul.X86_64 (scratchRegion linkRegion pushed_byte)
-open Crypto.P256.PointLoad.X86_64 (FieldEffect fieldMemory fieldRead)
+open Crypto.P256.PointLoad.X86_64 (fieldRead)
 open Crypto.P256.ModAdd.ARM64 (readLimbs)
 open Crypto.X86_64 (byteView byteView_read64 byteView_write64 savedReg)
 open Crypto.P256.ModAdd (Words)
@@ -20,9 +20,9 @@ set_option maxHeartbeats 9000000
 def callScratch (s : Cpu) : Region := ⟨s.regs.get .rsp - 56#64, 48⟩
 def callLink (s : Cpu) : Region := ⟨s.regs.get .rsp - 8#64, 8⟩
 def savedRegion (s : Cpu) : Region := ⟨savedBase s, 56⟩
-def inputRegion (s : Cpu) : Region := ⟨s.regs.get .rsi, 96⟩
+def inputRegion (s : Cpu) : Region := ⟨s.regs.get .rdi, 96⟩
 
-def secondRegion (s : Cpu) : Region := ⟨s.regs.get .rdx, 96⟩
+def secondRegion (s : Cpu) : Region := ⟨s.regs.get .rsi, 96⟩
 
 private theorem outside_step {base : Val} {i : CallIndex} {s : Cpu} {words : Words}
     (entry : Entered base i s (entered i s)) (work : SlotGeometry s) (scratch : ChildStack i s)
@@ -88,12 +88,12 @@ theorem saved_words {base : Val} {a : Authority} {s t : Cpu}
     (path : CallSequence base a (List.finRange 43) (loadPoint s) t)
     (saveValid : (savedRegion s).Valid)
     (input : InputsCopied s)
-    (output : Copied copyOut t (storePoint t) 12)
+    (output : RCX.Copied copyOut t (storePoint t) 12)
     (inputGeometry : InputGeometry s)
-    (outputValid : (destination copyOut t).Valid)
-    (inputApart : (destination copyIn (openFrame s)).Disjoint (savedRegion s))
-    (secondApart : (destination copyInSecond (openFrame s)).Disjoint (savedRegion s))
-    (outputApart : (destination copyOut t).Disjoint (savedRegion s))
+    (outputValid : (RCX.destination copyOut t).Valid)
+    (inputApart : (RCX.destination copyIn (openFrame s)).Disjoint (savedRegion s))
+    (secondApart : (RCX.destination copyInSecond (openFrame s)).Disjoint (savedRegion s))
+    (outputApart : (RCX.destination copyOut t).Disjoint (savedRegion s))
     (slotsApart : ∀ j : Slot, j.val ≠ 14 → (slotRegion (loadPoint s) j).Disjoint (savedRegion s))
     (scratchApart : (callScratch (loadPoint s)).Disjoint (savedRegion s))
     (linkApart : (callLink (loadPoint s)).Disjoint (savedRegion s)) :
@@ -139,12 +139,12 @@ theorem restore_slots {base : Val} {a : Authority} {s t : Cpu}
     (live : s.ms = none) (path : CallSequence base a (List.finRange 43) (loadPoint s) t)
     (saveValid : (savedRegion s).Valid)
     (input : InputsCopied s)
-    (output : Copied copyOut t (storePoint t) 12)
+    (output : RCX.Copied copyOut t (storePoint t) 12)
     (inputGeometry : InputGeometry s)
-    (outputValid : (destination copyOut t).Valid)
-    (inputApart : (destination copyIn (openFrame s)).Disjoint (savedRegion s))
-    (secondApart : (destination copyInSecond (openFrame s)).Disjoint (savedRegion s))
-    (outputApart : (destination copyOut t).Disjoint (savedRegion s))
+    (outputValid : (RCX.destination copyOut t).Valid)
+    (inputApart : (RCX.destination copyIn (openFrame s)).Disjoint (savedRegion s))
+    (secondApart : (RCX.destination copyInSecond (openFrame s)).Disjoint (savedRegion s))
+    (outputApart : (RCX.destination copyOut t).Disjoint (savedRegion s))
     (slotsApart : ∀ j : Slot, j.val ≠ 14 → (slotRegion (loadPoint s) j).Disjoint (savedRegion s))
     (scratchApart : (callScratch (loadPoint s)).Disjoint (savedRegion s))
     (linkApart : (callLink (loadPoint s)).Disjoint (savedRegion s))

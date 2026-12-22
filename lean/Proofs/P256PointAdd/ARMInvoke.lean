@@ -2,6 +2,8 @@ import Proofs.P256PointAdd.ARMFinishInvoke
 
 namespace Crypto.P256.PointAdd.ARM64
 
+open EthLib.Cryptography.Secp256r1 (Montgomery)
+
 open Arm64 (State)
 open Crypto.Baseline (Region)
 open Crypto.ARM64.Imported (runDecoded caller_outside_delta InstructionObservation)
@@ -12,7 +14,6 @@ open Crypto.Poly1305.ARM64 (callerEnter)
 open Crypto.P256.ModAdd (Words)
 open Crypto.P256.ModAdd.ARM64 (readLimbs)
 open Crypto.P256.PointLoad (read_limbs_on)
-open EthLib.Cryptography.Secp256r1 (Montgomery)
 
 set_option maxRecDepth 20000
 set_option maxHeartbeats 12000000
@@ -31,12 +32,30 @@ private theorem output_at_entry {s t : State} (output : t.readReg64 .x19 = (outp
     (i : Fin 3) : toCoordinate t i = regionSlice (outputBuffer s) (32 * i.val) 32 := by
   simp [toCoordinate, output, regionSlice]
 
+private theorem returned_zero {base : BitVec 64} {indices : List CallIndex} {s t : State} {events}
+    (run : CallSequence base indices s events t) (nonempty : indices ≠ []) : t.readReg64 .x0 = 0#64 := by
+  induction run with
+  | nil => exact False.elim (nonempty rfl)
+  | @cons i remaining s t rest words geometry modulus head effect tail ih =>
+    cases remaining with
+    | nil => cases tail; exact effect.success
+    | cons => exact ih (by simp)
+
+private theorem result_status (s : State) :
+    (closeFrame (runDecoded copyResult s)).readReg64 .x0 = s.readReg64 .x0 := by
+  have stores := Crypto.AES128CTR.ARM64.decoded_register_frame (fun r => r == 0)
+    copyResult s (by decide +kernel)
+  have leaves := Crypto.AES128CTR.ARM64.decoded_register_frame (fun r => r == 0)
+    (Crypto.Poly1305.ARM64.callerLeave 448) (runDecoded copyResult s) (by decide +kernel)
+  exact (leaves.regs 0 (by decide)).trans (stores.regs 0 (by decide))
+
 structure Result (s t : State) (first second : Point Montgomery) : Prop where
   output : readPoint t (outputBuffer s).base = residues (reference first second)
   stack : t.sp = s.sp
   returns : t.pc = s.readReg64 .lr
   registers : ∀ i : Fin 12, t.readReg64 (savedRegister i.val) = s.readReg64 (savedRegister i.val)
   live : t.status = .Running
+  success : t.readReg64 .x0 = 0#64
   frame : ∀ p, ¬(stackBuffer s).Contains p → ¬(outputBuffer s).Contains p → t.mem.cells p = s.mem.cells p
 
 def copiedState (s : State) : State := runDecoded copyInput (openFrame s)
@@ -61,7 +80,7 @@ def Transcript (base : BitVec 64) (s : State) (events : List InstructionObservat
 theorem execute_invocation {base : BitVec 64} (s : State) (c : Invocation base s)
     (first second : Point Montgomery) (input : readPoint s (inputBuffer s).base = residues first)
     (secondInput : readPoint s (secondBuffer s).base = residues second) :
-    ∃ t events, LinkedExecution (imageAt base) s events t ∧ Result s t first second ∧ events.length ≤ 9662 ∧ Transcript base s events := by
+    ∃ t events, LinkedExecution (imageAt base) s events t ∧ Result s t first second ∧ events.length ≤ 9920 ∧ Transcript base s events := by
   obtain ⟨startupEvents, startup, opened, prologueCount, startTrace⟩ := open_frame s c.start (c.loaded .parent) c.live c.aligned c.saveAligned
     (writable_save c)
   let initial := openFrame s
@@ -98,7 +117,7 @@ theorem execute_invocation {base : BitVec 64} (s : State) (c : Invocation base s
   have secondZ : values ready 5 = second.z.raw.val := (copyValue 5).trans (congrArg Point.z secondInput)
   have b : values ready 14 = coefficient.raw.val := by
     have baseB : ready.readReg64 .x27 = (literals base).base + 272#64 :=
-      (copied.coefficient.trans opened.coefficient).trans (by change base + 0xee8#64 = base + 0xdd8#64 + 272#64; rw [BitVec.add_assoc]; rfl)
+      (copied.coefficient.trans opened.coefficient).trans (by change base + 0xef0#64 = base + 0xde0#64 + 272#64; rw [BitVec.add_assoc]; rfl)
     have keeps := copied_keeps_shared c opened startup _ c.stackTable
     have same := read_limbs_on c.table.valid keeps 272 (by change 272 + 32 ≤ 304; decide)
     change (readLimbs ready.mem (ready.readReg64 .x27)).value = _
@@ -165,7 +184,8 @@ theorem execute_invocation {base : BitVec 64} (s : State) (c : Invocation base s
     unfold readResult
     rw [resultWords 0, resultWords 1, resultWords 2]
     exact result
-  refine ⟨closeFrame written, _, beforeReturn.append returnPath, ⟨finalOutput, ?_, ?_, ?_, closed.status, ?_⟩, ?_, ?_⟩
+  refine ⟨closeFrame written, _, beforeReturn.append returnPath, ⟨finalOutput, ?_, ?_, ?_, closed.status,
+      (result_status calculated).trans (returned_zero sequence (by decide)), ?_⟩, ?_, ?_⟩
   · rw [closed.stack, outputSp]
     change s.sp - 544#64 + 544#64 = _
     bv_omega

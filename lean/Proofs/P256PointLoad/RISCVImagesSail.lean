@@ -1,7 +1,8 @@
-import Proofs.P256PointLoad.RISCVFieldImage
+import Proofs.Secp256k1PointDouble.RISCVField
+import Proofs.Ed25519ScalarMul.RISCV64Sail
 import Proofs.ModularAdd.RISCVSail
-import Proofs.RISCV64.Generated.SailModularAddDecode
-import Proofs.RISCV64.Generated.SailModularSubDecode
+import Proofs.RISCV64.Generated.SailEd25519ScalarAddDecode
+import Proofs.RISCV64.Generated.SailSecp256k1ModSubDecode
 
 namespace Crypto.P256.PointLoad.RISCV64
 
@@ -35,6 +36,8 @@ private theorem chunk_core {bytes : List (Array UInt8)} {m : RegisterMachine} {i
     simp only [Crypto.AES128CTR.RISCV64.decodeChunk, own]
     rfl⟩
 
+export Crypto.Secp256k1.PointDouble.RISCV64 (fieldImage fieldCode field_replay)
+
 inductive Image where
   | parent
   | field (op : FieldOp)
@@ -61,18 +64,18 @@ theorem Image.verified (image : Image) : CheckedSailImage image.bytes := by
     | mul =>
       refine ⟨by decide +kernel, ?_⟩
       intro m profile idx fit
-      exact chunk_core (Crypto.P256.ModMul.RISCV64.sail_certificate m idx profile fit)
+      exact chunk_core (Crypto.Ed25519.ScalarMul.RISCV64.sail_certificate m idx profile fit)
     | add =>
       refine ⟨by decide +kernel, ?_⟩
       intro m profile idx fit
-      apply p256modaddDecodeAtStarts m profile idx
-      rw [← Option.some.inj p256modaddDecodeStartsComplete]
+      apply ed25519scalaraddDecodeAtStarts m profile idx
+      rw [← Option.some.inj ed25519scalaraddDecodeStartsComplete]
       exact List.mem_range.mpr fit
     | sub =>
       refine ⟨by decide +kernel, ?_⟩
       intro m profile idx fit
-      apply p256modsubDecodeAtStarts m profile idx
-      rw [← Option.some.inj p256modsubDecodeStartsComplete]
+      apply secp256k1modsubDecodeAtStarts m profile idx
+      rw [← Option.some.inj secp256k1modsubDecodeStartsComplete]
       exact List.mem_range.mpr fit
 
 end Crypto.P256.PointLoad.RISCV64

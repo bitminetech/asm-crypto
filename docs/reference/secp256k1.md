@@ -37,6 +37,8 @@ Keys, ECDSA and ECDH.
 
 - [`CRYPTO_INVALID_PRIVATE_KEY`](#constant-crypto_invalid_private_key): the status for a bad private key.
 - [`CRYPTO_INVALID_PUBLIC_KEY`](#constant-crypto_invalid_public_key): the status for a bad public key.
+- [`CRYPTO_SECP256K1_NO_NONCE`](#constant-crypto_secp256k1_no_nonce) reports exhaustion of the signing budget.
+- [`CRYPTO_SECP256K1_UNRECOVERABLE_NONCE`](#constant-crypto_secp256k1_unrecoverable_nonce) reports an unrepresentable recovery ID.
 
 ## Spec
 
@@ -47,7 +49,7 @@ Keys, ECDSA and ECDH.
 - Document: [RFC 6979](https://www.rfc-editor.org/rfc/rfc6979), August 2013.
 - Section: 3.2, with HMAC-SHA-256 and qlen = 256.
 - Document: [discv5-theory.md](https://github.com/ethereum/devp2p/blob/88f1c80800d622cc3a542a2125bbe33cc18c9f9c/discv5/discv5-theory.md), the v4 identity scheme: `ecdh` and `id_sign`.
-- The signatures and checks match [libsecp256k1 v0.8.0](https://github.com/bitcoin-core/secp256k1/tree/6e2c8bc4ecdc6e71dbe7a368f360d8d453ce435d): the RFC 6979 input is the hash mod n, s is at most (n - 1) / 2, and a check rejects a larger s.
+- Successful signatures and checks match [libsecp256k1 v0.8.0](https://github.com/bitcoin-core/secp256k1/tree/6e2c8bc4ecdc6e71dbe7a368f360d8d453ce435d): the RFC 6979 input is the hash mod n, s is at most (n - 1) / 2, and a check rejects a larger s.
 
 ## Function `crypto_secp256k1_public_key`
 
@@ -242,15 +244,20 @@ crypto_secp256k1_sign(private_key, hash, signature) -> status
 
 - `CRYPTO_OK`: `signature` holds r and s.
 - `CRYPTO_INVALID_PRIVATE_KEY`: d is 0, or n or more. Nothing is written.
+- `CRYPTO_SECP256K1_NO_NONCE` if all 16 candidates are rejected. Nothing is written.
+- `CRYPTO_SECP256K1_UNRECOVERABLE_NONCE` if the selected x coordinate is at least n. Nothing is written.
 
 ### Caller must
 
-- Keep `signature` apart from the inputs.
+- Supply readable 32-byte key and hash buffers and a separate writable 64-byte signature buffer. Align each to eight bytes.
+- Keep invocation timing and addresses independent of secrets. Protect the private key and stack, and use the signature only on success.
+- The addresses, key validity and return status are public. Only the successful signature may also be disclosed.
 
 ### Function does
 
 - Takes e = the hash as a big-endian number, mod n.
-- Draws k by RFC 6979 section 3.2 with key d and input e, with `crypto_hmac_sha256`. It skips a k that is 0 or n or more, and a k that gives r = 0 or s = 0, as step h says.
+- For a valid key, evaluates 16 candidates from RFC 6979 section 3.2 with key d and input e. Each round advances K and V as in step h.
+- Selects the first k in [1, n) with nonzero r and s. An x coordinate at least n ends selection with status 23, even if a later candidate would succeed.
 - Computes r = x(k * G) mod n and s = (e + r * d) / k mod n.
 - Writes n - s when s is above (n - 1) / 2.
 
@@ -259,10 +266,12 @@ crypto_secp256k1_sign(private_key, hash, signature) -> status
 - Writes more than `signature` and its own stack.
 - Keeps a pointer after it returns.
 - Makes an OS call.
-- Branches or picks an address based on the bits of d or k. Only whether a k is usable decides a branch.
+- Uses key or nonce data to select addresses, calls or branches beyond key validity and the final status.
+- Reveals which round was selected or whether s was negated through control flow or memory addresses.
 
 ### Limits
 
+- A valid key takes 52 HMAC-SHA-256 calls, 16 generator multiplications and 16 scalar inversions.
 - Stack: 1992 bytes on x86-64 (return address included), 2032 bytes on ARM64, 2112 bytes on RISC-V, callees included.
 
 ### ABI
@@ -271,6 +280,20 @@ crypto_secp256k1_sign(private_key, hash, signature) -> status
 - Symbol: `crypto_secp256k1_sign` (`_crypto_secp256k1_sign` on macOS).
 - Convention: the core ABI for each ISA (ARCHITECTURE.md section 6).
 - Argument order: `private_key`, `hash`, `signature`.
+
+### Reference
+
+- [EthLib signing](https://github.com/ethereum/EthLib/blob/784bccaf1632af158cbe8fd7c056137cfd6c47b8/EthLib/Cryptography/Secp256k1/Sign.lean) defines the nonce errors and low-s rule.
+- [EthLib RFC 6979](https://github.com/ethereum/EthLib/blob/784bccaf1632af158cbe8fd7c056137cfd6c47b8/EthLib/Cryptography/Rfc6979.lean) sets the 16-candidate limit. RFC 6979 itself leaves the loop unbounded.
+- The [ABI reference](../../lean/Reference/Secp256k1Sign.lean) omits the recovery bit and maps errors to status codes.
+
+The [fixed schedule proof](../../lean/Proofs/Secp256k1Sign/Nonce.lean) relates the 52 HMAC inputs, arithmetic calls and masked selection to EthLib. It proves that HMAC lengths agree for any two keys with the same validity. The [stack layout proof](../../lean/Proofs/Secp256k1Sign/Frame.lean) checks argument separation and shows why later HMAC messages leave the selected candidate intact.
+
+### Verification
+
+The [equal declarations](../../lean/Proofs/Secp256k1Sign.lean) and [expected statements](../../tests/runner/lean/ExpectedSecp256k1Sign.lean) cover x86-64, ARM64 and RISC-V. The [image checker](../../tests/runner/check_secp256k1_sign_linked_images.py) follows the arithmetic and HMAC calls through the linked objects, including the SHA-256 implementation selected for each of the 13 profiles.
+
+The loader supplies the checked images, constants, relative addresses, fetch permissions and target features. The caller provides the input, output and stack regions above. Other threads must respect those borrows until return. Two executions with the same public addresses and status have the same modeled instruction and memory access trace, including calls. This timing claim uses the target instruction model and excludes physical timing effects outside that model.
 
 ## Function `crypto_secp256k1_verify`
 
@@ -321,6 +344,16 @@ crypto_secp256k1_verify(public_key, hash, signature, valid) -> status
 - Symbol: `crypto_secp256k1_verify` (`_crypto_secp256k1_verify` on macOS).
 - Convention: the core ABI for each ISA (ARCHITECTURE.md section 6).
 - Argument order: `public_key`, `hash`, `signature`, `valid`.
+
+### Reference
+
+The [ABI reference](../../lean/Reference/Secp256k1Verify.lean) decodes the compressed key, checks the low-s rule and uses [EthLib verification](https://github.com/ethereum/EthLib/blob/784bccaf1632af158cbe8fd7c056137cfd6c47b8/EthLib/Cryptography/Secp256k1/Ecdsa.lean). Invalid keys return status 5. Other inputs return status 0 with a public verification result.
+
+The [call-level proof](../../lean/Proofs/Secp256k1Verify/Check.lean) relates the two scalar products, point addition and final affine comparison to the pinned verifier. The [Lean 4.29 port](../../lean/Proofs/Secp256k1Verify/MulAddPort.lean) of [EthLib’s double scalar proof](https://github.com/ethereum/EthLib/blob/784bccaf1632af158cbe8fd7c056137cfd6c47b8/EthLib/Cryptography/Proofs/Secp256k1/MulAdd.lean) reuses the group order proof from ECDH. The [arithmetic lemmas](../../lean/Proofs/Secp256k1Verify/Arithmetic.lean) show why a sum at infinity gives a zero coordinate and cannot match an accepted r.
+
+### Verification
+
+The [machine proofs](../../lean/Proofs/Secp256k1Verify.lean) and [expected statements](../../tests/runner/lean/ExpectedSecp256k1Verify.lean) cover all three ISAs. The verifier leaves all eight output bytes unchanged for an invalid key. For a decoded key it writes a single 64-bit boolean, including zero on each scalar rejection path. Since the inputs are public, the two-run proof compares calls with equal inputs and public addresses. Initial output and private stack contents may differ.
 
 ## Function `crypto_secp256k1_lift_x`
 
@@ -988,7 +1021,31 @@ Status when a private key is 0, or n or more, with n the order of the curve.
 
 Status when a public key is not a valid point in the form the function takes: compressed for secp256k1, uncompressed for P-256.
 
+## Constant `CRYPTO_SECP256K1_NO_NONCE`
+
+Status 22 means that all 16 candidates were rejected.
+
+## Constant `CRYPTO_SECP256K1_UNRECOVERABLE_NONCE`
+
+Status 23 means that the first candidate with nonzero r and s has x(k * G) ≥ n.
+
 ## Test vectors
+
+### Signing and verification checks
+
+Run these checks from the repository root after building the target archives and runners and generating the vector suites. Set `ASM_CRYPTO_BUILD` and `SECP256K1_VECTORS` to override `build` and `vectors`.
+
+- `sh tests/runner/check_secp256k1_sign_schedule.sh` compares the 161 signing records and 897 verification records with EthLib, checks the signing theorems' axioms and replays them.
+- `sh tests/runner/check_secp256k1_verify_supporting_proofs.sh` replays the verifier, audits the axioms and RISC-V Sail claim, checks all 13 linked profiles and runs the ABI, trace and pinned reference tests.
+- `sh tests/runner/check_secp256k1_verify_calls.sh` checks the verification call proof, audits its axioms and replays it in a fresh kernel.
+- `sh tests/runner/check_secp256k1_sign_native.sh` runs the records with ABI and stack checks on the Linux profiles. A separate HMAC stand-in forces acceptance at each position and two exhaustion paths.
+- `python3 -IB tests/runner/check_secp256k1_sign_linked_images.py --build build` checks the Lean images, archive members, direct calls, constant pool and PC-relative references to each table on the 13 target profiles.
+- `sh tests/runner/check_secp256k1_ecdsa_code.sh` checks the linked images, then replays the Lean instruction decoding and control flow proofs.
+- `sh tests/runner/check_secp256k1_sign_trace.sh` executes all records on the linked images. It compares every instruction address and data access in two signing runs with different keys and hashes. A second signing pair compares rejection of zero and n. Verification repeats both a valid public key and an invalid one with different stack and output contents. A separate fault-injection run substitutes x = n + 1 after the first affine conversion to test status 23. These finite tests do not establish the Section 8 machine theorems.
+
+The trace test uses LLVM 23 on Linux x86-64 with SHA-NI. Unicorn handles the core instructions except for three register-only SHA-NI operations, which run on the host. Extract the [Unicorn 2.1.4 Linux wheel](https://files.pythonhosted.org/packages/e7/df/ded5e3684c2d7600b30cc8a7530277b8cb36644a1a9d34cade7ebb45604c/unicorn-2.1.4-cp37-abi3-manylinux_2_17_x86_64.manylinux2014_x86_64.whl) under `build/uc` after verifying its SHA-256 digest `9d6e6dea140560de4ebd8446661f7ef84a357d428c14a3ef09dacd306ec8c239`. Alternatively, set `UNICORN_ROOT` to the extracted `unicorn` directory containing `include` and `lib`.
+
+### Suites
 
 - Generated cases
   - Private keys 1, 2, 3, n - 1, n - 2, (n - 1) / 2, (n + 1) / 2, 2^255, 2^128 + 1 and 200 random keys; 0, n, n + 1 and 2^256 - 1 as bad keys.

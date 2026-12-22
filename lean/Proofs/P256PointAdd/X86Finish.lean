@@ -21,26 +21,26 @@ theorem arithmetic_stack {base : Val} {a : Authority} {s t : Cpu}
 theorem output_source {base : Val} {a : Authority} {s t : Cpu}
     (ready : CallerWords base s (loadPoint s))
     (run : CallSequence base a (List.finRange 43) (loadPoint s) t) :
-    source copyOut t = regionSlice (reserved s) 408 96 := by
-  unfold source copyOut reserved
+    RCX.source copyOut t = regionSlice (reserved s) 248 96 := by
+  unfold RCX.source copyOut reserved
   rw [arithmetic_stack ready run, Crypto.HMACSHA256.stackRegion_slice _ _ _ _ (by decide)]
-  change Region.mk (s.regs.get .rsp - 504#64 + 352#64) 96 = Region.mk (s.regs.get .rsp - 152#64) 96
+  change Region.mk (s.regs.get .rsp - 504#64 + 192#64) 96 = Region.mk (s.regs.get .rsp - 312#64) 96
   congr 1
   bv_omega
 
 theorem output_destination {base : Val} {a : Authority} {s t : Cpu}
     (ready : CallerWords base s (loadPoint s))
     (run : CallSequence base a (List.finRange 43) (loadPoint s) t) :
-    destination copyOut t = outputBuffer s := by
-  unfold destination copyOut outputBuffer
+    RCX.destination copyOut t = outputBuffer s := by
+  unfold RCX.destination copyOut outputBuffer
   rw [(call_registers run).2.trans ready.output]
   simp
 
 structure OutputGeometry (s t : Cpu) : Prop where
-  validSource : (source copyOut t).Valid
-  validDest : (destination copyOut t).Valid
-  apart : (destination copyOut t).Disjoint (source copyOut t)
-  savedSeparate : (destination copyOut t).Disjoint (savedRegion s)
+  validSource : (RCX.source copyOut t).Valid
+  validDest : (RCX.destination copyOut t).Valid
+  apart : (RCX.destination copyOut t).Disjoint (RCX.source copyOut t)
+  savedSeparate : (RCX.destination copyOut t).Disjoint (savedRegion s)
   savedSlots : ∀ j : Slot, j.val ≠ 14 → (slotRegion (loadPoint s) j).Disjoint (savedRegion s)
   savedScratch : (callScratch (loadPoint s)).Disjoint (savedRegion s)
   savedLink : (callLink (loadPoint s)).Disjoint (savedRegion s)
@@ -48,7 +48,7 @@ structure OutputGeometry (s t : Cpu) : Prop where
 theorem output_geometry {base : Val} {a : Authority} {s t : Cpu} (c : Invocation base a s)
     (ready : CallerWords base s (loadPoint s))
     (run : CallSequence base a (List.finRange 43) (loadPoint s) t) : OutputGeometry s t := by
-  have outBefore := regionSlice_inside (reserved s) 408 96 c.stackRead.valid (by change _ ≤ 560; decide)
+  have outBefore := regionSlice_inside (reserved s) 248 96 c.stackRead.valid (by change _ ≤ 560; decide)
   have saveInside := regionSlice_inside (frameSpan s) 512 56 c.frameValid (by change _ ≤ 568; decide)
   have disjoint : (outputBuffer s).Disjoint (frameSpan s) := fun q h => c.frameOutput q ⟨h.2, h.1⟩
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
@@ -81,11 +81,11 @@ theorem output_grants {base : Val} {a : Authority} {s t : Cpu} (c : Invocation b
     (run : CallSequence base a (List.finRange 43) (loadPoint s) t) (live : t.ms = none) :
     DataGrants a copyOutput t := by
   rw [← output_copy_shape]
-  apply copy_grants _ _ live
+  apply RCX.copy_grants _ _ live
   · intro i fit
     rw [output_source ready run]
     change Crypto.Poly1305.X86_64.DataPermitted a
-      ⟨false, (reserved s).base + BitVec.ofNat 64 408 + BitVec.ofNat 64 (8 * i), 8⟩
+      ⟨false, (reserved s).base + BitVec.ofNat 64 248 + BitVec.ofNat 64 (8 * i), 8⟩
     rw [BitVec.add_assoc, ← BitVec.ofNat_add]
     exact permits_read c.stackRead _ _ (by change _ ≤ 560; omega)
   · intro i fit
@@ -107,7 +107,7 @@ private theorem return_offsets (s : Cpu) :
 theorem return_grants {base : Val} {a : Authority} {s t : Cpu} (c : Invocation base a s)
     (ready : CallerWords base s (loadPoint s))
     (run : CallSequence base a (List.finRange 43) (loadPoint s) t)
-    (store : Copied copyOut t (storePoint t) 12) :
+    (store : RCX.Copied copyOut t (storePoint t) 12) :
     DataGrants a leave (storePoint t) := by
   apply data_grants_of_events (close_data _ store.live)
   rw [(store.registers .rsp (by decide)).trans (arithmetic_stack ready run), return_offsets]
@@ -124,7 +124,7 @@ theorem return_grants {base : Val} {a : Authority} {s t : Cpu} (c : Invocation b
 theorem return_link {base : Val} {a : Authority} {s t : Cpu} (c : Invocation base a s)
     (ready : PreparedInvocation base a s)
     (run : CallSequence base a (List.finRange 43) (loadPoint s) t)
-    (copy : Copied copyOut t (storePoint t) 12) :
+    (copy : RCX.Copied copyOut t (storePoint t) 12) :
     (storePoint t).mem.readSize .q ((storePoint t).regs.get .rsp + 456#64 + 48#64) =
       s.mem.readSize .q (s.regs.get .rsp) := by
   have geom := output_geometry c ready.view run

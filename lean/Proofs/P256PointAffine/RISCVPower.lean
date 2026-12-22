@@ -1,7 +1,7 @@
 import Proofs.P256PointAffine.RISCVPowerView
 import Proofs.P256PointAffine.Arithmetic
-import Proofs.P256ModPow.RISCVResult
-import Proofs.P256ModPow.RISCVPublicCall
+import Proofs.Secp256k1ModPow.RISCVResult
+import Proofs.Secp256k1ModPow.RISCVPublicCall
 
 namespace Crypto.P256.PointAffine.RISCV64
 
@@ -9,7 +9,7 @@ open Crypto.RISCV64 (Addr CPU BorrowAgreement)
 open Crypto.RISCV64.Linked (Replay)
 open Crypto.P256.ModAdd.RISCV64 (readLimbs)
 open Crypto.P256.ModAdd.ARM64 (wordAt)
-open Crypto.P256.ModPow.RISCV64 (Invocation initialModulus initialBase initialExponent configuration input
+open Crypto.Secp256k1.ModPow.RISCV64 (Invocation initialModulus initialBase initialExponent configuration input
   exponentInput destination scopeAt)
 open Crypto.BlsFp6Mul.RISCV64 (view view_mem view_register view_pc restricted_read64)
 open EthLib.Base.ByteOrder (ofLE ofLE_toLE)
@@ -49,9 +49,15 @@ structure Powered (base : Addr) (s t : CPU) (z : Nat) : Prop where
   stack : t.reg 2#5 = s.reg 2#5
   output : t.reg 9#5 = s.reg 9#5
   input : t.reg 18#5 = s.reg 18#5
-  modulus : t.reg 27#5 = s.reg 27#5
+  modulus : t.reg 21#5 = s.reg 21#5
   pc : t.pc = s.reg 1#5
   memory : ∀ p, ¬(scopeAt (powerBase base) s).exclusive p → t.mem.cells p = s.mem.cells p
+  r22 : t.reg 22 = s.reg 22
+  r23 : t.reg 23 = s.reg 23
+  r24 : t.reg 24 = s.reg 24
+  r25 : t.reg 25 = s.reg 25
+  r26 : t.reg 26 = s.reg 26
+  r27 : t.reg 27 = s.reg 27
 
 theorem execute_power {base : Addr} (s : CPU) (c : Invocation (powerBase base)) (z : Nat)
     (entry : c.cpu = powerView base s)
@@ -64,15 +70,27 @@ theorem execute_power {base : Addr} (s : CPU) (c : Invocation (powerBase base)) 
   have stk := stable.1
   have out := stable.2.2 2
   have src := stable.2.2 3
-  have pool := stable.2.2 12
+  have pool := stable.2.2 6
+  have r22 := stable.2.2 7
+  have r23 := stable.2.2 8
+  have r24 := stable.2.2 9
+  have r25 := stable.2.2 10
+  have r26 := stable.2.2 11
+  have r27 := stable.2.2 12
   have ret := stable.2.1
-  rw [entry, result] at value stk out src pool ret
-  refine ⟨t, embed_power path, ?_, ?_, ?_, ?_, ?_, ?_, outside⟩
+  rw [entry, result] at value stk out src pool ret r22 r23 r24 r25 r26 r27
+  refine ⟨t, embed_power path, ?_, ?_, ?_, ?_, ?_, ?_, outside, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · simpa only [destination, powerView, view_register, view_limbs] using value
   · simpa only [powerView, view_register] using stk
   · simpa only [powerView, view_register] using out
   · simpa only [powerView, view_register] using src
   · simpa only [powerView, view_register] using pool
   · simpa only [powerView, view_pc, view_register] using ret
+  · simpa only [powerView, view_register] using r22
+  · simpa only [powerView, view_register] using r23
+  · simpa only [powerView, view_register] using r24
+  · simpa only [powerView, view_register] using r25
+  · simpa only [powerView, view_register] using r26
+  · simpa only [powerView, view_register] using r27
 
 end Crypto.P256.PointAffine.RISCV64

@@ -18,7 +18,7 @@ private theorem reject_pair {base : Val} {a b : Invocation base} (same : SamePub
     (modelA : reference (bytesAt (byteView a.cpu.mem) (inputAt a.cpu).base) = none)
     (modelB : reference (bytesAt (byteView b.cpu.mem) (inputAt b.cpu).base) = none) :
     ∃ events outA outB, LinkedReplay (family base) a.authority a.cpu events outA ∧ LinkedReplay (family base) b.authority b.cpu events outB ∧
-      OrdinaryReturn a outA ∧ OrdinaryReturn b outB ∧ events.length ≤ 2000 := by
+      OrdinaryReturn a outA ∧ OrdinaryReturn b outB ∧ events.length ≤ 2100 := by
   obtain ⟨backA, returnedA⟩ := leave_observed left engA pcA
   obtain ⟨backB, returnedB⟩ := leave_observed right engB pcB
   have traced := leave_public (same.addresses engA engB (pcA.trans pcB.symm))
@@ -36,7 +36,7 @@ private theorem reject_pair {base : Val} {a b : Invocation base} (same : SamePub
 theorem paired_bad_tag {base : Val} {a b : Invocation base} (same : SamePublic a b)
     (tag : a.cpu.mem.read (inputAt a.cpu).base ≠ 4#8) :
     ∃ events outA outB, LinkedReplay (family base) a.authority a.cpu events outA ∧ LinkedReplay (family base) b.authority b.cpu events outB ∧
-      OrdinaryReturn a outA ∧ OrdinaryReturn b outB ∧ events.length ≤ 2000 := by
+      OrdinaryReturn a outA ∧ OrdinaryReturn b outB ∧ events.length ≤ 2100 := by
   obtain ⟨trace, left, right, engA, engB, pcA, site, count⟩ := start_pair same
   rw [if_neg tag] at pcA
   have modelA : reference (bytesAt (byteView a.cpu.mem) (inputAt a.cpu).base) = none := by
@@ -55,7 +55,7 @@ theorem paired_bad_range {base : Val} {a b : Invocation base} (same : SamePublic
     (ranges : ¬ (coordinateNumber (byteView a.cpu.mem) (inputAt a.cpu).base false < prime ∧
       coordinateNumber (byteView a.cpu.mem) (inputAt a.cpu).base true < prime)) :
     ∃ events outA outB, LinkedReplay (family base) a.authority a.cpu events outA ∧ LinkedReplay (family base) b.authority b.cpu events outB ∧
-      OrdinaryReturn a outA ∧ OrdinaryReturn b outB ∧ events.length ≤ 2000 := by
+      OrdinaryReturn a outA ∧ OrdinaryReturn b outB ∧ events.length ≤ 2100 := by
   obtain ⟨trace, initA, initB, engineA, engineB, pcA, pcSame, entryCount⟩ := start_pair same
   rw [if_pos tag] at pcA
   have pcB := pcSame.symm.trans pcA

@@ -83,7 +83,7 @@ theorem Invocation.start {base : BitVec 64} {s : State} (c : Invocation base s) 
       readLimbs b.mem (initialLocal b i).base =
         readLimbs s.mem ((inputBuffer s).base + BitVec.ofNat 64 (32 * i.val)) := by
     have address : initialCoordinate a i = regionSlice (inputBuffer s) (32 * i.val) 32 := by
-      simp [initialCoordinate, regionSlice, show a.readReg64 .x2 = (inputBuffer s).base from opened.input]
+      simp [initialCoordinate, regionSlice, show a.readReg64 .x0 = (inputBuffer s).base from opened.input]
     have fit : 32 * i.val + 32 ≤ (inputBuffer s).bytes := by
       have := i.isLt
       change _ ≤ 96

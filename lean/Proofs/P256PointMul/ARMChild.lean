@@ -21,7 +21,7 @@ set_option maxHeartbeats 8000000
 
 def traceWorkspace (s : State) : Region := stackRegion (s.sp + 288#64) 832
 
-def constants (base : BitVec 64) : Region := ⟨base + 0xf48#64, 304⟩
+def constants (base : BitVec 64) : Region := ⟨base + 0xf50#64, 304⟩
 
 structure Work (base : BitVec 64) (s : State) : Prop where
   active : s.status = .Running
@@ -60,17 +60,33 @@ theorem aligned_saves {s : State} (h : s.spAligned = true) :
   change s.sp &&& 15#64 = 0#64 at aligned
   exact Crypto.BlsFpFromBytes64.ARM64.aligned_sub _ _ aligned (by decide +kernel)
 
+private theorem slot_aligned {s : State} (h : s.spAligned = true) (off : Nat) (ha : off % 8 = 0) :
+    (s.sp + BitVec.ofNat 64 off).toNat % 8 = 0 := by
+  have a := beq_iff_eq.mp h
+  change s.sp &&& 15#64 = 0#64 at a
+  have b := congrArg BitVec.toNat a
+  rw [BitVec.toNat_and, show (15#64).toNat = 2^4 - 1 from rfl, Nat.and_two_pow_sub_one_eq_mod] at b
+  simp only [BitVec.toNat_add, BitVec.toNat_ofNat]
+  change s.sp.toNat % 16 = 0 at b
+  omega
+
 theorem Work.enter_double {base : BitVec 64} {s : State} (w : Work base s)
     (pc : s.pc = base + 160#64) : PointDouble.ARM64.Invocation (doubleBase base) (Child.double.entered s) := by
   let t := Child.double.entered s
   have e := Child.double.prepared (base := base) (s := s) pc
   have input : PointDouble.ARM64.inputBuffer t = regionSlice (traceWorkspace s) 544 96 := by
     unfold PointDouble.ARM64.inputBuffer
-    rw [e.first, slot, BitVec.sub_add_cancel]
-  have output : PointDouble.ARM64.outputBuffer t = regionSlice (traceWorkspace s) 544 96 := by
+    rw [e.first, slot]
+    change (⟨s.sp + 0#64, 96⟩ : Region) = ⟨s.sp - 544#64 + 544#64, 96⟩
+    congr 1
+    bv_omega
+  have output : PointDouble.ARM64.outputBuffer t = regionSlice (traceWorkspace s) 640 96 := by
     unfold PointDouble.ARM64.outputBuffer
-    rw [e.output, slot, BitVec.sub_add_cancel, BitVec.add_zero]
-  have stack : PointDouble.ARM64.stackBuffer t = regionSlice (traceWorkspace s) 128 416 := by
+    rw [e.output, slot]
+    change (⟨s.sp + 96#64, 96⟩ : Region) = ⟨s.sp - 544#64 + 640#64, 96⟩
+    congr 1
+    bv_omega
+  have stack : PointDouble.ARM64.stackBuffer t = regionSlice (traceWorkspace s) 160 384 := by
     unfold PointDouble.ARM64.stackBuffer
     rw [e.stack, slot]
     congr 1
@@ -78,16 +94,25 @@ theorem Work.enter_double {base : BitVec 64} {s : State} (w : Work base s)
   have table : PointDouble.ARM64.literals (doubleBase base) = constants base := by
     unfold PointDouble.ARM64.literals constants
     rw [(child_tables_agree base).1]
-  refine ⟨e.pc, e.live.trans w.active, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  refine ⟨e.pc, e.live.trans w.active, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_,  ?_, ?_, ?_⟩
   · change (t.sp &&& 15#64 == 0#64) = true
     rw [e.stack]
     exact w.aligned
   · rw [e.stack]; exact aligned_saves w.aligned
   · rw [input, e.memory]; exact read_slot w 544 96 (by decide)
-  · rw [output, e.memory]; exact write_slot w 544 96 (by decide)
-  · rw [stack, e.memory]; exact read_slot w 128 416 (by decide)
-  · rw [stack, e.memory]; exact write_slot w 128 416 (by decide)
+  · rw [output, e.memory]; exact write_slot w 640 96 (by decide)
+  · rw [stack, e.memory]; exact read_slot w 160 384 (by decide)
+  · rw [stack, e.memory]; exact write_slot w 160 384 (by decide)
   · rw [table, e.memory]; exact w.table
+  · unfold PointDouble.ARM64.inputBuffer
+    rw [e.first]
+    exact slot_aligned w.aligned 0 (by decide)
+  · unfold PointDouble.ARM64.outputBuffer
+    rw [e.output]
+    exact slot_aligned w.aligned 96 (by decide)
+  · rw [output, input]
+    have rev := regionSlices_disjoint (traceWorkspace s) 544 96 640 96 w.readable.valid (by decide) (by change _ ≤ 832; decide)
+    exact fun p h => rev p ⟨h.2, h.1⟩
   · rw [stack, input]; exact regionSlices_disjoint _ _ _ _ _ w.readable.valid (by decide) (by change _ ≤ 832; decide)
   · rw [stack, output]; exact regionSlices_disjoint _ _ _ _ _ w.readable.valid (by decide) (by change _ ≤ 832; decide)
   · rw [stack, table]; exact disjoint_subsets w.apart (regionSlice_inside _ _ _ w.readable.valid (by change _ ≤ 832; decide)) (fun _ h => h)
@@ -101,17 +126,21 @@ theorem Work.enter_add {base : BitVec 64} {s : State} (w : Work base s)
     (pc : s.pc = base + 172#64) : PointAdd.ARM64.Invocation (addBase base) (Child.add.entered s) := by
   let t := Child.add.entered s
   have e := Child.add.prepared (base := base) (s := s) pc
-  have input : PointAdd.ARM64.inputBuffer t = regionSlice (traceWorkspace s) 544 96 := by
+  have input : PointAdd.ARM64.inputBuffer t = regionSlice (traceWorkspace s) 640 96 := by
     unfold PointAdd.ARM64.inputBuffer
-    rw [e.first, slot, BitVec.sub_add_cancel]
+    rw [e.first, slot]
+    change (⟨s.sp + 96#64, 96⟩ : Region) = ⟨s.sp - 544#64 + 640#64, 96⟩
+    congr 1
+    bv_omega
   have second : PointAdd.ARM64.secondBuffer t = regionSlice (traceWorkspace s) 736 96 := by
     unfold PointAdd.ARM64.secondBuffer
     rw [e.second rfl, slot]
     congr 1
     bv_omega
-  have output : PointAdd.ARM64.outputBuffer t = regionSlice (traceWorkspace s) 640 96 := by
+  have output : PointAdd.ARM64.outputBuffer t = regionSlice (traceWorkspace s) 544 96 := by
     unfold PointAdd.ARM64.outputBuffer
     rw [e.output, slot]
+    change (⟨s.sp + 0#64, 96⟩ : Region) = ⟨s.sp - 544#64 + 544#64, 96⟩
     congr 1
     bv_omega
   have stack : PointAdd.ARM64.stackBuffer t = regionSlice (traceWorkspace s) 0 544 := by
@@ -120,17 +149,28 @@ theorem Work.enter_add {base : BitVec 64} {s : State} (w : Work base s)
   have table : PointAdd.ARM64.literals (addBase base) = constants base := by
     unfold PointAdd.ARM64.literals constants
     rw [(child_tables_agree base).2]
-  refine ⟨e.pc, e.live.trans w.active, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  refine ⟨e.pc, e.live.trans w.active, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_,  ?_, ?_, ?_, ?_, ?_⟩
   · change (t.sp &&& 15#64 == 0#64) = true
     rw [e.stack]
     exact w.aligned
   · rw [e.stack]; exact aligned_saves w.aligned
-  · rw [input, e.memory]; exact read_slot w 544 96 (by decide)
+  · rw [input, e.memory]; exact read_slot w 640 96 (by decide)
   · rw [second, e.memory]; exact read_slot w 736 96 (by decide)
-  · rw [output, e.memory]; exact write_slot w 640 96 (by decide)
+  · rw [output, e.memory]; exact write_slot w 544 96 (by decide)
   · rw [stack, e.memory]; exact read_slot w 0 544 (by decide)
   · rw [stack, e.memory]; exact write_slot w 0 544 (by decide)
   · rw [table, e.memory]; exact w.table
+  · unfold PointAdd.ARM64.inputBuffer
+    rw [e.first]
+    exact slot_aligned w.aligned 96 (by decide)
+  · unfold PointAdd.ARM64.secondBuffer
+    rw [e.second rfl]
+    exact slot_aligned w.aligned 192 (by decide)
+  · unfold PointAdd.ARM64.outputBuffer
+    rw [e.output]
+    exact slot_aligned w.aligned 0 (by decide)
+  · rw [output, input]; exact regionSlices_disjoint _ _ _ _ _ w.readable.valid (by decide) (by change _ ≤ 832; decide)
+  · rw [output, second]; exact regionSlices_disjoint _ _ _ _ _ w.readable.valid (by decide) (by change _ ≤ 832; decide)
   · rw [stack, input]; exact regionSlices_disjoint _ _ _ _ _ w.readable.valid (by decide) (by change _ ≤ 832; decide)
   · rw [stack, second]; exact regionSlices_disjoint _ _ _ _ _ w.readable.valid (by decide) (by change _ ≤ 832; decide)
   · rw [stack, output]; exact regionSlices_disjoint _ _ _ _ _ w.readable.valid (by decide) (by change _ ≤ 832; decide)
@@ -160,13 +200,14 @@ abbrev residues := PointAdd.ARM64.residues
 def doublePoint (p : Point) : PointDouble.Point Montgomery := ⟨p.x, p.y, p.z⟩
 
 def Child.outputOffset : Child → Nat
-  | .double => 0
-  | .add => 96
+  | .double => 96
+  | .add => 0
 
 structure Returned (c : Child) (base : BitVec 64) (s t : State) : Prop where
   pc : t.pc = base + BitVec.ofNat 64 (c.callOffset + 4)
   registers : RoundRegisters s t
   live : t.status = .Running
+  success : t.readReg64 .x0 = 0#64
   outside : ∀ p, ¬(stackRegion s.sp 544).Contains p →
     ¬(Region.mk (s.sp + BitVec.ofNat 64 c.outputOffset) 96).Contains p →
     t.mem.cells p = s.mem.cells p
@@ -174,7 +215,7 @@ structure Returned (c : Child) (base : BitVec 64) (s t : State) : Prop where
 theorem Work.run_double {base : BitVec 64} {s : State} (w : Work base s) (point : Point)
     (pc : s.pc = base + 160#64) (input : accumulator s = residues point) :
     ∃ t events, LinkedExecution (imageAt base) s events t ∧ Returned .double base s t ∧
-      accumulator t = residues (double point) ∧ events.length ≤ 7640 ∧
+      alternate t = residues (double point) ∧ events.length ≤ 7850 ∧
       ∃ child, PointDouble.ARM64.Transcript (doubleBase base) (Child.double.entered s) child ∧
         events = Child.double.events s ++ child := by
   let entered := Child.double.entered s
@@ -185,17 +226,17 @@ theorem Work.run_double {base : BitVec 64} {s : State} (w : Work base s) (point 
     have common := congrArg (fun p : PointAdd.Point Nat => PointDouble.Point.mk p.x p.y p.z) input
     change (PointDouble.Point.mk _ _ _ : PointDouble.Point Nat) = _ at common
     unfold PointDouble.ARM64.inputBuffer PointDouble.ARM64.readPoint
-    rw [e.first, e.memory]
+    rw [e.first, BitVec.add_zero, e.memory]
     exact common
   obtain ⟨t, events, path, result, count, transcript⟩ :=
     PointDouble.ARM64.execute_invocation entered (w.enter_double pc) (doublePoint point) source
   have regs : RoundRegisters s t := ⟨result.stack.trans r.stack, (result.registers 2).trans r.output,
     (result.registers 3).trans r.scalar, (result.registers 4).trans r.counter, (result.registers 11).trans r.table⟩
   have ret : Returned .double base s t := by
-    refine ⟨result.returns.trans e.link, regs, result.live, ?_⟩
+    refine ⟨result.returns.trans e.link, regs, result.live, result.success, ?_⟩
     intro address away notOut
     have stackS : PointDouble.ARM64.stackBuffer entered =
-        regionSlice (stackRegion s.sp 544) 128 416 := by
+        regionSlice (stackRegion s.sp 544) 160 384 := by
       unfold PointDouble.ARM64.stackBuffer
       rw [e.stack, stackRegion_slice _ _ _ _ (by decide)]
     have noStack : ¬(PointDouble.ARM64.stackBuffer entered).Contains address := by
@@ -208,19 +249,17 @@ theorem Work.run_double {base : BitVec 64} {s : State} (w : Work base s) (point 
           congr 1
           bv_omega] at valid
         exact Nat.le_trans (by omega : (s.sp - 544#64).toNat + 544 ≤ (s.sp - 544#64).toNat + 832) valid)
-        (by change 128 + 416 ≤ 544; decide) _ hit)
+        (by change 160 + 384 ≤ 544; decide) _ hit)
     have noOut : ¬(PointDouble.ARM64.outputBuffer entered).Contains address := by
       unfold PointDouble.ARM64.outputBuffer
       rw [e.output]
       exact notOut
     exact (result.frame address noStack noOut).trans (congrArg (fun m : Memory => m.cells address) e.memory)
-  have out : accumulator t = residues (double point) := by
+  have out : alternate t = residues (double point) := by
     have value := congrArg (fun p : PointDouble.Point Nat => PointAdd.Point.mk p.x p.y p.z) result.output
-    have addr : (PointDouble.ARM64.outputBuffer entered).base = s.sp := by
-      change entered.readReg64 .x0 = _
-      rw [e.output, BitVec.add_zero]
+    have addr : (PointDouble.ARM64.outputBuffer entered).base = s.sp + 96#64 := e.output
     rw [addr] at value
-    rw [accumulator, regs.stack]
+    rw [alternate, regs.stack]
     exact value
   have before := Child.double.entered_replay pc (w.loaded .main) w.active
   have path' := before.append (embed_double (base := base) path)
@@ -229,10 +268,10 @@ theorem Work.run_double {base : BitVec 64} {s : State} (w : Work base s) (point 
   omega
 
 theorem Work.run_add {base : BitVec 64} {s : State} (w : Work base s) (first second : Point)
-    (pc : s.pc = base + 172#64) (left : accumulator s = residues first)
+    (pc : s.pc = base + 172#64) (left : alternate s = residues first)
     (right : copiedBase s = residues second) :
     ∃ t events, LinkedExecution (imageAt base) s events t ∧ Returned .add base s t ∧
-      alternate t = residues (PointAdd.reference first second) ∧ events.length ≤ 9666 ∧
+      accumulator t = residues (PointAdd.reference first second) ∧ events.length ≤ 9930 ∧
       ∃ child, PointAdd.ARM64.Transcript (addBase base) (Child.add.entered s) child ∧
         events = Child.add.events s ++ child := by
   let entered := Child.add.entered s
@@ -251,7 +290,7 @@ theorem Work.run_add {base : BitVec 64} {s : State} (w : Work base s) (first sec
   have regs : RoundRegisters s t := ⟨result.stack.trans r.stack, (result.registers 2).trans r.output,
     (result.registers 3).trans r.scalar, (result.registers 4).trans r.counter, (result.registers 11).trans r.table⟩
   have ret : Returned .add base s t := by
-    refine ⟨result.returns.trans e.link, regs, result.live, ?_⟩
+    refine ⟨result.returns.trans e.link, regs, result.live, result.success, ?_⟩
     intro address away notOut
     have noStack : ¬(PointAdd.ARM64.stackBuffer entered).Contains address := by
       unfold PointAdd.ARM64.stackBuffer stackRegion at *
@@ -261,9 +300,11 @@ theorem Work.run_add {base : BitVec 64} {s : State} (w : Work base s) (first sec
       rw [e.output]
       exact notOut
     exact (result.frame address noStack noOut).trans (congrArg (fun m : Memory => m.cells address) e.memory)
-  have out : alternate t = residues (PointAdd.reference first second) := by
-    have addr : (PointAdd.ARM64.outputBuffer entered).base = s.sp + 96#64 := e.output
-    rw [alternate, regs.stack, ← addr]
+  have out : accumulator t = residues (PointAdd.reference first second) := by
+    have addr : (PointAdd.ARM64.outputBuffer entered).base = s.sp := by
+      change entered.readReg64 .x2 = _
+      rw [e.output, BitVec.add_zero]
+    rw [accumulator, regs.stack, ← addr]
     exact result.output
   have before := Child.add.entered_replay pc (w.loaded .main) w.active
   have path' := before.append (embed_add (base := base) path)

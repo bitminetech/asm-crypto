@@ -1,0 +1,41 @@
+import Proofs.P256Verify.X86FrameTrace
+
+namespace Crypto.P256.Verify.X86_64
+open X86
+open Crypto.X86_64 (byteView byteView_write64)
+open Crypto.Baseline (Authority)
+open Crypto.P256.ModAdd.ARM64 (readLimbs)
+open Crypto.P256.PublicKey (generator)
+
+set_option maxRecDepth 30000
+set_option maxHeartbeats 4200000
+
+open Crypto.ChaCha20.X86_64 (fromReg)
+open Crypto.ChaCha20.X86_64 renaming execute → runOps
+open ECDH.X86_64 (parentTrace observes DataGrants trace_append data_grants_append)
+open Crypto.X86_64.Linked (LinkedReplay)
+open Crypto.Poly1305.X86_64 (DataPermitted execute_append)
+
+structure Written (s t : Cpu) : Prop where
+  pc : t.rip = s.rip + 8#64
+  stack : t.regs.get .rsp = s.regs.get .rsp
+  status : t.regs.get .rax = 0
+  memory : (byteView t.mem) = (byteView s.mem).write64 (s.regs.get .rbx) (s.regs.get .rbp)
+  live : t.ms = none
+
+theorem publish_effect {s : Cpu} (live : s.ms = none) :
+    Written s (runOps publish s) := by
+  simp only [publish,runOps,List.foldl_cons,List.foldl_nil]
+  constructor <;> simp (config := {decide := true}) [X86.step,Cpu.stopped,Cpu.getReg,Cpu.readOperand,Cpu.writeOperand,Cpu.setReg,Cpu.setRip,Regs.get_set_ne,Regs.get_set_same,
+    Ea.addr,Ea.offset,fromReg,Cpu.writeMem,BitVec.add_assoc,byteView_write64,live]
+  rfl
+
+theorem publish_public {s t : Cpu} (pc : s.rip = t.rip)
+    (out : s.regs.get .rbx = t.regs.get .rbx) (ls : s.ms = none) (lt : t.ms = none) :
+    parentTrace publish s = parentTrace publish t := by
+  simp (config := {decide := true}) [publish,parentTrace,observes,Crypto.Poly1305.X86_64.localAccesses,
+    Crypto.HMACSHA256.X86_64.localAccesses,Crypto.X86_64.dataAccesses,Crypto.X86_64.operandAccess,
+    X86.step,Cpu.stopped,Cpu.getReg,Cpu.readOperand,Cpu.writeOperand,Cpu.setRip,
+    Ea.addr,Ea.offset,fromReg,Cpu.writeMem,pc,out,ls,lt]
+
+end Crypto.P256.Verify.X86_64

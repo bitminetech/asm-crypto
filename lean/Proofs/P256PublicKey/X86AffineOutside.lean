@@ -20,7 +20,7 @@ theorem affine_return_outside {base : Val} {a : Authority} {s t out : Cpu} {q : 
   obtain ⟨stack, _, _, output⟩ := affine_regions c place yes mul
   have noStack : ¬(PointAffine.X86_64.stackBuffer (affineEntered t)).Contains p := by
     rw [stack]
-    exact fun hit => away (regionSlice_inside _ 608 304 c.stackRead.valid (by change 912 ≤ 1264; decide) p hit)
+    exact fun hit => away (regionSlice_inside _ 576 336 c.stackRead.valid (by change 912 ≤ 1264; decide) p hit)
   have noOut : ¬(PointAffine.X86_64.outputBuffer (affineEntered t)).Contains p := by
     rw [output]
     exact fun hit => away (regionSlice_inside _ 1144 64 c.stackRead.valid (by change 1208 ≤ 1264; decide) p hit)

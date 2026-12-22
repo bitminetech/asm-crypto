@@ -37,7 +37,7 @@ private theorem finish_result {base : Addr} {c : Invocation base} {s out : CPU}
 
 theorem paired {base : Addr} {a b : Invocation base} (same : SamePublic a b) :
     ∃ events outA outB, Native a a.cpu events outA ∧ Native b b.cpu events outB ∧
-      OrdinaryReturn a outA ∧ OrdinaryReturn b outB ∧ events.length ≤ 2700 := by
+      OrdinaryReturn a outA ∧ OrdinaryReturn b outB ∧ events.length ≤ 2800 := by
   by_cases tag : a.cpu.mem.read8 (inputAt a.cpu).base = 4#8
   · by_cases good : coordinateNumber a.cpu.mem (inputAt a.cpu).base false < prime ∧
         coordinateNumber a.cpu.mem (inputAt a.cpu).base true < prime

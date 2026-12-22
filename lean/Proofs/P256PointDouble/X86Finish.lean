@@ -15,16 +15,16 @@ set_option maxHeartbeats 9500000
 theorem arithmetic_stack {base : Val} {a : Authority} {s t : Cpu}
     (ready : CallerWords base s (loadPoint s))
     (run : CallSequence base a (List.finRange 34) (loadPoint s) t) :
-    t.regs.get .rsp = s.regs.get .rsp - 376#64 :=
+    t.regs.get .rsp = s.regs.get .rsp - 344#64 :=
   (call_registers run).1.trans ready.part
 
 theorem output_source {base : Val} {a : Authority} {s t : Cpu}
     (ready : CallerWords base s (loadPoint s))
     (run : CallSequence base a (List.finRange 34) (loadPoint s) t) :
-    source copyOut t = regionSlice (reserved s) 280 96 := by
+    source copyOut t = regionSlice (reserved s) 248 96 := by
   unfold source copyOut reserved
   rw [arithmetic_stack ready run, Crypto.HMACSHA256.stackRegion_slice _ _ _ _ (by decide)]
-  change Region.mk (s.regs.get .rsp - 376#64 + 224#64) 96 = Region.mk (s.regs.get .rsp - 152#64) 96
+  change Region.mk (s.regs.get .rsp - 344#64 + 192#64) 96 = Region.mk (s.regs.get .rsp - 152#64) 96
   congr 1
   bv_omega
 
@@ -41,19 +41,19 @@ structure OutputGeometry (s t : Cpu) : Prop where
   validDest : (destination copyOut t).Valid
   apart : (destination copyOut t).Disjoint (source copyOut t)
   savedSeparate : (destination copyOut t).Disjoint (savedRegion s)
-  savedSlots : ∀ j : Slot, j.val ≠ 10 → (slotRegion (loadPoint s) j).Disjoint (savedRegion s)
+  savedSlots : ∀ j : Slot, j.val ≠ 9 → (slotRegion (loadPoint s) j).Disjoint (savedRegion s)
   savedScratch : (callScratch (loadPoint s)).Disjoint (savedRegion s)
   savedLink : (callLink (loadPoint s)).Disjoint (savedRegion s)
 
 theorem output_geometry {base : Val} {a : Authority} {s t : Cpu} (c : Invocation base a s)
     (ready : CallerWords base s (loadPoint s))
     (run : CallSequence base a (List.finRange 34) (loadPoint s) t) : OutputGeometry s t := by
-  have outBefore := regionSlice_inside (reserved s) 280 96 c.stackRead.valid (by change _ ≤ 432; decide)
-  have saveInside := regionSlice_inside (frameSpan s) 384 56 c.frameValid (by change _ ≤ 440; decide)
+  have outBefore := regionSlice_inside (reserved s) 248 96 c.stackRead.valid (by change _ ≤ 400; decide)
+  have saveInside := regionSlice_inside (frameSpan s) 352 56 c.frameValid (by change _ ≤ 408; decide)
   have disjoint : (outputBuffer s).Disjoint (frameSpan s) := fun q h => c.frameOutput q ⟨h.2, h.1⟩
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · rw [output_source ready run]
-    exact regionSlice_valid _ _ _ c.stackRead.valid (by change _ ≤ 432; decide)
+    exact regionSlice_valid _ _ _ c.stackRead.valid (by change _ ≤ 400; decide)
   · rw [output_destination ready run]
     exact c.output.valid
   · rw [output_destination ready run, output_source ready run]
@@ -66,15 +66,15 @@ theorem output_geometry {base : Val} {a : Authority} {s t : Cpu} (c : Invocation
         regionSlice (frameSpan s) (56 + 32 * j.val) 32 := rfl
     rw [sliceEq]
     exact regionSlices_disjoint _ _ _ _ _ c.frameValid ((slot_within j h).trans (by decide))
-      (by change _ ≤ 440; decide)
+      (by change _ ≤ 408; decide)
   · rw [scratch_slot ready, saved_slice]
     have sliceEq : regionSlice (reserved s) 0 48 = regionSlice (frameSpan s) 0 48 := rfl
     rw [sliceEq]
-    exact regionSlices_disjoint _ _ _ _ _ c.frameValid (by decide) (by change _ ≤ 440; decide)
+    exact regionSlices_disjoint _ _ _ _ _ c.frameValid (by decide) (by change _ ≤ 408; decide)
   · rw [link_slot ready, saved_slice]
     have sliceEq : regionSlice (reserved s) 48 8 = regionSlice (frameSpan s) 48 8 := rfl
     rw [sliceEq]
-    exact regionSlices_disjoint _ _ _ _ _ c.frameValid (by decide) (by change _ ≤ 440; decide)
+    exact regionSlices_disjoint _ _ _ _ _ c.frameValid (by decide) (by change _ ≤ 408; decide)
 
 theorem output_grants {base : Val} {a : Authority} {s t : Cpu} (c : Invocation base a s)
     (ready : CallerWords base s (loadPoint s))
@@ -85,21 +85,21 @@ theorem output_grants {base : Val} {a : Authority} {s t : Cpu} (c : Invocation b
   · intro i fit
     rw [output_source ready run]
     change Crypto.Poly1305.X86_64.DataPermitted a
-      ⟨false, (reserved s).base + BitVec.ofNat 64 280 + BitVec.ofNat 64 (8 * i), 8⟩
+      ⟨false, (reserved s).base + BitVec.ofNat 64 248 + BitVec.ofNat 64 (8 * i), 8⟩
     rw [BitVec.add_assoc, ← BitVec.ofNat_add]
-    exact permits_read c.stackRead _ _ (by change _ ≤ 432; omega)
+    exact permits_read c.stackRead _ _ (by change _ ≤ 400; omega)
   · intro i fit
     rw [output_destination ready run]
     exact permits_write c.output (8 * i) 8 (by change _ ≤ 96; omega)
 
 private theorem return_offsets (s : Cpu) :
-    popData returnSlots (s.regs.get .rsp - 376#64 + 328#64) =
-      [384, 392, 400, 408, 416, 424].map (fun off : Nat => readWord ((reserved s).base + BitVec.ofNat 64 off)) ++
+    popData returnSlots (s.regs.get .rsp - 344#64 + 296#64) =
+      [352, 360, 368, 376, 384, 392].map (fun off : Nat => readWord ((reserved s).base + BitVec.ofNat 64 off)) ++
         [readWord (s.regs.get .rsp)] := by
   simp only [popData, returnSlots, BitVec.add_assoc, List.map_cons, List.map_nil, List.cons_append, List.nil_append]
   unfold reserved stackRegion
-  have ptr (p : Val) (k : Val) : p - 376#64 + k = p - 432#64 + (k + 56#64) := by bv_omega
-  have last (p : Val) : p - 376#64 + (328#64 + (8#64 + (8#64 + (8#64 + (8#64 + (8#64 + 8#64)))))) = p := by
+  have ptr (p : Val) (k : Val) : p - 344#64 + k = p - 400#64 + (k + 56#64) := by bv_omega
+  have last (p : Val) : p - 344#64 + (296#64 + (8#64 + (8#64 + (8#64 + (8#64 + (8#64 + 8#64)))))) = p := by
     bv_omega
   rw [last]
   simp only [ptr, BitVec.reduceAdd]
@@ -114,7 +114,7 @@ theorem return_grants {base : Val} {a : Authority} {s t : Cpu} (c : Invocation b
   intro access member
   rcases List.mem_append.mp member with spills | caller
   · obtain ⟨off, bounded, rfl⟩ := List.mem_map.mp spills
-    have safe : ∀ k ∈ [384, 392, 400, 408, 416, 424], k + 8 ≤ 432 := by decide +kernel
+    have safe : ∀ k ∈ [352, 360, 368, 376, 384, 392], k + 8 ≤ 400 := by decide +kernel
     exact permits_read c.stackRead off 8 (safe off bounded)
   · have eq := List.mem_singleton.mp caller
     rw [eq]
@@ -125,14 +125,14 @@ theorem return_link {base : Val} {a : Authority} {s t : Cpu} (c : Invocation bas
     (ready : PreparedInvocation base a s)
     (run : CallSequence base a (List.finRange 34) (loadPoint s) t)
     (copy : Copied copyOut t (storePoint t) 12) :
-    (storePoint t).mem.readSize .q ((storePoint t).regs.get .rsp + 328#64 + 48#64) =
+    (storePoint t).mem.readSize .q ((storePoint t).regs.get .rsp + 296#64 + 48#64) =
       s.mem.readSize .q (s.regs.get .rsp) := by
   have geom := output_geometry c ready.view run
   have stable := saved_words run ready.savedValid ready.copy copy ready.inputValid geom.validDest
     ready.inputSeparate geom.savedSeparate geom.savedSlots geom.savedScratch geom.savedLink
-  have stack : (storePoint t).regs.get .rsp = s.regs.get .rsp - 376#64 :=
+  have stack : (storePoint t).regs.get .rsp = s.regs.get .rsp - 344#64 :=
     (copy.registers .rsp (by decide)).trans (arithmetic_stack ready.view run)
-  have addr : s.regs.get .rsp - 376#64 + 328#64 + 48#64 = savedBase s + BitVec.ofNat 64 48 := by
+  have addr : s.regs.get .rsp - 344#64 + 296#64 + 48#64 = savedBase s + BitVec.ofNat 64 48 := by
     unfold savedBase
     bv_omega
   rw [stack, addr, stable 48 (by decide)]

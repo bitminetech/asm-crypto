@@ -17,11 +17,11 @@ set_option maxRecDepth 18000
 set_option maxHeartbeats 9500000
 
 def borrowScope (base : Address) (s : State) : BorrowScope where
-  shared p := (⟨base, 192⟩ : Region).Contains p ∨
-    (Crypto.P256.ModPow.ARM64.wrapperCode (powerBase base)).Contains p ∨
-    (Crypto.P256.ModPow.ARM64.multiplierCode (powerBase base)).Contains p ∨
+  shared p := (⟨base, 144⟩ : Region).Contains p ∨
+    (Crypto.Secp256k1.ModPow.ARM64.wrapperCode (powerBase base)).Contains p ∨
+    (Crypto.Secp256k1.ModPow.ARM64.multiplierCode (powerBase base)).Contains p ∨
     (modulusTable base).Contains p ∨ (exponentTable base).Contains p ∨
-    ((inputBuffer s).Contains p ∧ ¬(outputBuffer s).Contains p)
+    (inputBuffer s).Contains p
   exclusive p := (stackBuffer s).Contains p ∨ (outputBuffer s).Contains p
 
 structure Call (base : Address) where
@@ -36,6 +36,7 @@ structure ScheduledResult {base : Address} (c : Call base) (out : State) : Prop 
   stack : out.sp = c.cpu.sp
   returns : out.pc = c.cpu.readReg64 .lr
   registers : ∀ i : Fin 12, out.readReg64 (savedRegister i.val) = c.cpu.readReg64 (savedRegister i.val)
+  success : out.readReg64 .x0 = 0
   live : out.status = .Running
   abi : ModeledCPUABI c.cpu out
   frame : ∀ p, (borrowScope base c.cpu).protected p → ¬(borrowScope base c.cpu).exclusive p →
@@ -47,7 +48,7 @@ private theorem result_agrees {base : Address} (c : Call base) {serial out : Sta
     (cells : SameCellsOn (borrowScope base c.cpu).protected serial.mem out.mem) :
     ScheduledResult c out := by
   refine ⟨?_, (congrArg State.sp cpu).symm.trans result.stack, (congrArg State.pc cpu).symm.trans result.returns,
-    ?_, (congrArg State.status cpu).symm.trans result.live, ?_, ?_⟩
+    ?_, ?_, (congrArg State.status cpu).symm.trans result.live, ?_, ?_⟩
   · have held p (inside : (outputBuffer c.cpu).Contains p) : out.mem.cells p = serial.mem.cells p :=
       (cells p (.inr (.inr inside))).symm
     have left := Crypto.P256.PointLoad.read_limbs_on c.invocation.output.valid held 0 (by change 0 + 32 ≤ 64; decide)
@@ -62,6 +63,10 @@ private theorem result_agrees {base : Address} (c : Call base) {serial out : Sta
     have actual : out.readReg64 (savedRegister i.val) = serial.readReg64 (savedRegister i.val) := by
       simpa only [projection_read64] using reg
     exact actual.trans (result.registers i)
+  · have same : out.readReg64 .x0 = serial.readReg64 .x0 := by
+      simpa only [projection_read64] using
+        (congrArg (fun state : State => state.readReg64 .x0) cpu).symm
+    exact same.trans result.success
   · have regs : nonvolatile out = nonvolatile serial := by
       funext i
       unfold nonvolatile
@@ -93,17 +98,13 @@ def specification : BorrowedNative where
   environmentAccess env := env.event
   permittedEnvironment env tick cpu := env.accesses tick cpu trivial
   result := ScheduledResult
-  stepBound _ := 116670
+  stepBound _ := 121067
   scheduled := fun {base} c env events out => LinkedSchedule (imageAt base) env 0 c.cpu events out
   costed := fun {base} c env _ events out cost =>
     LinkedSchedule (imageAt base) env 0 c.cpu events out ∧ cost = events.length
   samePublic := fun a b => SameEntry a.cpu b.cpu
 
-namespace p256_point_affine
-
-def requirements : Stateless.Requirements := specification.requirements
-
-theorem equal : Stateless.Equal requirements := by
+theorem equal_of_extent : Stateless.Equal specification.requirements := by
   refine specification.equal ?_ ?_ (fun _ => ()) ?_
   · intro base c env
     obtain ⟨state, child, path, result, _⟩ := c.invocation.execute
@@ -118,7 +119,5 @@ theorem equal : Stateless.Equal requirements := by
   · intro base c env profile events out cost run
     exact run.1
 
-#print axioms equal
 
-end p256_point_affine
 end Crypto.P256.PointAffine.ARM64

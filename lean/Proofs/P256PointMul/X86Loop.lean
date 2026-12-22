@@ -71,30 +71,30 @@ theorem RoundSelection.keeps_base {base : Val} {a : Authority} {s t : Cpu} {i : 
     rw [secondSlot, slot]
     change s.regs.get .rsp - 568#64 + 760#64 = _
     bv_omega
-  have sep : (firstSlot s).Disjoint (secondSlot s) :=
+  have sep : (firstSlot .double s).Disjoint (secondSlot s) :=
     regionSlices_disjoint _ 568 96 760 96 w.readable.valid (by decide) (by change 856 ≤ 856; decide)
   unfold copiedBase
   rw [h.frame.stack, ← address]
   exact point_stable (read_slot w 760 96 (by decide)).valid rfl
     (fun p hit => h.outside p (fun near => sep p ⟨near, hit⟩))
 
-private theorem Returned.keeps_accumulator {base : Val} {a : Authority} {s t : Cpu}
-    (w : Work base a s) (h : Returned base .add s t) : accumulator t = accumulator s := by
-  have address : (firstSlot s).base = s.regs.get .rsp := by
+private theorem Returned.keeps_alternate {base : Val} {a : Authority} {s t : Cpu}
+    (w : Work base a s) (h : Returned base .add s t) : alternate t = alternate s := by
+  have address : (firstSlot .add s).base = s.regs.get .rsp + 96#64 := by
     rw [firstSlot, slot]
-    change s.regs.get .rsp - 568#64 + 568#64 = _
-    exact BitVec.sub_add_cancel _ _
-  unfold accumulator
+    change s.regs.get .rsp - 568#64 + 664#64 = _
+    bv_omega
+  unfold alternate
   rw [h.stack, ← address]
-  apply point_stable (read_slot w 568 96 (by decide)).valid rfl
+  apply point_stable (read_slot w 664 96 (by decide)).valid rfl
   intro p hit
-  have f : (frameSlot .add s).Disjoint (firstSlot s) :=
-    regionSlices_disjoint _ 0 568 568 96 w.readable.valid (by decide) (by change 664 ≤ 856; decide)
-  have l : (linkSlot s).Disjoint (firstSlot s) :=
-    regionSlices_disjoint _ 560 8 568 96 w.readable.valid (by decide) (by change 664 ≤ 856; decide)
-  have o : (firstSlot s).Disjoint (resultSlot .add s) :=
+  have f : (frameSlot .add s).Disjoint (firstSlot .add s) :=
+    regionSlices_disjoint _ 0 568 664 96 w.readable.valid (by decide) (by change 760 ≤ 856; decide)
+  have l : (linkSlot s).Disjoint (firstSlot .add s) :=
+    regionSlices_disjoint _ 560 8 664 96 w.readable.valid (by decide) (by change 760 ≤ 856; decide)
+  have o : (resultSlot .add s).Disjoint (firstSlot .add s) :=
     regionSlices_disjoint _ 568 96 664 96 w.readable.valid (by decide) (by change 760 ≤ 856; decide)
-  exact h.outside p (fun x => f p ⟨x, hit⟩) (fun x => l p ⟨x, hit⟩) (fun x => o p ⟨hit, x⟩)
+  exact h.outside p (fun x => f p ⟨x, hit⟩) (fun x => l p ⟨x, hit⟩) (fun x => o p ⟨x, hit⟩)
 
 structure CycleTranscript (base : Val) (a : Authority) (s t : Cpu) (events : List Event) (n : Nat) : Prop where
   start : Work base a s
@@ -136,9 +136,8 @@ theorem LoopState.cycle {base : Val} {a : Authority} {s : Cpu} {scalar : Nat} {p
   refine ⟨selectRound b, _, (dp.append ap).append sp, ⟨work, tScalar, tVal.trans prev,
     (selected.keeps_base aWork).trans ((ar.keeps_base dWork).trans dBase), ?_, ?_, ?_⟩,
     (dFrame.trans aFrame).trans sFrame, ⟨ready.work, ready.input, index, bound, pc, ?_⟩⟩
-  · rw [selected.value, prev, ax, ar.keeps_accumulator dWork, dx]
-    unfold round
-    split <;> rfl
+  · rw [selected.value, prev, ax, ar.keeps_alternate dWork, dx]
+    cases b : scalar.testBit n <;> simp [round, b, bit]
   · exact selected.counter.trans (congrArg (· - 1#64) aIndex)
   · rw [selected.pc]
     change (if 0 < n then base + 286#64 else base + 378#64) = _

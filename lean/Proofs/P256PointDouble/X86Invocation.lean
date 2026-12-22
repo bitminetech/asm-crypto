@@ -4,6 +4,8 @@ import Proofs.P256PointDouble.X86Execute
 
 namespace Crypto.P256.PointDouble.X86_64
 
+open EthLib.Cryptography.Secp256r1 (Montgomery)
+
 open X86
 open Crypto.Baseline (Authority)
 open Crypto.ChaCha20.X86_64 (execute)
@@ -13,7 +15,6 @@ open Crypto.X86_64 (byteView)
 open Crypto.X86_64.Linked (LinkedReplay)
 open Crypto.X86_64.FieldReplay (loaded)
 open Crypto.HMACSHA256.X86_64 (restored_stack_and_link)
-open EthLib.Cryptography.Secp256r1 (Montgomery)
 
 set_option maxRecDepth 17000
 set_option maxHeartbeats 8000000
@@ -63,13 +64,13 @@ theorem stored_coordinates (s : Cpu) (copy : Copied copyOut s (storePoint s) 12)
   rw [out] at x y z
   unfold pointAt finish values
   have x' : readLimbs (byteView (storePoint s).mem) (s.regs.get .rbx) =
-      readLimbs (byteView s.mem) (argumentAddress s 7) := by
+      readLimbs (byteView s.mem) (argumentAddress s 6) := by
     simpa [source, copyOut, argumentAddress, BitVec.add_assoc] using x
   have y' : readLimbs (byteView (storePoint s).mem) (s.regs.get .rbx + 32#64) =
-      readLimbs (byteView s.mem) (argumentAddress s 8) := by
+      readLimbs (byteView s.mem) (argumentAddress s 7) := by
     simpa [source, copyOut, argumentAddress, BitVec.add_assoc] using y
   have z' : readLimbs (byteView (storePoint s).mem) (s.regs.get .rbx + 64#64) =
-      readLimbs (byteView s.mem) (argumentAddress s 9) := by
+      readLimbs (byteView s.mem) (argumentAddress s 8) := by
     simpa [source, copyOut, argumentAddress, BitVec.add_assoc] using z
   rw [x', y', z']
 
@@ -93,7 +94,7 @@ structure OutputPhase (base : Val) (a : Authority) (s : Cpu) : Prop where
   sourceValid : (source copyOut s).Valid
   outputValid : (destination copyOut s).Valid
   separate : (destination copyOut s).Disjoint (source copyOut s)
-  target : canonical ((storePoint s).mem.readSize .q ((storePoint s).regs.get .rsp + 328#64 + 48#64)) = true
+  target : canonical ((storePoint s).mem.readSize .q ((storePoint s).regs.get .rsp + 296#64 + 48#64)) = true
 
 /-- The exact linked parent and leaf instructions realize the doubling
     schedule under the entry, arithmetic, and output phase grants. -/
@@ -103,11 +104,11 @@ theorem execute_with_frame_grants {base : Val} {a : Authority} (s : Cpu) (p : Po
     (x : values (loadPoint s) 0 = p.x.raw.val)
     (y : values (loadPoint s) 1 = p.y.raw.val)
     (z : values (loadPoint s) 2 = p.z.raw.val)
-    (b : values (loadPoint s) 10 = coefficient.raw.val)
+    (b : values (loadPoint s) 9 = coefficient.raw.val)
     (output : ∀ t, CallSequence base a (List.finRange 34) (loadPoint s) t → OutputPhase base a t) :
     ∃ out events, LinkedReplay (family base) a s events out ∧
       out.regs.get .rsp = s.regs.get .rsp + 8#64 ∧
-      pointAt out (s.regs.get .rdi) = ⟨(reference p).x.raw.val, (reference p).y.raw.val, (reference p).z.raw.val⟩ := by
+      pointAt out (s.regs.get .rsi) = ⟨(reference p).x.raw.val, (reference p).y.raw.val, (reference p).z.raw.val⟩ := by
   have opened := open_frame_effect s input.live
   obtain ⟨ev1, head⟩ := entry_replay input.start input.code input.execution input.save opened.live
   have inputCopy : Copied copyIn (openFrame s) (loadPoint s) 12 := by
@@ -119,25 +120,25 @@ theorem execute_with_frame_grants {base : Val} {a : Authority} (s : Cpu) (p : Po
   obtain ⟨t, ev3, arithmetic, body, result⟩ := execute_arithmetic (loadPoint s) p work x y z b
   have lastIndex : (List.finRange 34).getLast? = some (33 : CallIndex) := by decide +kernel
   have exit := call_exit arithmetic (33 : CallIndex) lastIndex
-  have exitPC : t.rip = base + 1127#64 := exit.1
+  have exitPC : t.rip = base + 1006#64 := exit.1
   have grants := output t arithmetic
   have outputCopy : Copied copyOut t (storePoint t) 12 := by
     unfold storePoint
     rw [← output_copy_shape]
     exact copy_prefix _ _ _ (by decide) exit.2 grants.sourceValid grants.outputValid grants.separate
   obtain ⟨ev4, wrote⟩ := output_replay exitPC grants.code input.execution grants.copy outputCopy.live
-  have closes : (storePoint t).rip = base + 1270#64 := by
+  have closes : (storePoint t).rip = base + 1149#64 := by
     rw [outputCopy.pc, exitPC]
-    change base + 1127#64 + 143#64 = base + 1270#64
+    change base + 1006#64 + 143#64 = base + 1149#64
     bv_omega
   obtain ⟨ev5, ret, effect⟩ :=
     return_replay closes grants.storedCode input.execution grants.restore outputCopy.live grants.target
-  have exitFrame := restored_stack_and_link (storePoint t) 328#64 7
+  have exitFrame := restored_stack_and_link (storePoint t) 296#64 7
   have outputRegs := call_registers arithmetic
-  have stack : (storePoint t).regs.get .rsp = s.regs.get .rsp - 376#64 :=
+  have stack : (storePoint t).regs.get .rsp = s.regs.get .rsp - 344#64 :=
     (outputCopy.registers .rsp (by decide)).trans
       (outputRegs.1.trans ((inputCopy.registers .rsp (by decide)).trans opened.stack))
-  have addr : t.regs.get .rbx = s.regs.get .rdi :=
+  have addr : t.regs.get .rbx = s.regs.get .rsi :=
     outputRegs.2.trans ((inputCopy.registers .rbx (by decide)).trans opened.output)
   refine ⟨closeFrame (storePoint t), _, (parent_linked head).append ((parent_linked copied).append
     (body.append ((parent_linked wrote).append (parent_linked ret)))), ?_, ?_⟩

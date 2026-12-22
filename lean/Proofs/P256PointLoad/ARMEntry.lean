@@ -17,7 +17,7 @@ private def move (dest src : Reg) : Instr := .logicalShift .W64 .ORR dest .xzr s
 def enter : List Instr := callerEnter 128
 
 def setup : List Instr :=
-  [move .x19 .x1, move .x20 .x0, .adr false .x28 0x1120#64, .moveWide .W64 .MOVZ .x0 5 0]
+  [move .x19 .x1, move .x20 .x0, .adr false .x28 0x1128#64, .moveWide .W64 .MOVZ .x0 5 0]
 
 def testTag : List Instr :=
   [.ldr .W32 .B8 false .x9 (.Offset .x20 0), .addSubImm .W32 .SUBS .xzr .x9 4 false,
@@ -47,7 +47,7 @@ theorem entry_images :
 structure Setup (s t : State) : Prop where
   output : t.readReg64 .x19 = s.readReg64 .x1
   input : t.readReg64 .x20 = s.readReg64 .x0
-  modulus : t.readReg64 .x28 = s.pc + 0x1128#64
+  modulus : t.readReg64 .x28 = s.pc + 0x1130#64
   statusCode : t.readReg64 .x0 = 5#64
   memory : t.mem = s.mem
   stack : t.sp = s.sp

@@ -47,7 +47,6 @@ structure SamePublic (s t : Cpu) : Prop where
 
 
 open Crypto.P256.PointLoad.X86_64 (Resources clipped OrdinaryReturn)
-open Crypto.P256.PointMul.X86_64 (restoreCode)
 open Crypto.ChaCha20.X86_64 (execute)
 
 private theorem load_pair {base : Val} (cs ct : Call base)
@@ -83,7 +82,7 @@ private theorem after_loader {base : Val} (c : Call base)
 theorem validated_pair {base : Val} (cs ct : Call base) (same : SamePublic cs.cpu ct.cpu) :
     ∃ x y events, LinkedReplay (family base) cs.authority cs.cpu events x ∧
     LinkedReplay (family base) ct.authority ct.cpu events y ∧
-    PeerResult base cs.cpu x ∧ PeerResult base ct.cpu y ∧ events.length ≤ 2015 := by
+    PeerResult base cs.cpu x ∧ PeerResult base ct.cpu y ∧ events.length ≤ 2115 := by
   obtain ⟨a,ha,ea⟩ := resources cs.entry cs.placement cs.loader
   obtain ⟨b,hb,eb⟩ := resources ct.entry ct.placement ct.loader
   obtain ⟨events,u,v,left,right,ru,rv,bound⟩ :=
@@ -96,7 +95,7 @@ theorem validated_pair {base : Val} (cs ct : Call base) (same : SamePublic cs.cp
   rw [← eq] at py
   refine ⟨_,_,_,px,py,rx,ry,?_⟩
   simp only [peerEvents,startEvents,List.length_append,parent_trace_length,List.length_singleton]
-  change 12 + 1 + events.length + 2 ≤ 2015
+  change 12 + 1 + events.length + 2 ≤ 2115
   omega
 
 theorem paired {base : Val} (cs ct : Call base) (same : SamePublic cs.cpu ct.cpu) :

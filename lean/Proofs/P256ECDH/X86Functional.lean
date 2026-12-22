@@ -7,12 +7,11 @@ open Crypto.P256.PublicKey (orderWords valid)
 open X86
 open Crypto.Baseline (Authority)
 open Crypto.X86_64.Linked (LinkedReplay)
-open Crypto.P256.PointMul.X86_64 (restoreCode)
 
 set_option maxRecDepth 23000
 set_option maxHeartbeats 4000000
 
-def nativeBound : Nat := max acceptedBound (2023 + gate.length + restoreCode.length)
+def nativeBound : Nat := max acceptedBound (2123 + gate.length + restoreCode.length)
 
 def expected (s : Cpu) := derive (initialKey s) (inputValue s)
 

@@ -2,15 +2,16 @@ import Proofs.P256PointDouble.X86Transfer
 
 namespace Crypto.P256.PointDouble.X86_64
 
+open EthLib.Cryptography.Secp256r1 (Montgomery)
+
 open X86
 open Crypto.Baseline (Authority)
 open Crypto.ChaCha20.X86_64 (execute)
 open Crypto.P256.ModAdd (Words)
-open Crypto.P256.PointLoad.X86_64 (FieldEffect fieldCode fieldRead)
+open Crypto.P256.PointLoad.X86_64 (fieldRead)
 open Crypto.X86_64.LocalReplay (Replay)
 open Crypto.X86_64.FieldReplay (fetch)
 open PointDoubleImage.X86_64 (instructions)
-open EthLib.Cryptography.Secp256r1 (Montgomery)
 
 set_option maxRecDepth 16000
 set_option maxHeartbeats 6500000
@@ -28,7 +29,7 @@ inductive CallSequence (base : Val) (authority : Authority) : List CallIndex →
       (calleeStack : ChildStack i s)
       (inputs : fieldInputs (operation i).kind (entered i s))
       (returns : canonical (base + BitVec.ofNat 64 (linkOffset i)) = true)
-      (modulus : (fieldRead (entered i s) .rcx).value = prime)
+      (modulus : (fieldRead (entered i s) .rdx).value = prime)
       (body : Replay (fieldImage (operation i).kind) (branchTarget base i) authority (entered i s)
         (fieldCode (operation i).kind) events (performed i s))
       (effect : FieldEffect (operation i).kind (entered i s) (performed i s) words)
@@ -46,7 +47,7 @@ theorem call_sequence_values {base : Val} {authority : Authority} {indices : Lis
 theorem linked_schedule {base : Val} {authority : Authority} {s t : Cpu} (p : Point Montgomery)
     (run : CallSequence base authority (List.finRange 34) s t)
     (x : values s 0 = p.x.raw.val) (y : values s 1 = p.y.raw.val) (z : values s 2 = p.z.raw.val)
-    (b : values s 10 = coefficient.raw.val) :
+    (b : values s 9 = coefficient.raw.val) :
     finish (values t) = ⟨(reference p).x.raw.val, (reference p).y.raw.val, (reference p).z.raw.val⟩ := by
   have operations : (List.finRange 34).map operation = schedule := by decide +kernel
   rw [call_sequence_values run, operations]

@@ -197,10 +197,12 @@ private theorem closing_public {s t : Cpu} (samePC : s.rip = t.rip)
   simp only [parentTrace, operational s ls, operational t lt, seen, Option.getD_some, samePC]
   rw [pops_trace, pops_trace, restore_observe returnSlots (s := releaseFrame s 96#64 4) (t := releaseFrame t 96#64 4) ls lt sameP sameS (by decide +kernel)]
 
-theorem Invocation.execute_pair {base : Val} {a b : Authority} {s t : Cpu}
+theorem Invocation.execute_pair_transcript {base : Val} {a b : Authority} {s t : Cpu}
     (left : Invocation base a s) (right : Invocation base b t) (same : SameEntry s t) :
     ∃ outS outT trace, LinkedReplay (family base) a s trace outS ∧ LinkedReplay (family base) b t trace outT ∧
-      Result s outS left.inputPoint ∧ Result t outT right.inputPoint := by
+      Result s outS left.inputPoint ∧ Result t outT right.inputPoint ∧
+      ∃ (mid : Cpu) (power : Crypto.Secp256k1.ModPow.X86_64.Invocation (powerBase base)),
+        trace = transcript s mid power.trace := by
   obtain ⟨p, cp, first, ra, pa, aWork, aCpu, ea⟩ := left.execute
   obtain ⟨q, cq, second, rb, pb, bWork, bCpu, eb⟩ := right.execute
   have work : SameWork p q := ⟨pa.pc.trans pb.pc.symm,
@@ -214,6 +216,13 @@ theorem Invocation.execute_pair {base : Val} {a b : Authority} {s t : Cpu}
       products_trace_public work pa.pc aWork.control bWork.control,
       closing_public (aWork.pc.trans bWork.pc.symm)
         (aWork.frame.stack.trans (work.stack.trans bWork.frame.stack.symm)) aWork.live bWork.live]
-  exact ⟨_, _, _, first, eq.symm ▸ second, ra, rb⟩
+  exact ⟨_, _, _, first, eq.symm ▸ second, ra, rb, _,cp,rfl⟩
+
+theorem Invocation.execute_pair {base : Val} {a b : Authority} {s t : Cpu}
+    (left : Invocation base a s) (right : Invocation base b t) (same : SameEntry s t) :
+    ∃ outS outT trace, LinkedReplay (family base) a s trace outS ∧ LinkedReplay (family base) b t trace outT ∧
+      Result s outS left.inputPoint ∧ Result t outT right.inputPoint := by
+  obtain ⟨l,r,ev,p₀,q₀,rl,rr,_⟩ := left.execute_pair_transcript right same
+  exact ⟨l,r,ev,p₀,q₀,rl,rr⟩
 
 end Crypto.Secp256k1.PointAffine.X86_64

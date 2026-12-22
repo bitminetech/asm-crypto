@@ -1,3 +1,4 @@
+import Proofs.KzgFrPow.ARMFPCR
 import Proofs.P256PointAdd.ARMBorrowed
 import Proofs.P256PointAdd.ARMTrace
 import Proofs.P256PointAdd.ARMPlatform
@@ -5,6 +6,9 @@ import Proofs.HMACSHA256.BorrowedNative
 
 namespace Crypto.P256.PointAdd.ARM64
 
+open EthLib.Cryptography.Secp256r1 (Montgomery)
+
+open Crypto.Kzg.FrPow.ARM64 (FramedSchedule modelStep modelEnvironment lift_schedule)
 open Arm64 (State)
 open Crypto.ARM64.Imported (BorrowEnvironment CPUProjection InstructionObservation ModeledCPUABI SameCellsOn nonvolatile observedAccessEvent
   projection_read64)
@@ -13,7 +17,6 @@ open Crypto.HMACSHA256 (BorrowedNative)
 open Crypto.HMACSHA256.ARM64 (ScopedPermissions savedRegister)
 open Crypto.P256.ModAdd.ARM64 (readLimbs)
 open Crypto.Baseline
-open EthLib.Cryptography.Secp256r1 (Montgomery)
 
 set_option maxRecDepth 18000
 set_option maxHeartbeats 9500000
@@ -35,6 +38,7 @@ structure ScheduledResult {base : Address} (c : Call base) (out : State) : Prop 
   returns : out.pc = c.cpu.readReg64 .lr
   registers : ∀ i : Fin 12, out.readReg64 (savedRegister i.val) = c.cpu.readReg64 (savedRegister i.val)
   live : out.status = .Running
+  success : out.readReg64 .x0 = 0#64
   abi : ModeledCPUABI c.cpu out
   frame : ∀ p, (borrowScope base c.cpu).protected p → ¬(borrowScope base c.cpu).exclusive p →
     out.mem.cells p = c.cpu.mem.cells p
@@ -45,7 +49,7 @@ private theorem result_agrees {base : Address} (c : Call base) {serial out : Sta
     (cells : SameCellsOn (borrowScope base c.cpu).protected serial.mem out.mem) :
     ScheduledResult c out := by
   refine ⟨?_, (congrArg State.sp cpu).symm.trans result.stack, (congrArg State.pc cpu).symm.trans result.returns,
-    ?_, (congrArg State.status cpu).symm.trans result.live, ?_, ?_⟩
+    ?_, (congrArg State.status cpu).symm.trans result.live, ?_, ?_, ?_⟩
   · have held p (within : (outputBuffer c.cpu).Contains p) : out.mem.cells p = serial.mem.cells p :=
       (cells p (.inr (.inr within))).symm
     have limbs (off : Nat) (fits : off + 32 ≤ 96) :=
@@ -63,6 +67,10 @@ private theorem result_agrees {base : Address} (c : Call base) {serial out : Sta
     have actual : out.readReg64 (savedRegister i.val) = serial.readReg64 (savedRegister i.val) := by
       simpa only [projection_read64] using reg
     exact actual.trans (result.registers i)
+  · have same : out.readReg64 .x0 = serial.readReg64 .x0 := by
+      simpa only [projection_read64] using
+        (congrArg (fun state : State => state.readReg64 .x0) cpu).symm
+    exact same.trans result.success
   · have regs : nonvolatile out = nonvolatile serial := by
       funext i
       unfold nonvolatile
@@ -75,13 +83,26 @@ private theorem result_agrees {base : Address} (c : Call base) {serial out : Sta
     exact (cells p owned).symm.trans (result.frame p (fun inStack => readonly (.inl inStack))
       (fun inOutput => readonly (.inr inOutput)))
 
+theorem scheduled_fpcr {base : Address} (c : Call base) (env : c.Environment) {out : Arm64.State}
+    {events : List InstructionObservation}
+    (scheduled : Crypto.ARM64.Linked.LinkedSchedule (imageAt base) env 0 c.cpu events out)
+    (fpcr : BitVec 32) : FramedSchedule (imageAt base) env modelStep (modelEnvironment env) 0
+      ⟨c.cpu, fpcr⟩ events ⟨out, fpcr⟩ :=
+  lift_schedule scheduled fpcr
+
+def Executed {base : Address} (c : Call base) (env : c.Environment)
+    (events : List InstructionObservation) (out : State) : Prop :=
+  LinkedSchedule (imageAt base) env 0 c.cpu events out ∧
+  ∀ fpcr, FramedSchedule (imageAt base) env modelStep (modelEnvironment env) 0
+    ⟨c.cpu, fpcr⟩ events ⟨out, fpcr⟩
+
 theorem realize {base : Address} (c : Call base) (env : c.Environment)
     {ideal : State} {events : List InstructionObservation}
     (path : LinkedExecution (imageAt base) c.cpu events ideal) (result : Result c.cpu ideal c.input c.second) :
-    ∃ actual, LinkedSchedule (imageAt base) env 0 c.cpu events actual ∧ ScheduledResult c actual ∧
+    ∃ actual, Executed c env events actual ∧ ScheduledResult c actual ∧
       ∀ event ∈ events, CallAccess (borrowScope base c.cpu) (observedAccessEvent event) := by
   obtain ⟨actual, run, cpu, memory⟩ := path.scheduled env c.permissions 0 c.cpu rfl (fun _ _ => rfl)
-  exact ⟨actual, run, result_agrees c result (call_abi path result) cpu memory, path.borrowed_accesses c.permissions⟩
+  exact ⟨actual, ⟨run, scheduled_fpcr c env run⟩, result_agrees c result (call_abi path result) cpu memory, path.borrowed_accesses c.permissions⟩
 
 def specification : BorrowedNative where
   State := State
@@ -94,10 +115,10 @@ def specification : BorrowedNative where
   environmentAccess env := env.event
   permittedEnvironment env tick cpu := env.accesses tick cpu trivial
   result := ScheduledResult
-  stepBound _ := 9662
-  scheduled := fun {base} c env events out => LinkedSchedule (imageAt base) env 0 c.cpu events out
+  stepBound _ := 9920
+  scheduled := fun {base} c env events out => Executed c env events out
   costed := fun {base} c env _ events out cost =>
-    LinkedSchedule (imageAt base) env 0 c.cpu events out ∧ cost = events.length
+    Executed c env events out ∧ cost = events.length
   samePublic := fun a b => SameEntry a.cpu b.cpu
 
 namespace p256_point_add

@@ -8,7 +8,7 @@ open Crypto.ARM64.Imported (caller_outside_delta caller_region_contains_offset)
 open Crypto.Poly1305.RISCV64 (savedBase caller_return_slot frameSlotAddress savedOffset)
 open Crypto.HMACSHA256.RISCV64 (FrameSlot frameSlots frameSlot)
 open Crypto.HMACSHA256.ARM64 (writeWords_outside read64_eq_of_cells writeWords_word)
-open Crypto.P256.PointLoad.RISCV64 (FieldEffect fieldMemory)
+open Crypto.P256.PointLoad.RISCV64 (fieldMemory)
 
 set_option maxRecDepth 18000
 set_option maxHeartbeats 8500000
@@ -19,7 +19,7 @@ private theorem outside_step {base : Addr} {s : CPU} {i : CallIndex} {words}
     (entry : Entered base i s (entered i s)) (geometry : SlotGeometry s)
     (stack : (operation i).kind = .mul → ChildStack i s)
     (effect : FieldEffect (operation i).kind (entered i s) (performed i s) words)
-    (p : Addr) (outside : ∀ j : Slot, j.val ≠ 10 → ¬(slotRegion s j).Contains p)
+    (p : Addr) (outside : ∀ j : Slot, j.val ≠ 9 → ¬(slotRegion s j).Contains p)
     (outsideScratch : ¬(scratch s).Contains p) :
     (performed i s).mem.cells p = s.mem.cells p := by
   let a := entered i s
@@ -43,7 +43,7 @@ private theorem outside_step {base : Addr} {s : CPU} {i : CallIndex} {words}
 
 theorem CallSequence.keeps_outside {base : Addr} {indices : List CallIndex} {s t : CPU}
     (path : CallSequence base indices s t)
-    (p : Addr) (outside : ∀ j : Slot, j.val ≠ 10 → ¬(slotRegion s j).Contains p)
+    (p : Addr) (outside : ∀ j : Slot, j.val ≠ 9 → ¬(slotRegion s j).Contains p)
     (outsideScratch : ¬(scratch s).Contains p) :
     t.mem.cells p = s.mem.cells p := by
   induction path with
@@ -51,7 +51,7 @@ theorem CallSequence.keeps_outside {base : Addr} {indices : List CallIndex} {s t
   | @cons i tail s t _ _ words entry geometry stack _ _ _ effect _ _ ih =>
     have stackEq : (performed i s).reg 2 = s.reg 2 := effect.stack.trans entry.stack
     have stable := outside_step entry geometry stack effect p outside outsideScratch
-    have after : ∀ j : Slot, j.val ≠ 10 → ¬(slotRegion (performed i s) j).Contains p := by
+    have after : ∀ j : Slot, j.val ≠ 9 → ¬(slotRegion (performed i s) j).Contains p := by
       intro j localSlot
       have addr : argumentAddress (performed i s) j = argumentAddress s j := by
         unfold argumentAddress
@@ -84,7 +84,7 @@ theorem slots_restored {base : Addr} {s t : CPU}
     (outputValid : (destination copyOut t).Valid)
     (inputApart : (destination copyIn (openFrame s)).Disjoint (savedRegion s))
     (outputApart : (destination copyOut t).Disjoint (savedRegion s))
-    (slotsApart : ∀ j : Slot, j.val ≠ 10 → (slotRegion (loadPoint s) j).Disjoint (savedRegion s))
+    (slotsApart : ∀ j : Slot, j.val ≠ 9 → (slotRegion (loadPoint s) j).Disjoint (savedRegion s))
     (scratchApart : (scratch (loadPoint s)).Disjoint (savedRegion s)) :
     (∀ i : Fin 13, (closeFrame (storePoint t)).reg (frameSlot i.val).register =
       s.reg (frameSlot i.val).register) ∧
@@ -102,7 +102,7 @@ theorem slots_restored {base : Addr} {s t : CPU}
       exact writeWords_outside _ _ _ 12 p (caller_outside_delta _ outputValid p
         (fun h => outputApart p ⟨h, inside⟩))
     exact third.trans (second.trans first)
-  have stack : (storePoint t).reg 2#5 = s.reg 2#5 - 432#64 :=
+  have stack : (storePoint t).reg 2#5 = s.reg 2#5 - 400#64 :=
     (output.registers 2 (by decide)).trans
       ((call_registers path).1.trans ((input.registers 2 (by decide)).trans (open_frame_effect s).stack))
   have word (i : Fin 13) :
@@ -119,19 +119,19 @@ theorem slots_restored {base : Addr} {s t : CPU}
   · intro i
     have geometry : ∀ j : Fin 13, frameSlot j.val ∈ frameSlots ∧ (frameSlot j.val).index = j.val :=
       by decide +kernel
-    have restored := caller_return_slot 320 (storePoint t) (frameSlot i.val) (geometry i).1
+    have restored := caller_return_slot 288 (storePoint t) (frameSlot i.val) (geometry i).1
     change (closeFrame (storePoint t)).reg (frameSlot i.val).register = _
-    have offset : frameSlotAddress 320 (storePoint t) (frameSlot i.val) =
+    have offset : frameSlotAddress 288 (storePoint t) (frameSlot i.val) =
         savedBase s + BitVec.ofNat 64 (8 * i.val) := by
       unfold frameSlotAddress savedOffset savedBase
       rw [stack, (geometry i).2, BitVec.ofNat_add]
-      change s.reg 2#5 - 432#64 + (320#64 + _) = s.reg 2#5 - 112#64 + _
+      change s.reg 2#5 - 400#64 + (288#64 + _) = s.reg 2#5 - 112#64 + _
       bv_omega
     exact restored.trans ((congrArg ((storePoint t).mem.read64) offset).trans (word i))
   · have ret := (close_frame_effect (storePoint t)).2.1
-    have addr : (storePoint t).reg 2#5 + 320#64 = savedBase s + BitVec.ofNat 64 (8 * (0 : Fin 13).val) := by
+    have addr : (storePoint t).reg 2#5 + 288#64 = savedBase s + BitVec.ofNat 64 (8 * (0 : Fin 13).val) := by
       rw [stack, savedBase]
-      change s.reg 2#5 - 432#64 + 320#64 = s.reg 2#5 - 112#64 + 0#64
+      change s.reg 2#5 - 400#64 + 288#64 = s.reg 2#5 - 112#64 + 0#64
       bv_omega
     rw [ret, addr, word 0]
     rfl

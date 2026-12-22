@@ -22,7 +22,7 @@ def inspect : List Instr := span 58 5
 def mask : List Instr := span 63 3
 def select : List Instr := span 66 9
 def latch : List Instr := span 75 2
-def leave : List Instr := span 77 33
+def leave : List Instr := span 77 34
 
 def decodeAt := instructionAt (decodeSequence decodeChunk Instr.len (byteLength instructions) 0 instructions)
 

@@ -38,7 +38,7 @@ private theorem Child.shared_double {base : Addr} {s t : CPU} (a : s.pc = base +
   have bEntry := Child.double.entry base t b
   constructor <;> simp only [view_register]
   · exact aEntry.stack.trans (same.stack.symm.trans bEntry.stack.symm)
-  · exact aEntry.first.trans (same.stack.symm.trans bEntry.first.symm)
+  · exact aEntry.first.trans ((congrArg (· + 0#64) same.stack.symm).trans bEntry.first.symm)
   · exact aEntry.output.trans ((congrArg (· + BitVec.ofNat 64 Child.double.outOffset) same.stack.symm).trans bEntry.output.symm)
   · exact aEntry.link.trans bEntry.link.symm
 
@@ -53,7 +53,7 @@ private theorem Child.shared_add {base : Addr} {s t : CPU} (a : s.pc = base + 16
   have bEntry := Child.add.entry base t b
   constructor <;> simp only [view_register]
   · exact aEntry.stack.trans (same.stack.symm.trans bEntry.stack.symm)
-  · exact aEntry.first.trans (same.stack.symm.trans bEntry.first.symm)
+  · exact aEntry.first.trans ((congrArg (· + 96#64) same.stack.symm).trans bEntry.first.symm)
   · exact (aEntry.second rfl).trans ((congrArg (· + 192#64) same.stack.symm).trans (bEntry.second rfl).symm)
   · exact aEntry.output.trans ((congrArg (· + BitVec.ofNat 64 Child.add.outOffset) same.stack.symm).trans bEntry.output.symm)
   · exact aEntry.link.trans bEntry.link.symm

@@ -1,5 +1,5 @@
 import Proofs.P256PointAffine.RISCVThroughPower
-import Proofs.P256PointAffine.RISCVFourProducts
+import Proofs.P256PointAffine.RISCVThreeProducts
 
 namespace Crypto.P256.PointAffine.RISCV64
 
@@ -8,13 +8,15 @@ open Crypto.Baseline (Region)
 open Crypto.RISCV64.Linked (Replay)
 open Crypto.HMACSHA256 (regionSlice regionSlice_valid regionSlice_inside regionSlices_disjoint disjoint_subsets stackRegion_slice)
 open Crypto.P256.ModAdd.RISCV64 (readLimbs)
-open Crypto.P256.ModPow.RISCV64 (Readable Writable codeRegion)
+open Crypto.Secp256k1.ModPow.RISCV64 (Readable Writable codeRegion)
 open Crypto.Poly1305.RISCV64 (aligned_add)
 open Crypto.P256.PointLoad (read_limbs_on read_word_on)
 open Crypto.ARM64.Imported (allPerm_true_iff)
 
 set_option maxRecDepth 18000
 set_option maxHeartbeats 7500000
+
+def decodedArea (s : CPU) := regionSlice (stackBuffer s) 304 32
 
 def coordinateArea (s : CPU) (op : Operand) : Region :=
   match op with
@@ -24,8 +26,9 @@ def coordinateArea (s : CPU) (op : Operand) : Region :=
   | .outputY => regionSlice (outputBuffer s) 32 32
   | .inverse => inverseArea s
   | .rawOne => oneArea s
+  | .decoded => decodedArea s
 
-def productFrame (s : CPU) : Region := regionSlice (stackBuffer s) 176 32
+def productFrame (s : CPU) : Region := regionSlice (stackBuffer s) 208 32
 
 theorem ThroughPower.slots {base : Addr} {s t : CPU} (h : ThroughPower base s t) (op : Operand) :
     slotRegion t op = coordinateArea s op := by
@@ -36,7 +39,12 @@ theorem ThroughPower.slots {base : Addr} {s t : CPU} (h : ThroughPower base s t)
     rw [stackRegion_slice _ _ _ _ (by decide)]
   · unfold oneArea stackBuffer
     rw [stackRegion_slice _ _ _ _ (by decide)]
-    change (⟨s.reg 2 - 176#64 + 32#64, 32⟩ : Region) = ⟨s.reg 2 - 144#64, 32⟩
+    change (⟨s.reg 2 - 160#64 + 32#64, 32⟩ : Region) = ⟨s.reg 2 - 128#64, 32⟩
+    congr 1
+    bv_omega
+  · unfold decodedArea stackBuffer
+    rw [stackRegion_slice _ _ _ _ (by decide)]
+    change (⟨s.reg 2 - 160#64 + 64#64, 32⟩ : Region) = ⟨s.reg 2 - 96#64, 32⟩
     congr 1
     bv_omega
 
@@ -59,7 +67,7 @@ private theorem writable_slice {s : CPU} {r : Region} (g : Writable s.mem r) (of
     fun p hit => g.bytes p (regionSlice_inside _ _ _ g.extent fits p hit)⟩
 
 theorem output_inside {base : Addr} {s : CPU} (c : Invocation base s) {op : Operand}
-    (dst : outputOperand op) (p : Addr) (hit : (coordinateArea s op).Contains p) :
+    (dst : outputOperand op) (out : op ≠ .decoded) (p : Addr) (hit : (coordinateArea s op).Contains p) :
     (outputBuffer s).Contains p := by
   cases op <;> try contradiction
   · exact regionSlice_inside _ _ _ c.output.extent (by change 0 + 32 ≤ 64; decide) p hit
@@ -67,17 +75,18 @@ theorem output_inside {base : Addr} {s : CPU} (c : Invocation base s) {op : Oper
 
 theorem Invocation.product_geometry {base : Addr} {s t : CPU} (c : Invocation base s)
     (h : ThroughPower base s t) : ProductGeometry t := by
-  have invInside := regionSlice_inside (stackBuffer s) 208 32 c.stackRead.extent (by change 208 + 32 ≤ 384; decide)
-  have rawInside := regionSlice_inside (stackBuffer s) 240 32 c.stackRead.extent (by change 240 + 32 ≤ 384; decide)
-  have stackOut : (outputBuffer s).Disjoint (stackBuffer s) := fun p h => c.stackOutput p ⟨h.2, h.1⟩
+  have decInside := regionSlice_inside (stackBuffer s) 304 32 c.stackRead.extent (by change 304 + 32 ≤ 400; decide)
+  have x := regionSlice_inside (inputBuffer s) 0 32 c.input.extent (by change 0 + 32 ≤ 96; decide)
+  have y := regionSlice_inside (inputBuffer s) 32 32 c.input.extent (by change 32 + 32 ≤ 96; decide)
+  have u := regionSlice_inside (outputBuffer s) 0 32 c.output.extent (by change 0 + 32 ≤ 64; decide)
   constructor <;> simp only [h.slots]
-  · exact c.orderedReads
-  · exact disjoint_subsets stackOut (output_inside c trivial) invInside
-  · exact disjoint_subsets stackOut (output_inside c trivial) rawInside
-  · exact disjoint_subsets stackOut (output_inside c trivial) rawInside
+  · exact disjoint_subsets c.stackInput decInside x
+  · exact disjoint_subsets c.stackInput decInside y
+  · exact disjoint_subsets c.separated u y
+  · exact disjoint_subsets (fun p hits => c.stackOutput p ⟨hits.2, hits.1⟩) u decInside
   · intro p hit
-    exact regionSlices_disjoint _ 0 32 32 32 c.output.extent (by decide)
-      (by change 32 + 32 ≤ 64; decide) p ⟨hit.2, hit.1⟩
+    exact (regionSlices_disjoint (outputBuffer s) 0 32 32 32 c.output.extent (by change 0 + 32 ≤ 32; decide)
+      (by change 32 + 32 ≤ 64; decide)) p ⟨hit.2, hit.1⟩
 
 theorem Invocation.product_resources {base : Addr} {s t : CPU} (c : Invocation base s)
     (h : ThroughPower base s t) {trace} (run : Replay (imagesAt base) s trace t) : Resources base t := by
@@ -86,8 +95,8 @@ theorem Invocation.product_resources {base : Addr} {s t : CPU} (c : Invocation b
     rw [h.pool]
     simp only [show BitVec.ofNat 64 0 = 0#64 from rfl, BitVec.add_zero]
   have together : ∀ p, (productFrame s).Contains p → (stackBuffer s).Contains p :=
-    regionSlice_inside _ _ _ c.stackRead.extent (by change 176 + 32 ≤ 384; decide)
-  have sharedTable := regionSlice_inside (modulusTable base) 0 40 c.table.extent (by change 0 + 40 ≤ 72; decide)
+    regionSlice_inside _ _ _ c.stackRead.extent (by change 208 + 32 ≤ 400; decide)
+  have sharedTable := regionSlice_inside (modulusTable base) 0 40 c.table.extent (by change 0 + 40 ≤ 104; decide)
   have tableSame (p : Addr) (hit : (modulusTable base).Contains p) : t.mem.cells p = s.mem.cells p :=
     h.outside p (fun overlap => c.stackTable p ⟨overlap, hit⟩)
   have readInput := retain_read run c.input
@@ -103,30 +112,39 @@ theorem Invocation.product_resources {base : Addr} {s t : CPU} (c : Invocation b
     · exact readable_slice readInput 32 32 (by change 32 + 32 ≤ 96; decide) (by decide)
     · exact readable_slice readOutput 0 32 (by change 0 + 32 ≤ 64; decide) (by decide)
     · exact readable_slice readOutput 32 32 (by change 32 + 32 ≤ 64; decide) (by decide)
-    · exact readable_slice readStack 208 32 (by change 208 + 32 ≤ 384; decide) (by decide)
-    · exact readable_slice readStack 240 32 (by change 240 + 32 ≤ 384; decide) (by decide)
+    · exact readable_slice readStack 240 32 (by change 240 + 32 ≤ 400; decide) (by decide)
+    · exact readable_slice readStack 272 32 (by change 272 + 32 ≤ 400; decide) (by decide)
+    · exact readable_slice readStack 304 32 (by change 304 + 32 ≤ 400; decide) (by decide)
   · intro op dest; rw [h.slots]
     cases op <;> try contradiction
     · exact writable_slice writeOutput 0 32 (by change 0 + 32 ≤ 64; decide) (by decide)
     · exact writable_slice writeOutput 32 32 (by change 32 + 32 ≤ 64; decide) (by decide)
-  · rw [h.call_frame]; exact readable_slice readStack 176 32 (by change 176 + 32 ≤ 384; decide) (by decide)
-  · rw [h.call_frame]; exact writable_slice writeStack 176 32 (by change 176 + 32 ≤ 384; decide) (by decide)
-  · rw [table]; exact readable_slice readTable 0 40 (by change 0 + 40 ≤ 72; decide) (by decide)
+    · exact writable_slice writeStack 304 32 (by change 304 + 32 ≤ 400; decide) (by decide)
+  · rw [h.call_frame]; exact readable_slice readStack 208 32 (by change 208 + 32 ≤ 400; decide) (by decide)
+  · rw [h.call_frame]; exact writable_slice writeStack 208 32 (by change 208 + 32 ≤ 400; decide) (by decide)
+  · rw [table]; exact readable_slice readTable 0 40 (by change 0 + 40 ≤ 104; decide) (by decide)
   · intro op; rw [h.call_frame, h.slots]
     cases op
     · exact disjoint_subsets c.stackInput together (regionSlice_inside _ _ _ c.input.extent (by change 0 + 32 ≤ 96; decide))
     · exact disjoint_subsets c.stackInput together (regionSlice_inside _ _ _ c.input.extent (by change 32 + 32 ≤ 96; decide))
-    · exact disjoint_subsets c.stackOutput together (output_inside c trivial)
-    · exact disjoint_subsets c.stackOutput together (output_inside c trivial)
-    · exact regionSlices_disjoint _ 176 32 208 32 c.stackRead.extent (by decide) (by change 208 + 32 ≤ 384; decide)
-    · exact regionSlices_disjoint _ 176 32 240 32 c.stackRead.extent (by decide) (by change 240 + 32 ≤ 384; decide)
+    · exact disjoint_subsets c.stackOutput together (output_inside c (op := .outputX) trivial (by intro e; cases e))
+    · exact disjoint_subsets c.stackOutput together (output_inside c (op := .outputY) trivial (by intro e; cases e))
+    · exact regionSlices_disjoint _ 208 32 240 32 c.stackRead.extent (by decide) (by change 240 + 32 ≤ 400; decide)
+    · exact regionSlices_disjoint _ 208 32 272 32 c.stackRead.extent (by decide) (by change 272 + 32 ≤ 400; decide)
+    · exact regionSlices_disjoint _ 208 32 304 32 c.stackRead.extent (by decide) (by change 304 + 32 ≤ 400; decide)
   · rw [h.call_frame, table]; exact disjoint_subsets c.stackTable together sharedTable
-  · intro op dst; rw [h.slots, table]; exact disjoint_subsets c.outputTable (output_inside c dst) sharedTable
+  · intro op dst
+    rw [h.slots, table]
+    by_cases d : op = .decoded
+    · subst op
+      exact disjoint_subsets c.stackTable
+        (regionSlice_inside _ _ _ c.stackRead.extent (by change 304 + 32 ≤ 400; decide)) sharedTable
+    · exact disjoint_subsets c.outputTable (output_inside c dst d) sharedTable
   · rw [h.pool, ← c.primeWord]
-    have eq := read_limbs_on c.table.extent tableSame 0 (by change 0 + 32 ≤ 72; decide)
+    have eq := read_limbs_on c.table.extent tableSame 0 (by change 0 + 32 ≤ 104; decide)
     exact congrArg _ (by simpa using eq)
   · rw [h.pool, ← c.inverseWord]
-    exact congrArg BitVec.toNat (read_word_on c.table.extent tableSame 32 (by change 32 + 8 ≤ 72; decide))
+    exact congrArg BitVec.toNat (read_word_on c.table.extent tableSame 32 (by change 32 + 8 ≤ 104; decide))
   · intro r
     cases r with
     | wrapper => exact run.keeps_exec c.wrapperExec

@@ -68,12 +68,32 @@ theorem Invocation.finish_frame {base : BitVec 64} {s t : State} {events} (c : I
     · intro p hit
       exact regionSlices_disjoint _ _ _ _ _ c.output.valid (by omega) (fit i) p ⟨hit.2, hit.1⟩
 
+private theorem status_loop {base : BitVec 64} {n : Nat} {s t : State} {events}
+    (run : LoopTranscript base n s t events) (pos : n ≠ 0) : t.readReg64 .x0 = 0#64 := by
+  induction run with
+  | done => contradiction
+  | @step n s m t first rest cycle tail ih =>
+    cases n with
+    | succ => exact ih (by omega)
+    | zero =>
+      cases tail
+      exact cycle.success
+
+private theorem result_status (s : State) :
+    (closeFrame (runDecoded copyResult s)).readReg64 .x0 = s.readReg64 .x0 := by
+  have stores := Crypto.AES128CTR.ARM64.decoded_register_frame (fun r => r == 0)
+    copyResult s (by decide +kernel)
+  have leaves := Crypto.AES128CTR.ARM64.decoded_register_frame (fun r => r == 0)
+    (Crypto.Poly1305.ARM64.callerLeave 288) (runDecoded copyResult s) (by decide +kernel)
+  exact (leaves.regs 0 (by decide)).trans (stores.regs 0 (by decide))
+
 structure Result (s t : State) (scalar : Nat) (point : Point) : Prop where
   result : PointAdd.ARM64.readPoint t (outputBuffer s).base = residues (reference scalar point)
   pc : t.pc = s.readReg64 .lr
   stack : t.sp = s.sp
   saved : ∀ i : Fin 12, t.readReg64 (savedRegister i.val) = s.readReg64 (savedRegister i.val)
   live : t.status = .Running
+  success : t.readReg64 .x0 = 0#64
   outside : ∀ p, ¬(callerStack s).Contains p → ¬(outputBuffer s).Contains p → t.mem.cells p = s.mem.cells p
 
 structure FullTranscript (base : BitVec 64) (s : State) (events : List InstructionObservation) : Prop where
@@ -88,7 +108,7 @@ theorem Invocation.execute {base : BitVec 64} {s : State} (c : Invocation base s
     (input : PointAdd.ARM64.readPoint s (inputBuffer s).base = residues point) :
     ∃ t events, LinkedExecution (imageAt base) s events t ∧
       Result s t (readLimbs s.mem (scalarBuffer s).base).value point ∧
-      events.length ≤ 4460354 ∧ FullTranscript base s events := by
+      events.length ≤ 4581698 ∧ FullTranscript base s events := by
   obtain ⟨opening, started⟩ := c.start point input
   obtain ⟨mid, loopEvents, loop, done, middle, bound, transcript⟩ := started.loop.execute (by decide)
   have upto := opening.append loop
@@ -182,7 +202,8 @@ theorem Invocation.execute {base : BitVec 64} {s : State} (c : Invocation base s
   refine ⟨closeFrame written, _, beforeReturn.append closing, ?_, ?_,
     ⟨mid, _, loopEvents, closingEvents, transcript, middle, atOutput, writtenLive, rfl, finalTrace, rfl⟩⟩
   · exact ⟨outputView, closed.pc.trans link, by rw [closed.stack, writtenSP, BitVec.sub_add_cancel],
-      fun i => (closed.registers i).trans (word i), closed.status, fun p stackAway outputAway => by
+      fun i => (closed.registers i).trans (word i), closed.status,
+      (result_status mid).trans (status_loop transcript (by decide)), fun p stackAway outputAway => by
         rw [closed.memory]
         have toAway (i : Fin 3) : ¬(toCoordinate mid i).Contains p := by
           rw [output_slot s mid output]
@@ -194,7 +215,7 @@ theorem Invocation.execute {base : BitVec 64} {s : State} (c : Invocation base s
         exact (output_keeps_outside mid frame p toAway).trans ((middle.outside p localAway).trans (started.outside p stackAway))⟩
   · rw [List.length_append, List.length_append, List.length_append, entryEvents_length,
       Crypto.HMACSHA256.ARM64.decodedEvents_length, closeLen]
-    change 40 + loopEvents.length + 18 + 8 ≤ 4460354
+    change 40 + loopEvents.length + 18 + 8 ≤ 4581698
     omega
 
 end Crypto.P256.PointMul.ARM64

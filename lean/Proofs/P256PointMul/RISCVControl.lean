@@ -16,7 +16,7 @@ theorem inspect_exact :
       scalar (.load .double 5 5 0) 4, .shiftRight 5 5 19] := by decide +kernel
 
 theorem mask_exact :
-    mask = [scalar (.andi 5 5 1) 4, .core (.core (.core (.core (.sub 5 0 5)))), scalar (.addi 6 0 0) 2] :=
+    mask = [scalar (.andi 5 5 1) 4, scalar (.addi 5 5 (-1#64)) 2, scalar (.addi 6 0 0) 2] :=
   by decide +kernel
 
 theorem select_exact :
@@ -26,18 +26,18 @@ theorem select_exact :
       scalar (.addi 30 0 96) 4, scalar (.branch .ltu 6 30 (-34#64)) 4] := by decide +kernel
 
 theorem latch_exact :
-    latch = [scalar (.addi 19 19 (-1#64)) 2, .core (.branchNonnegative 19 (-84#64))] :=
+    latch = [scalar (.addi 19 19 (-1#64)) 2, .core (.branchNonnegative 19 (-82#64))] :=
   by decide +kernel
 
 theorem local_checked (base : Addr) :
     checkFragment (imagesAt base) .main 174 inspect = true ∧
     checkFragment (imagesAt base) .main 190 mask = true ∧
-    checkFragment (imagesAt base) .main 200 select = true ∧
-    checkFragment (imagesAt base) .main 238 latch = true := by
+    checkFragment (imagesAt base) .main 198 select = true ∧
+    checkFragment (imagesAt base) .main 236 latch = true := by
   change checkFragment (imagesAt 0) .main 174 inspect = true ∧
     checkFragment (imagesAt 0) .main 190 mask = true ∧
-    checkFragment (imagesAt 0) .main 200 select = true ∧
-    checkFragment (imagesAt 0) .main 238 latch = true
+    checkFragment (imagesAt 0) .main 198 select = true ∧
+    checkFragment (imagesAt 0) .main 236 latch = true
   decide +kernel
 
 structure RegisterFrame (s t : CPU) : Prop where
@@ -84,17 +84,12 @@ theorem inspect_effect (s : CPU) (i : Fin 256)
 
 
 structure Masked (s t : CPU) : Prop where
-  value : t.reg 5#5 = if (s.reg 5#5).getLsbD 0 then -1#64 else 0#64
+  value : t.reg 5#5 = if !(s.reg 5#5).getLsbD 0 then -1#64 else 0#64
   cursor : t.reg 6#5 = 0#64
   frame : RegisterFrame s t
   counter : t.reg 19#5 = s.reg 19#5
   memory : t.mem = s.mem
-  pc : t.pc = s.pc + 10#64
-
-private theorem mask_bit (x : BitVec 64) :
-    0#64 - (x &&& 1#64) = if x.getLsbD 0 then -1#64 else 0#64 := by
-  rw [BitVec.and_one_eq_setWidth_ofBool_getLsbD]
-  cases x.getLsbD 0 <;> decide +kernel
+  pc : t.pc = s.pc + 8#64
 
 theorem mask_effect (s : CPU) : Masked s (execute mask s) := by
   refine ⟨?_, ?_, ⟨?_, ?_, ?_, ?_⟩, ?_, ?_, ?_⟩ <;>
@@ -103,7 +98,10 @@ theorem mask_effect (s : CPU) : Masked s (execute mask s) := by
       Crypto.Poly1305.RISCV64.Op.step, Crypto.ChaCha20.RISCV64.Op.step,
       Crypto.HMACSHA256.RISCV64.Op.step, Crypto.RISCV64.Instruction.step,
       Crypto.RISCV64.CPU.put, Crypto.RISCV64.CPU.advance, Crypto.RISCV64.CPU.reg]
-  all_goals first | exact mask_bit _ | bv_omega
+  all_goals try bv_omega
+  rw [BitVec.and_one_eq_setWidth_ofBool_getLsbD]
+  simp only [BitVec.getLsbD_eq_getElem (by decide : 0 < 64)]
+  cases h : s.regs[5][0] <;> decide +kernel
 
 
 theorem inspect_grants (s : CPU) (i : Fin 256)
@@ -135,7 +133,7 @@ theorem mask_replay {base : Addr} {s : CPU} (w : Work base s) (pc : s.pc = base 
     rw [mask_exact]
     exact ⟨rfl, rfl, rfl, trivial⟩)
 
-theorem latch_replay {base : Addr} {s : CPU} (w : Work base s) (pc : s.pc = base + 238#64) :
+theorem latch_replay {base : Addr} {s : CPU} (w : Work base s) (pc : s.pc = base + 236#64) :
     Replay (imagesAt base) s (observations latch s) (execute latch s) :=
   fragment_replay (local_checked base).2.2.2 pc w.loaded (w.executable .main) (by
     change DataGrants latch s

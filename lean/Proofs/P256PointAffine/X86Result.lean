@@ -8,10 +8,9 @@ open Crypto.X86_64 (Event)
 open Crypto.X86_64.Linked (LinkedReplay)
 open Crypto.HMACSHA256 (regionSlice_valid regionSlice_inside regionSlices_disjoint
   stackRegion_slice)
-open Crypto.HMACSHA256.X86_64 (frame_saved_word savedBase savedOffset pushedMemory frame_saved_memory
-  returnCode returnSlots release_step releaseFrame)
+open Crypto.HMACSHA256.X86_64 (release_step releaseFrame)
 open Crypto.P256.ModMul.X86_64 (readLimbs)
-open Crypto.P256.ModPow.X86_64 (checked_access)
+open Crypto.Secp256k1.ModPow.X86_64 (checked_access)
 open Crypto.Poly1305.X86_64 (DataGrants)
 open Crypto.Kzg.FrMul.X86_64 (restore_grants DataPermitted)
 open EthLib.Cryptography.Word64 (rawOfNat_val)
@@ -34,6 +33,7 @@ def Invocation.inputPoint {base : Val} {a : Authority} {s : Cpu} (c : Invocation
 
 structure Result (s t : Cpu) (p : Point) : Prop where
   output : readPair t s = reference p
+  success : t.regs.get .rax = 0
   live : t.ms = none
   stack : t.regs.get .rsp = s.regs.get .rsp + 8#64
   returns : t.rip = s.mem.readSize .q (returnBuffer s).base
@@ -46,23 +46,23 @@ private theorem raw_residue (n : Nat) (h : n < prime) : (ofResidue n h).raw.val 
 theorem Invocation.close_grants {base : Val} {a : Authority} {s t : Cpu} (c : Invocation base a s)
     (stack : t.regs.get .rsp = s.regs.get .rsp - 120#64) (live : t.ms = none) : DataGrants a leave t := by
   classical
-  rw [leave, returnCode]
+  rw [show leave = returnCode 96#64 4 from rfl, returnCode]
   refine ⟨⟨[], rfl, by simp⟩, ?_⟩
   rw [release_step _ _ _ live]
-  apply restore_grants returnSlots (stackBuffer s).base 256 _ (by exact live)
-  · change t.regs.get .rsp + 72#64 = (stackBuffer s).base + BitVec.ofNat 64 256
+  apply restore_grants returnSlots (stackBuffer s).base 312 _ (by exact live)
+  · change t.regs.get .rsp + 96#64 = (stackBuffer s).base + BitVec.ofNat 64 312
     rw [stack]
-    change s.regs.get .rsp - 120#64 + 72#64 = s.regs.get .rsp - 304#64 + 256#64
+    change s.regs.get .rsp - 120#64 + 96#64 = s.regs.get .rsp - 336#64 + 312#64
     bv_omega
   · decide +kernel
   · decide
   · intro off first aligned extent
-    change off + 8 ≤ 312 at extent
-    by_cases localFrame : off + 8 ≤ 304
+    change off + 8 ≤ 344 at extent
+    by_cases localFrame : off + 8 ≤ 336
     · exact checked_access false c.stackRead.extent c.stackRead.read off 8 localFrame
-    · have atReturn : off = 304 := by omega
+    · have atReturn : off = 336 := by omega
       rw [atReturn]
-      have equal : (stackBuffer s).base + BitVec.ofNat 64 304 = (returnBuffer s).base :=
+      have equal : (stackBuffer s).base + BitVec.ofNat 64 336 = (returnBuffer s).base :=
         BitVec.sub_add_cancel _ _
       rw [equal]
       simpa using checked_access false c.returns.extent c.returns.read 0 8 (by change 0 + 8 ≤ 8; decide)
@@ -71,11 +71,11 @@ def transcript (s powered : Cpu) (child : List Event) : List Event :=
   ((entryEvents s ++ child) ++ allProductEvents powered) ++ parentTrace leave (afterProducts powered)
 
 theorem Invocation.execute {base : Val} {a : Authority} {s : Cpu} (c : Invocation base a s) :
-    ∃ (powered : Cpu) (child : Crypto.P256.ModPow.X86_64.Invocation (powerBase base)),
+    ∃ (powered : Cpu) (child : Crypto.Secp256k1.ModPow.X86_64.Invocation (powerBase base)),
       LinkedReplay (family base) a s (transcript s powered child.trace) (closeFrame (afterProducts powered)) ∧
       Result s (closeFrame (afterProducts powered)) c.inputPoint ∧ ThroughPower base s powered ∧
       ProductsComplete base a powered (afterProducts powered) ∧ child.cpu = powerEntry s ∧
-      Crypto.P256.ModPow.X86_64.initialExp child.cpu = exponent := by
+      Crypto.Secp256k1.ModPow.X86_64.initialExp child.cpu = exponent := by
   obtain ⟨powered, child, powerPath, phase, childCpu, exp⟩ := c.run_power
   have ready := c.product_resources phase powerPath
   have geometry := c.product_geometry phase
@@ -91,14 +91,17 @@ theorem Invocation.execute {base : Val} {a : Authority} {s : Cpu} (c : Invocatio
   have retBase : body.regs.get .rsp + 120#64 = (returnBuffer s).base := by rw [sp, BitVec.sub_add_cancel]; rfl
   have callInside : ∀ p, (callFrame powered).Contains p → (stackBuffer s).Contains p := by
     rw [phase.call_frame]
-    exact regionSlice_inside _ _ _ c.stackRead.extent (by change 128 + 56 ≤ 304; decide)
+    exact regionSlice_inside _ _ _ c.stackRead.extent (by change 160 + 56 ≤ 336; decide)
   have afterOriginal (p : Val) (safeStack : ¬(stackBuffer s).Contains p) (safeOut : ¬(outputBuffer s).Contains p) :
       body.mem.read p = s.mem.read p := by
-    have out (op : Operand) (hit : outputOperand op) : ¬(slotRegion powered op).Contains p := by
+    have out (op : Operand) (hit : outputOperand op) (d : op ≠ .decoded) : ¬(slotRegion powered op).Contains p := by
       rw [phase.slots]
-      exact fun reached => safeOut (output_inside c hit p reached)
-    exact (complete.outside p (fun inside => safeStack (callInside p inside)) (out .outputX trivial)
-      (out .outputY trivial)).trans (phase.outside p safeStack)
+      exact fun reached => safeOut (output_inside c hit d p reached)
+    have dec : ¬(slotRegion powered .decoded).Contains p := by
+      rw [phase.slots]
+      exact fun hit => safeStack (regionSlice_inside _ _ _ c.stackRead.extent (by change 280 + 32 ≤ 336; decide) p hit)
+    exact (complete.outside p (fun inside => safeStack (callInside p inside)) dec (out .outputX trivial (by intro e; cases e))
+      (out .outputY trivial (by intro e; cases e))).trans (phase.outside p safeStack)
   have ret : body.mem.readSize .q (body.regs.get .rsp + 120#64) = s.mem.readSize .q (returnBuffer s).base := by
     rw [retBase]
     have same := read_word_agree c.returns.extent (fun p inside =>
@@ -109,22 +112,26 @@ theorem Invocation.execute {base : Val} {a : Authority} {s : Cpu} (c : Invocatio
   have savedBaseEq : (savedArea s).base = savedBase s := by
     unfold savedArea stackBuffer savedBase
     rw [stackRegion_slice _ _ _ _ (by decide)]
-  have saveAddr : body.regs.get .rsp + 72#64 = (savedArea s).base := by
+  have saveAddr : body.regs.get .rsp + 96#64 = (savedArea s).base := by
     rw [savedBaseEq, sp]
     unfold savedBase
     bv_omega
   have saveFit : (savedArea s).Valid :=
-    regionSlice_valid _ _ _ c.stackRead.extent (by change 256 + 48 ≤ 304; decide)
+    regionSlice_valid _ _ _ c.stackRead.extent (by change 312 + 24 ≤ 336; decide)
   have saves (p : Val) (inside : (savedArea s).Contains p) : body.mem.read p = (openFrame s).mem.read p := by
-    have stack := regionSlice_inside _ _ _ c.stackRead.extent (by change 256 + 48 ≤ 304; decide) p inside
+    have stack := regionSlice_inside _ _ _ c.stackRead.extent (by change 312 + 24 ≤ 336; decide) p inside
     have noFrame : ¬(callFrame powered).Contains p := by
       rw [phase.call_frame]
-      exact fun overlap => regionSlices_disjoint (stackBuffer s) 128 56 256 48 c.stackRead.extent
-        (by decide) (by change 256 + 48 ≤ 304; decide) p ⟨overlap, inside⟩
-    have noOut (op : Operand) (hit : outputOperand op) : ¬(slotRegion powered op).Contains p := by
+      exact fun overlap => regionSlices_disjoint (stackBuffer s) 160 56 312 24 c.stackRead.extent
+        (by decide) (by change 312 + 24 ≤ 336; decide) p ⟨overlap, inside⟩
+    have noOut (op : Operand) (hit : outputOperand op) (d : op ≠ .decoded) : ¬(slotRegion powered op).Contains p := by
       rw [phase.slots]
-      exact fun overlap => c.stackOutput p ⟨stack, output_inside c hit p overlap⟩
-    exact (complete.outside p noFrame (noOut .outputX trivial) (noOut .outputY trivial)).trans (phase.saves p inside)
+      exact fun overlap => c.stackOutput p ⟨stack, output_inside c hit d p overlap⟩
+    have noDecoded : ¬(slotRegion powered .decoded).Contains p := by
+      rw [phase.slots]
+      exact fun overlap => regionSlices_disjoint (stackBuffer s) 280 32 312 24 c.stackRead.extent
+        (by decide) (by change 312 + 24 ≤ 336; decide) p ⟨overlap, inside⟩
+    exact (complete.outside p noFrame noDecoded (noOut .outputX trivial (by intro e; cases e)) (noOut .outputY trivial (by intro e; cases e))).trans (phase.saves p inside)
   have closed := close_frame_effect body complete.live retCanon
   have loaded := bodyPath.keeps_code (ready.access .parent) (ready.images .parent)
   obtain ⟨_, ending⟩ := path_replay frame_checked.2.2.2.2 complete.pc loaded
@@ -136,7 +143,7 @@ theorem Invocation.execute {base : Val} {a : Authority} {s : Cpu} (c : Invocatio
   have z : (readLimbs s.mem (zArea s).base).value = inputValue s 2 := rfl
   have full := (powerPath.append bodyPath).append (parent_linked ending)
   rw [parent_trace_exact ending] at full
-  refine ⟨powered, child, full, ⟨?_, closed.live.trans complete.live, ?_, closed.pc.trans ret, ?_, ?_⟩,
+  refine ⟨powered, child, full, ⟨?_, closed.status.trans complete.success, closed.live.trans complete.live, ?_, closed.pc.trans ret, ?_, ?_⟩,
     phase, complete, childCpu, exp⟩
   · have xa : slotAddress body .outputX = (outputBuffer s).base := complete.frame.address .outputX |>.trans phase.output
     have ya : slotAddress body .outputY = (outputBuffer s).base + 32#64 := by
@@ -154,11 +161,18 @@ theorem Invocation.execute {base : Val} {a : Authority} {s : Cpu} (c : Invocatio
     exact arithmetic
   · rw [closed.stack, sp]; bv_omega
   · intro i
-    rw [closed.registers, saveAddr]
-    have within : 8 * (5 - i.val) + 8 ≤ (savedArea s).bytes := by change _ ≤ 48; omega
-    rw [read_word_agree saveFit saves _ within, savedBaseEq, (open_frame_effect s c.live).memory]
-    rw [← frame_saved_memory .entry s]
-    exact frame_saved_word .entry s i
+    have low (j : Fin 3) : (closeFrame body).regs.get (savedReg j) = s.regs.get (savedReg j) := by
+      rw [closed.registers, saveAddr]
+      have within : 8 * (2 - j.val) + 8 ≤ (savedArea s).bytes := by change _ ≤ 24; omega
+      rw [read_word_agree saveFit saves _ within, savedBaseEq, (open_frame_effect s c.live).memory]
+      exact frame_saved_word s j
+    fin_cases i
+    · exact low 0
+    · exact low 1
+    · exact closed.r12.trans (complete.frame.r12.trans phase.r12)
+    · exact closed.r13.trans (complete.frame.r13.trans phase.r13)
+    · exact closed.r14.trans (complete.frame.r14.trans phase.r14)
+    · exact low 2
   · intro p hs ho
     rw [closed.memory]
     exact afterOriginal p hs ho

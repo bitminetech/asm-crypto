@@ -45,8 +45,8 @@ theorem embed_double {base : BitVec 64} {s t : State} {events}
       form live declared fetched ih
 
 theorem child_tables_agree (base : BitVec 64) :
-    doubleBase base + 0x958#64 = base + 0xf48#64 ∧
-    addBase base + 0xdd8#64 = base + 0xf48#64 := by
+    doubleBase base + 0x960#64 = base + 0xf50#64 ∧
+    addBase base + 0xde0#64 = base + 0xf50#64 := by
   simp [doubleBase, addBase, doubleTarget, addTarget, BitVec.add_assoc]
 
 end Crypto.P256.PointMul.ARM64

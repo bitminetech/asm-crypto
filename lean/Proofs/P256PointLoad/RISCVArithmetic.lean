@@ -50,7 +50,8 @@ private theorem child_memory {base : Addr} {c : Invocation base} {s : CPU}
     (apart : ¬(childScratch c.cpu).Contains p) :
     (fieldMemory op s).cells p = s.mem.cells p := by
   cases op
-  · exact Crypto.P256.ModMul.RISCV64.save_outside s layout.footprints.stack p (layout.scratch ▸ apart)
+  · have frame : Crypto.P256.ModMul.RISCV64.stackRegion s = childScratch c.cpu := layout.scratch
+    exact Crypto.P256.ModMul.RISCV64.save_outside s (frame ▸ child_valid c) p (frame ▸ apart)
   · rfl
   · rfl
 
@@ -99,23 +100,23 @@ theorem planned_call_observed {base : Addr} {c : Invocation base} {s : CPU} {tra
       Engine c out ∧ (workAt c.cpu).Holds out.mem (setSlot known (plan i).target (fieldValue (plan i).operation prime a b)) := by
   let callee := entered i s
   let op := operationAt i
-  let out := fieldRun op callee
+  let out := Crypto.Secp256k1.PointDouble.RISCV64.fieldRun op callee
   have entry := enter_call_effect i base s site
   have layout := child_layout engine i site
   have savedRegs := entered_preserves i s
-  have leftValue : (fieldRead callee 11).value = a ∧ a < prime := by
-    rw [fieldRead, show callee.mem = s.mem from entry.memory, show callee.reg 11 = _ from congrArg Region.base layout.left]
+  have leftValue : (fieldRead callee 10).value = a ∧ a < prime := by
+    rw [fieldRead, show callee.mem = s.mem from entry.memory, show callee.reg 10 = _ from congrArg Region.base layout.left]
     exact operand_value history slots _ left
-  have rightValue : (fieldRead callee 12).value = b ∧ b < prime := by
-    rw [fieldRead, show callee.mem = s.mem from entry.memory, show callee.reg 12 = _ from congrArg Region.base layout.right]
+  have rightValue : (fieldRead callee 11).value = b ∧ b < prime := by
+    rw [fieldRead, show callee.mem = s.mem from entry.memory, show callee.reg 11 = _ from congrArg Region.base layout.right]
     exact operand_value history slots _ right
-  have constants : callee.reg 13 = (tableAt base).base := entry.constants.trans engine.pool
-  have modulo : fieldRead callee 13 = primeWords := by
+  have constants : callee.reg 12 = (tableAt base).base := entry.constants.trans engine.pool
+  have modulo : fieldRead callee 12 = primeWords := by
     have stable := read_limbs_on c.tableValid history.keeps_table 0 (by change 32 ≤ 304; decide)
     rw [fieldRead, constants, show callee.mem = _ from entry.memory]
     rw [BitVec.add_zero] at stable
     exact stable.trans c.prime
-  have inverse : callee.mem.read64 (callee.reg 13 + 32#64) = 1#64 := by
+  have inverse : callee.mem.read64 (callee.reg 12 + 32#64) = 1#64 := by
     rw [constants, show callee.mem = _ from entry.memory]
     exact (read_word_on c.tableValid history.keeps_table 32 (by change 40 ≤ 304; decide)).trans c.inverse
   have linkAlign : (callee.reg 1).toNat % 2 = 0 := by
@@ -125,7 +126,7 @@ theorem planned_call_observed {base : Addr} {c : Invocation base} {s : CPU} {tra
     have start := c.codeAligned
     rw [BitVec.toNat_add]
     omega
-  have arithmetic : Operands op callee := by
+  have arithmetic : Crypto.Secp256k1.PointDouble.RISCV64.Operands op callee := by
     refine ⟨?_, ?_, linkAlign, fun _ => ⟨layout.footprints, ?_⟩⟩
     · rw [leftValue.1, modulo, prime_words_value]
       exact leftValue.2
@@ -137,7 +138,7 @@ theorem planned_call_observed {base : Addr} {c : Invocation base} {s : CPU} {tra
   have number := effect.value
   rw [operation_plan, modulo, prime_words_value, leftValue.1, rightValue.1] at number
   have write : out.mem = Crypto.P256.ModAdd.ARM64.writeLimbs (fieldMemory op callee) ((workAt c.cpu).slot (plan i).target).base answer := by
-    rw [← show callee.reg 10 = _ from congrArg Region.base layout.result]
+    rw [← show callee.reg 13 = _ from congrArg Region.base layout.result]
     exact effect.memory
   refine ⟨out, run, effect.pc.trans entry.link, ?_, ?_⟩
   · refine ⟨run.keeps_geometry engine.geometry, effect.input.trans (savedRegs.1.trans engine.input),

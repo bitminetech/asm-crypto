@@ -22,10 +22,10 @@ structure Entered (base : Addr) (i : CallIndex) (s t : CPU) : Prop where
   link : t.reg 1 = base + BitVec.ofNat 64 (callOffset i + 4)
   stack : t.reg 2 = s.reg 2
   memory : t.mem = s.mem
-  output : t.reg 10 = argumentAddress s (operation i).dst
-  lhs : t.reg 11 = argumentAddress s (operation i).left
-  rhs : t.reg 12 = argumentAddress s (operation i).right
-  modulus : t.reg 13 = s.reg 27
+  output : t.reg 13 = argumentAddress s (operation i).dst
+  lhs : t.reg 10 = argumentAddress s (operation i).left
+  rhs : t.reg 11 = argumentAddress s (operation i).right
+  modulus : t.reg 12 = s.reg 27
   parentOutput : t.reg 9 = s.reg 9
   parentCoefficient : t.reg 26 = s.reg 26
   parentModulus : t.reg 27 = s.reg 27
@@ -54,13 +54,13 @@ theorem entered_effect (base : Addr) (i : CallIndex) (s : CPU)
   · change (args.put 1 (args.pc + 4#64)).reg 2 = _
     simpa (config := {decide := true}) only [reg_put] using setup.stack
   · exact setup.memory
-  · change (args.put 1 (args.pc + 4#64)).reg 10 = _
-    simpa (config := {decide := true}) only [reg_put] using setup.output
-  · change (args.put 1 (args.pc + 4#64)).reg 11 = _
-    simpa (config := {decide := true}) only [reg_put] using setup.lhs
-  · change (args.put 1 (args.pc + 4#64)).reg 12 = _
-    simpa (config := {decide := true}) only [reg_put] using setup.rhs
   · change (args.put 1 (args.pc + 4#64)).reg 13 = _
+    simpa (config := {decide := true}) only [reg_put] using setup.output
+  · change (args.put 1 (args.pc + 4#64)).reg 10 = _
+    simpa (config := {decide := true}) only [reg_put] using setup.lhs
+  · change (args.put 1 (args.pc + 4#64)).reg 11 = _
+    simpa (config := {decide := true}) only [reg_put] using setup.rhs
+  · change (args.put 1 (args.pc + 4#64)).reg 12 = _
     simpa (config := {decide := true}) only [reg_put] using setup.modulus
   · change (args.put 1 (args.pc + 4#64)).reg 9 = _
     simpa (config := {decide := true}) only [reg_put] using setup.parentOutput
@@ -71,7 +71,7 @@ theorem entered_effect (base : Addr) (i : CallIndex) (s : CPU)
 
 private theorem argument_no_data (dst : Reg) (slot : Slot) (s : CPU) :
     ((argument dst slot).accesses s).drop 1 = [] := by
-  by_cases coefficient : slot.val = 10 <;> by_cases first : slot.val = 0 <;>
+  by_cases coefficient : slot.val = 9 <;> by_cases first : slot.val = 0 <;>
     simp [argument, coefficient, first, Crypto.P256.PointLoad.RISCV64.moveArgument,
       Crypto.P256.PointLoad.RISCV64.addressArgument, Crypto.Poly1305.RISCV64.scalar, Op.accesses,
       Crypto.ChaCha20.RISCV64.Op.accesses, Crypto.HMACSHA256.RISCV64.Op.accesses,

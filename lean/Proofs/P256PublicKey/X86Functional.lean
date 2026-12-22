@@ -5,7 +5,6 @@ namespace Crypto.P256.PublicKey.X86_64
 open X86
 open Crypto.Baseline (Authority)
 open Crypto.X86_64.Linked (LinkedReplay)
-open Crypto.P256.PointMul.X86_64 (restoreCode)
 
 set_option maxRecDepth 23000
 set_option maxHeartbeats 4000000

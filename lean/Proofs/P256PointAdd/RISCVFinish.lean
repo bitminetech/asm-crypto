@@ -45,11 +45,11 @@ theorem arithmetic_stack {base : Addr} {s t : CPU} (initial : CallerWords base s
 
 theorem output_source {base : Addr} {s t : CPU} (initial : CallerWords base s (loadPoint s))
     (run : CallSequence base (List.finRange 43) (loadPoint s) t) :
-    source copyOut t = regionSlice (reserved s) 384 96 := by
+    source copyOut t = regionSlice (reserved s) 224 96 := by
   unfold source copyOut reserved
   have stack : t.reg 2 = s.reg 2#5 - 560#64 := arithmetic_stack initial run
   rw [stack, Crypto.HMACSHA256.stackRegion_slice _ _ _ _ (by decide)]
-  change Region.mk (s.reg 2#5 - 560#64 + 352#64) 96 = Region.mk (s.reg 2#5 - 208#64) 96
+  change Region.mk (s.reg 2#5 - 560#64 + 192#64) 96 = Region.mk (s.reg 2#5 - 368#64) 96
   congr 1
   bv_omega
 
@@ -57,7 +57,7 @@ theorem output_destination {base : Addr} {s t : CPU} (initial : CallerWords base
     (run : CallSequence base (List.finRange 43) (loadPoint s) t) :
     destination copyOut t = outputBuffer s := by
   unfold destination copyOut outputBuffer
-  have addr : t.reg 9 = s.reg 10#5 := (call_registers run).2.trans initial.point
+  have addr : t.reg 9 = s.reg 12#5 := (call_registers run).2.trans initial.point
   rw [addr]
   simp
 
@@ -72,7 +72,7 @@ structure OutputGeometry (s t : CPU) : Prop where
 theorem output_geometry {base : Addr} {s t : CPU} (c : Invocation base s) (ready : CallerWords base s (loadPoint s))
     (run : CallSequence base (List.finRange 43) (loadPoint s) t) : OutputGeometry s t := by
   have savedInside := regionSlice_inside (reserved s) 480 104 c.stackWrite.valid (by change _ ≤ 592; decide)
-  have sourceInside := regionSlice_inside (reserved s) 384 96 c.stackWrite.valid (by change _ ≤ 592; decide)
+  have sourceInside := regionSlice_inside (reserved s) 224 96 c.stackWrite.valid (by change _ ≤ 592; decide)
   have swapped : (outputBuffer s).Disjoint (reserved s) := fun p h => c.stackOutput p ⟨h.2, h.1⟩
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩
   · rw [output_source ready run]
@@ -107,7 +107,7 @@ theorem output_grants {base : Addr} {s t : CPU} (c : Invocation base s) (ready :
     apply copy_grants
     · intro k fit
       rw [output_source ready run]
-      change (Access.read ((reserved s).base + BitVec.ofNat 64 384 + BitVec.ofNat 64 (8 * k)) .double).permitted _ = _
+      change (Access.read ((reserved s).base + BitVec.ofNat 64 224 + BitVec.ofNat 64 (8 * k)) .double).permitted _ = _
       rw [BitVec.add_assoc, ← BitVec.ofNat_add]
       exact read64_granted _ _ reads c.frame_aligned _ (by omega) (by change _ ≤ 592; omega)
     · intro k fit

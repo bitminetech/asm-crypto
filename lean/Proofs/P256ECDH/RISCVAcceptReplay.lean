@@ -89,7 +89,7 @@ def acceptedPair (s : CPU) [Prefix s] : Nat × Nat :=
   let q := PointMul.reference (inputValue s) (peerPoint s)
   PointAffine.reference ⟨q.x, q.y, q.z⟩
 
-def acceptedBound := PointMul.RISCV64.instructionBound + PointAffine.RISCV64.stepBound + 3000
+def acceptedBound := PointMul.RISCV64.instructionBound + PointAffine.RISCV64.stepBound + 3100
 
 theorem accepted_replay {base : Addr} {s : CPU} [Prefix s] (c : Invocation base s)
     (yes : valid (inputValue s) = true)

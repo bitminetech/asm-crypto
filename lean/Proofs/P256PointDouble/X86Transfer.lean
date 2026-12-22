@@ -12,7 +12,7 @@ open Crypto.P256.ModAdd (Words addLimbs subLimbs)
 open Crypto.P256.ModAdd.ARM64 (readLimbs writeLimbs)
 open Crypto.P256.PointLoad (kept_limbs read_written_limbs read_limbs_on)
 open Crypto.P256.PointLoad.ARM64 (FieldOp)
-open Crypto.P256.PointLoad.X86_64 (FieldEffect fieldRead fieldRun fieldMemory fieldCode mul_inputs)
+open Crypto.P256.PointLoad.X86_64 (fieldRead mul_inputs)
 open Crypto.P256.ModMul.X86_64 (scratchRegion linkRegion pushed_byte)
 open Crypto.X86_64 (byteView byteView_read64 byteView_write64)
 open Crypto.HMACSHA256.X86_64 (pushedMemory)
@@ -34,25 +34,6 @@ structure ChildStack (i : CallIndex) (s : Cpu) : Prop where
   savedValid : (operation i).kind = .mul → (scratchRegion (entered i s)).Valid
   savedSeparate : (operation i).kind = .mul → ∀ j : Slot,
     (scratchRegion (entered i s)).Disjoint (slotRegion s j)
-
-theorem keeps_coefficient (kind : FieldOp) (s : Cpu)
-    (inputs : fieldInputs kind s) (live : s.ms = none)
-    (returns : canonical (s.mem.readSize .q (s.regs.get .rsp)) = true) :
-    (fieldRun kind s).regs.get .r14 = s.regs.get .r14 := by
-  cases kind with
-  | add =>
-    obtain ⟨_, _, _, _, saved⟩ :=
-      Crypto.P256.ModAdd.X86_64.serial_effect s live inputs.modulusSeparate inputs.returnSeparate returns
-    exact saved .r14 (by decide +kernel)
-  | sub =>
-    obtain ⟨_, _, _, _, saved⟩ :=
-      Crypto.P256.ModSub.X86_64.serial_effect s live inputs.modulusSeparate inputs.returnSeparate returns
-    exact saved .r14 (by decide +kernel)
-  | mul =>
-    obtain ⟨frame, right, table⟩ := inputs
-    obtain ⟨_, result⟩ := Crypto.P256.ModMul.X86_64.native_result_with_frame s
-      (mul_inputs s frame live table right) frame.stack frame.result frame.stackResult returns
-    exact result.saved (4 : Fin 6)
 
 theorem shape_read (s : Cpu) (r : GPR) :
     fieldRead s r = readLimbs (byteView s.mem) (s.regs.get r) := by
@@ -112,22 +93,21 @@ theorem field_step {base : Val} {i : CallIndex} {s : Cpu} {words : Words}
     (entry : Entered base i s (entered i s)) (work : SlotGeometry s) (stack : ChildStack i s)
     (inputs : fieldInputs (operation i).kind (entered i s))
     (returns : canonical (base + BitVec.ofNat 64 (linkOffset i)) = true)
-    (modulus : (fieldRead (entered i s) .rcx).value = prime)
+    (modulus : (fieldRead (entered i s) .rdx).value = prime)
     (effect : FieldEffect (operation i).kind (entered i s) (performed i s) words) :
     values (performed i s) = step evalResidue (values s) (operation i) := by
   let a := entered i s
-  have inputLink : canonical (a.mem.readSize .q (a.regs.get .rsp)) = true := by rw [entry.link]; exact returns
   have coefficientAddress : (performed i s).regs.get .r14 = s.regs.get .r14 :=
-    (keeps_coefficient _ a inputs entry.live inputLink).trans entry.parentCoefficient
+    effect.coefficient.trans entry.parentCoefficient
   have slotStack : (performed i s).regs.get .rsp = s.regs.get .rsp := by
     rw [effect.stack, entry.stack]
     bv_omega
   have address (j : Slot) : argumentAddress (performed i s) j = argumentAddress s j := by
     simp only [argumentAddress, coefficientAddress, slotStack]
-  have left : (fieldRead (entered i s) .rsi).value = values s (operation i).left := by
+  have left : (fieldRead (entered i s) .rdi).value = values s (operation i).left := by
     rw [shape_read, entry.left]
     exact congrArg Words.value (call_keeps entry work stack _)
-  have right : (fieldRead (entered i s) .rdx).value = values s (operation i).right := by
+  have right : (fieldRead (entered i s) .rsi).value = values s (operation i).right := by
     rw [shape_read, entry.right]
     exact congrArg Words.value (call_keeps entry work stack _)
   have numeric : words.value = evalResidue (operation i).kind

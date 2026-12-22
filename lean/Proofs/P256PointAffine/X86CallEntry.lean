@@ -28,14 +28,17 @@ structure Entered (base : Val) (i : ProductIndex) (s t : Cpu) : Prop where
   stack : t.regs.get .rsp = s.regs.get .rsp - 8#64
   memory : t.mem = s.mem.writeSize .q (s.regs.get .rsp - 8#64) (base + BitVec.ofNat 64 (linkOffset i))
   link : t.mem.readSize .q (t.regs.get .rsp) = base + BitVec.ofNat 64 (linkOffset i)
-  output : t.regs.get .rdi = slotAddress s (product i).output
-  left : t.regs.get .rsi = slotAddress s (product i).left
-  right : t.regs.get .rdx = slotAddress s (product i).right
-  modulus : t.regs.get .rcx = s.regs.get .r15
+  output : t.regs.get .rcx = slotAddress s (product i).output
+  left : t.regs.get .rdi = slotAddress s (product i).left
+  right : t.regs.get .rsi = slotAddress s (product i).right
+  modulus : t.regs.get .rdx = s.regs.get .r15
   parentModulus : t.regs.get .r15 = s.regs.get .r15
   parentOutput : t.regs.get .rbx = s.regs.get .rbx
   parentInput : t.regs.get .rbp = s.regs.get .rbp
   live : t.ms = none
+  r12 : t.regs.get .r12 = s.regs.get .r12
+  r13 : t.regs.get .r13 = s.regs.get .r13
+  r14 : t.regs.get .r14 = s.regs.get .r14
 
 private theorem offsets (i : ProductIndex) :
     argumentOffset i + (((arguments (product i)).map Instr.len).sum) = callOffset i ∧
@@ -68,13 +71,16 @@ theorem entered_effect (base : Val) (i : ProductIndex) (s : Cpu) (live : s.ms = 
     rfl
   rw [shape]
   refine ⟨rfl, ?_, rfl, ?_,
-    (Regs.get_set_ne _ _ _ _ (by decide : GPR.rsp ≠ .rdi)).trans prep.output,
-    (Regs.get_set_ne _ _ _ _ (by decide : GPR.rsp ≠ .rsi)).trans prep.lhs,
-    (Regs.get_set_ne _ _ _ _ (by decide : GPR.rsp ≠ .rdx)).trans prep.rhs,
-    (Regs.get_set_ne _ _ _ _ (by decide : GPR.rsp ≠ .rcx)).trans prep.modulus,
+    (Regs.get_set_ne _ _ _ _ (by decide : GPR.rsp ≠ .rcx)).trans prep.output,
+    (Regs.get_set_ne _ _ _ _ (by decide : GPR.rsp ≠ .rdi)).trans prep.lhs,
+    (Regs.get_set_ne _ _ _ _ (by decide : GPR.rsp ≠ .rsi)).trans prep.rhs,
+    (Regs.get_set_ne _ _ _ _ (by decide : GPR.rsp ≠ .rdx)).trans prep.modulus,
     (Regs.get_set_ne _ _ _ _ (by decide : GPR.rsp ≠ .r15)).trans prep.parentModulus,
     (Regs.get_set_ne _ _ _ _ (by decide : GPR.rsp ≠ .rbx)).trans prep.parentOutput,
-    (Regs.get_set_ne _ _ _ _ (by decide : GPR.rsp ≠ .rbp)).trans prep.parentInput, prep.live⟩
+    (Regs.get_set_ne _ _ _ _ (by decide : GPR.rsp ≠ .rbp)).trans prep.parentInput, prep.live,
+    (Regs.get_set_ne _ _ _ _ (by decide : GPR.rsp ≠ .r12)).trans prep.r12,
+    (Regs.get_set_ne _ _ _ _ (by decide : GPR.rsp ≠ .r13)).trans prep.r13,
+    (Regs.get_set_ne _ _ _ _ (by decide : GPR.rsp ≠ .r14)).trans prep.r14⟩
   · change (args.regs.set .rsp (s.regs.get .rsp - 8#64)).get .rsp = _
     exact Regs.get_set_same _ _ _
   · change (s.mem.writeSize .q (s.regs.get .rsp - 8#64) _).readSize .q ((args.regs.set .rsp _).get .rsp) = _

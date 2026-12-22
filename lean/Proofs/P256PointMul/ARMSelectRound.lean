@@ -124,7 +124,7 @@ private theorem select_memory_outside {base : BitVec 64} {s : State} {bit : Bool
 
 structure Selected (base : BitVec 64) (s t : State) (i : Fin 256) : Prop where
   pc : t.pc = if 0 < i.val then base + 160#64 else base + 260#64
-  out : accumulator t = if (scalarValue s).testBit i.val then alternate s else accumulator s
+  out : accumulator t = if !(scalarValue s).testBit i.val then alternate s else accumulator s
   stack : t.sp = s.sp
   output : t.readReg64 .x19 = s.readReg64 .x19
   scalar : t.readReg64 .x20 = s.readReg64 .x20
@@ -165,7 +165,7 @@ theorem select_round {base : BitVec 64} {s : State} (w : Work base s) (scalar : 
   have input := scalar.read_word i
   have probe : Inspected s e i := inspect_effect s i counter input
   have mask : MaskView e m := mask_effect e
-  let bit := (scalarValue s).testBit i.val
+  let bit := !(scalarValue s).testBit i.val
   have maskValue : m.readReg64 .x10 = if bit then -1#64 else 0#64 := by rw [mask.mask, probe.value]; rfl
   have pathProbe := inspect_replay i pc (w.loaded .main) w.active counter input
   have epc : e.pc = base + 200#64 := by rw [probe.pc, pc, BitVec.add_assoc]; rfl

@@ -1,5 +1,5 @@
 import Proofs.P256PointAffine.X86ParentPath
-import Proofs.P256ModPow.X86LinkedFamily
+import Proofs.Secp256k1ModPow.X86LinkedFamily
 import Proofs.X86_64.LinkedExecution
 
 namespace Crypto.P256.PointAffine.X86_64
@@ -19,13 +19,13 @@ set_option maxHeartbeats 12000000
 
 inductive Image where
   | parent
-  | leaf (image : Crypto.P256.ModPow.X86_64.Image)
+  | leaf (image : Crypto.Secp256k1.ModPow.X86_64.Image)
 
 def powerBase (base : Val) : Val := base + BitVec.ofNat 64 powerOffset
 
 def multiplyBase (base : Val) : Val := base + BitVec.ofNat 64 multiplyOffset
 
-abbrev childFamily := Crypto.P256.ModPow.X86_64.familyAt
+abbrev childFamily := Crypto.Secp256k1.ModPow.X86_64.familyAt
 
 def Image.bytes : Image → List (Array UInt8)
   | .parent => image
@@ -42,7 +42,7 @@ def Image.decoder : Image → Array UInt8 → Option Instr
 inductive ImageForm : Image → Instr → Prop where
   | parent {i : Instr} (ok : Crypto.BlsFpNeg.X86_64.LocalForm i) : ImageForm .parent i
   | call (disp : Val) : ImageForm .parent ⟨.call (.rel disp), 5⟩
-  | leaf {child : Crypto.P256.ModPow.X86_64.Image} {i : Instr}
+  | leaf {child : Crypto.Secp256k1.ModPow.X86_64.Image} {i : Instr}
       (ok : (childFamily 0).form child i) : ImageForm (.leaf child) i
 
 def Image.observes : Image → Cpu → Instr → Option (List DataAccess)
@@ -142,7 +142,7 @@ theorem parent_linked {base : Val} {a : Authority} {s t : Cpu} {ops : List Instr
       ((local_observations form _).trans seen) grants later
 
 theorem linked_multiplier (base : Val) : (family base).address (.leaf .multiply) = multiplyBase base := by
-  change powerBase base + BitVec.ofNat 64 Crypto.P256.ModPow.X86_64.multiplierOffset = _
+  change powerBase base + BitVec.ofNat 64 Crypto.Secp256k1.ModPow.X86_64.multiplierOffset = _
   unfold powerBase multiplyBase
   rw [BitVec.add_assoc, ← BitVec.ofNat_add, nested_offset]
 

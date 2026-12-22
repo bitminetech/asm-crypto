@@ -20,7 +20,7 @@ set_option maxHeartbeats 11500000
 
 def workspace (s : Cpu) : Region := stackRegion (s.regs.get .rsp + 288#64) 856
 
-def tableAt (base : Val) : Region := ⟨base + 0x1418#64, 304⟩
+def tableAt (base : Val) : Region := ⟨base + 0x1338#64, 304⟩
 
 structure Work (base : Val) (a : Authority) (s : Cpu) : Prop where
   live : s.ms = none
@@ -35,7 +35,7 @@ structure Work (base : Val) (a : Authority) (s : Cpu) : Prop where
   coefficientWord : (readLimbs (byteView s.mem) ((tableAt base).base + 272#64)).value = PointAdd.coefficient.raw.val
   code : ∀ i, loaded ((family base).bytes i) ((family base).address i) s
   executable : ∀ i, CodeAuthority ((family base).bytes i) ((family base).address i) a
-  addr : ∀ n : Nat, n ≤ 0x1548 → canonical (base + BitVec.ofNat 64 n) = true
+  addr : ∀ n : Nat, n ≤ 0x1468 → canonical (base + BitVec.ofNat 64 n) = true
 
 private theorem workspace_base (s : Cpu) : (workspace s).base = s.regs.get .rsp - 568#64 := by
   change s.regs.get .rsp + 288#64 - 856#64 = _

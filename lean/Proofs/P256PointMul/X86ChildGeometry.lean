@@ -17,14 +17,18 @@ private theorem regs_aligned (sp : Val) (h : sp.toNat % 16 = 0) :
   decide
 
 def Child.spillOffset : Child → Nat
-  | .double => 128
+  | .double => 160
   | .add => 0
 
 def Child.spillBytes : Child → Nat
-  | .double => 432
+  | .double => 400
   | .add => 560
 
-def firstSlot (s : Cpu) : Region := regionSlice (workspace s) 568 96
+def Child.inputOff : Child → Nat
+  | .double => 0
+  | .add => 96
+
+def firstSlot (c : Child) (s : Cpu) : Region := regionSlice (workspace s) (568 + c.inputOff) 96
 
 def secondSlot (s : Cpu) : Region := regionSlice (workspace s) 760 96
 
@@ -38,14 +42,14 @@ def linkSlot (s : Cpu) : Region := regionSlice (workspace s) 560 8
 
 structure ChildGeometry (c : Child) (base : Val) (a : Authority) (s t : Cpu) : Prop where
   aligned : (t.regs.get .rsp).toNat % 16 = 8
-  input : Readable a (firstSlot s)
+  input : Readable a (firstSlot c s)
   second : Readable a (secondSlot s)
   output : Writable a (resultSlot c s)
   stackRead : Readable a (spillSlot c s)
   stackWrite : Writable a (spillSlot c s)
   ret : Readable a (linkSlot s)
   frameValid : (frameSlot c s).Valid
-  frameInput : (frameSlot c s).Disjoint (firstSlot s)
+  frameInput : (frameSlot c s).Disjoint (firstSlot c s)
   frameSecond : (frameSlot c s).Disjoint (secondSlot s)
   frameOutput : (frameSlot c s).Disjoint (resultSlot c s)
   frameTable : (frameSlot c s).Disjoint (tableAt base)
@@ -58,11 +62,11 @@ theorem Child.geometry {base : Val} {a : Authority} {s t : Cpu} (c : Child)
   have out (c : Child) : (568 + c.outOffset) + 96 ≤ 856 := by cases c <;> decide
   have order (c : Child) : c.spillOffset + (c.spillBytes + 8) ≤ 568 := by cases c <;> decide
   refine ⟨by rw [e.stack]; exact regs_aligned _ w.aligned,
-    read_slot w _ _ (by decide), read_slot w _ _ (by decide), write_slot w _ _ (out c),
+    read_slot w _ _ (by cases c <;> decide), read_slot w _ _ (by decide), write_slot w _ _ (out c),
     read_slot w _ _ (by have := fits c; omega), write_slot w _ _ (by have := fits c; omega),
     read_slot w _ _ (by decide), regionSlice_valid _ _ _ w.readable.valid (fits c),
     ?_, ?_, ?_, ?_, ?_, ?_⟩
-  · exact regionSlices_disjoint _ _ _ _ _ w.readable.valid (order c) (by change 568 + 96 ≤ 856; decide)
+  · exact regionSlices_disjoint _ _ _ _ _ w.readable.valid (by have := order c; omega) (by cases c <;> change _ ≤ 856 <;> decide)
   · exact regionSlices_disjoint _ _ _ _ _ w.readable.valid (by have := order c; omega) (by change 760 + 96 ≤ 856; decide)
   · exact regionSlices_disjoint _ _ _ _ _ w.readable.valid (by have := order c; omega) (out c)
   · exact disjoint_subsets w.apart (regionSlice_inside _ _ _ w.readable.valid (fits c)) (fun _ h => h)
@@ -71,19 +75,19 @@ theorem Child.geometry {base : Val} {a : Authority} {s t : Cpu} (c : Child)
     exact w.addr _ (by cases c <;> decide)
 
 theorem firstSlot_address {c : Child} {base : Val} {s t : Cpu} (e : ChildEntered c base s t) :
-    firstSlot s = ⟨t.regs.get .rsi, 96⟩ := by
+    firstSlot c s = ⟨t.regs.get .rdi, 96⟩ := by
   rw [firstSlot, slot, e.first]
-  congr 1
-  bv_omega
+  have off : BitVec.ofNat 64 c.inputOff = c.inOffset := by cases c <;> rfl
+  rw [BitVec.ofNat_add, ← BitVec.add_assoc, off, BitVec.sub_add_cancel]
 
 theorem secondSlot_address {base : Val} {s t : Cpu} (e : ChildEntered .add base s t) :
-    secondSlot s = ⟨t.regs.get .rdx, 96⟩ := by
+    secondSlot s = ⟨t.regs.get .rsi, 96⟩ := by
   rw [secondSlot, slot, e.second rfl]
   congr 1
   bv_omega
 
 theorem resultSlot_address {c : Child} {base : Val} {s t : Cpu} (e : ChildEntered c base s t) :
-    resultSlot c s = ⟨t.regs.get .rdi, 96⟩ := by
+    resultSlot c s = ⟨t.regs.get c.outReg, 96⟩ := by
   rw [resultSlot, slot, e.result, BitVec.ofNat_add, ← BitVec.add_assoc]
   congr 1
   bv_omega
@@ -98,8 +102,8 @@ theorem spillSlot_address {c : Child} {base : Val} {s t : Cpu} (e : ChildEntered
     spillSlot c s = stackRegion (t.regs.get .rsp) c.spillBytes := by
   rw [spillSlot, slot, stackRegion, e.stack]
   cases c
-  · change (⟨s.regs.get .rsp - 568#64 + 128#64, 432⟩ : Region) =
-      ⟨s.regs.get .rsp - 8#64 - 432#64, 432⟩
+  · change (⟨s.regs.get .rsp - 568#64 + 160#64, 400⟩ : Region) =
+      ⟨s.regs.get .rsp - 8#64 - 400#64, 400⟩
     congr 1
     bv_omega
   · change (⟨s.regs.get .rsp - 568#64 + 0#64, 560⟩ : Region) =

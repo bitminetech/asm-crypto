@@ -16,7 +16,7 @@ private theorem reject_pair {base : Addr} {a b : Invocation base} (same : SamePu
     (modelA : reference (bytesAt a.cpu.mem (inputAt a.cpu).base) = none)
     (modelB : reference (bytesAt b.cpu.mem (inputAt b.cpu).base) = none) :
     ∃ events outA outB, Native a a.cpu events outA ∧ Native b b.cpu events outB ∧
-      OrdinaryReturn a outA ∧ OrdinaryReturn b outB ∧ events.length ≤ 2700 := by
+      OrdinaryReturn a outA ∧ OrdinaryReturn b outB ∧ events.length ≤ 2800 := by
   obtain ⟨backA, returnedA⟩ := leave_observed engA pcA
   obtain ⟨backB, returnedB⟩ := leave_observed engB pcB
   have traced := leave_public (same.addresses engA engB (pcA.trans pcB.symm))
@@ -33,7 +33,7 @@ private theorem reject_pair {base : Addr} {a b : Invocation base} (same : SamePu
 theorem paired_bad_tag {base : Addr} {a b : Invocation base} (same : SamePublic a b)
     (tag : a.cpu.mem.read8 (inputAt a.cpu).base ≠ 4#8) :
     ∃ events outA outB, Native a a.cpu events outA ∧ Native b b.cpu events outB ∧
-      OrdinaryReturn a outA ∧ OrdinaryReturn b outB ∧ events.length ≤ 2700 := by
+      OrdinaryReturn a outA ∧ OrdinaryReturn b outB ∧ events.length ≤ 2800 := by
   obtain ⟨trace, left, right, engA, engB, pcA, site, count⟩ := start_pair same
   rw [if_neg tag] at pcA
   have modelA : reference (bytesAt a.cpu.mem (inputAt a.cpu).base) = none := by
@@ -48,7 +48,7 @@ theorem paired_bad_range {base : Addr} {a b : Invocation base} (same : SamePubli
     (ranges : ¬ (coordinateNumber a.cpu.mem (inputAt a.cpu).base false < prime ∧
       coordinateNumber a.cpu.mem (inputAt a.cpu).base true < prime)) :
     ∃ events outA outB, Native a a.cpu events outA ∧ Native b b.cpu events outB ∧
-      OrdinaryReturn a outA ∧ OrdinaryReturn b outB ∧ events.length ≤ 2700 := by
+      OrdinaryReturn a outA ∧ OrdinaryReturn b outB ∧ events.length ≤ 2800 := by
   obtain ⟨trace, initA, initB, engineA, engineB, pcA, pcSame, entryCount⟩ := start_pair same
   rw [if_pos tag] at pcA
   have pcB := pcSame.symm.trans pcA

@@ -26,15 +26,15 @@ structure CopyLayout where
   toOffset : Nat
   loadWidth : Nat → Nat
   storeWidth : Nat → Nat
-  notSource : fromReg ≠ .rax
-  notTarget : toReg ≠ .rax
+  notSource : fromReg ≠ .rcx
+  notTarget : toReg ≠ .rcx
 
 def copyIn : CopyLayout :=
-  ⟨.rsi, .rsp, 0, 0, (fun i => if i = 0 then 3 else 4), (fun i => if i = 0 then 4 else 5),
+  ⟨.rdi, .rsp, 0, 0, (fun i => if i = 0 then 3 else 4), (fun i => if i = 0 then 4 else 5),
     by decide, by decide⟩
 
 def copyOut : CopyLayout :=
-  ⟨.rsp, .rbx, 224, 0, (fun _ => 8), (fun i => if i = 0 then 3 else 4), by decide, by decide⟩
+  ⟨.rsp, .rbx, 192, 0, (fun _ => 8), (fun i => if i = 0 then 3 else 4), by decide, by decide⟩
 
 def source (shape : CopyLayout) (s : Cpu) : Region :=
   ⟨s.regs.get shape.fromReg + BitVec.ofNat 64 shape.fromOffset, 96⟩
@@ -54,7 +54,7 @@ theorem output_copy_shape : copies copyOut 12 = copyOutput := by decide +kernel
 structure Copied (shape : CopyLayout) (s t : Cpu) (n : Nat) : Prop where
   memory : byteView t.mem = writeWords (byteView s.mem) (destination shape s).base
     (fun i => (byteView s.mem).read64 ((source shape s).base + BitVec.ofNat 64 (8 * i))) n
-  registers : ∀ r : GPR, r ≠ .rax → t.regs.get r = s.regs.get r
+  registers : ∀ r : GPR, r ≠ .rcx → t.regs.get r = s.regs.get r
   pc : t.rip = s.rip + BitVec.ofNat 64 (((copies shape n).map Instr.len).sum)
   live : t.ms = none
 
@@ -63,7 +63,7 @@ theorem one_word (shape : CopyLayout) (s : Cpu) (i : Nat) (live : s.ms = none) :
       {s with
         mem := s.mem.writeSize .q ((destination shape s).base + BitVec.ofNat 64 (8 * i))
           (s.mem.readSize .q ((source shape s).base + BitVec.ofNat 64 (8 * i)))
-        regs := s.regs.set .rax (s.mem.readSize .q ((source shape s).base + BitVec.ofNat 64 (8 * i)))
+        regs := s.regs.set .rcx (s.mem.readSize .q ((source shape s).base + BitVec.ofNat 64 (8 * i)))
         rip := s.rip + BitVec.ofNat 64 (shape.loadWidth i + shape.storeWidth i)} := by
   simp only [copyAt, copyWord, execute, List.foldl_cons, List.foldl_nil]
   rw [step_mov_reg_mem _ _ _ live rfl]

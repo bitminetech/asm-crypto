@@ -18,9 +18,9 @@ set_option maxHeartbeats 9000000
 structure SameEntry (s t : State) : Prop where
   pc : s.pc = t.pc
   stack : s.sp = t.sp
-  input : s.readReg64 .x1 = t.readReg64 .x1
-  second : s.readReg64 .x2 = t.readReg64 .x2
-  output : s.readReg64 .x0 = t.readReg64 .x0
+  scalar : s.readReg64 .x1 = t.readReg64 .x1
+  point : s.readReg64 .x0 = t.readReg64 .x0
+  output : s.readReg64 .x2 = t.readReg64 .x2
   ret : s.readReg64 .lr = t.readReg64 .lr
 
 private theorem setup_events (s : State) :
@@ -68,7 +68,7 @@ private def copyFlow (kept : List (BitVec 5)) (code : List Arm64.Instr) : Public
     fixedRegisters (14#5 :: 13#5 :: kept) (code.drop 2)
 
 private def baseFlow : PublicFlow :=
-  copyFlow [2] (copyCoordinateIn 0) ++ copyFlow [2] (copyCoordinateIn 1) ++ copyFlow [2] (copyCoordinateIn 2)
+  copyFlow [0] (copyCoordinateIn 0) ++ copyFlow [0] (copyCoordinateIn 1) ++ copyFlow [0] (copyCoordinateIn 2)
 
 private def outputFlow : PublicFlow :=
   copyFlow [19] (copyCoordinateOut 0) ++ copyFlow [19] (copyCoordinateOut 1) ++
@@ -79,7 +79,7 @@ private def initializeFlow : PublicFlow :=
     fixedRegisters [28] (zeroCode 64 ++ setIndex)
 
 private theorem base_flow_checked :
-    operations baseFlow = copyBase ∧ checkedFlow [2] baseFlow = true ∧
+    operations baseFlow = copyBase ∧ checkedFlow [0] baseFlow = true ∧
       needsFlags (operations baseFlow) = false := by decide +kernel
 
 private theorem output_flow_checked :
@@ -116,7 +116,7 @@ theorem Invocation.entry_pair {base : BitVec 64} {s t : State} (cS : Invocation 
   have tCopy := read_input _ (cT.input_frame tOpen tPath)
   have openPC := sOpen.pc.trans tOpen.pc.symm
   have openSP := sOpen.stack.trans ((congrArg (fun v => v - 384#64) pub.stack).trans tOpen.stack.symm)
-  have openInput := sOpen.input.trans (pub.second.trans tOpen.input.symm)
+  have openInput := sOpen.input.trans (pub.point.trans tOpen.input.symm)
   have copies := paired_fixed baseFlow base_flow_checked openPC openSP openInput
     (sCopy.status.trans sOpen.live) (tCopy.status.trans tOpen.live)
   have copiedPC := sCopy.pc.trans ((congrArg (fun v => v + 72#64) openPC).trans tCopy.pc.symm)

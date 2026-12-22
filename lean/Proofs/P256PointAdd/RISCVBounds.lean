@@ -4,7 +4,6 @@ namespace Crypto.P256.PointAdd.RISCV64
 
 open Crypto.RISCV64 (CPU)
 open Crypto.Poly1305.RISCV64 (Op observations callerEnter callerLeave)
-open Crypto.P256.PointLoad.RISCV64 (fieldCode)
 
 set_option maxRecDepth 18000
 set_option maxHeartbeats 9000000

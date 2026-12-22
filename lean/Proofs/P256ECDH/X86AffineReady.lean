@@ -1,8 +1,7 @@
 import Proofs.P256ECDH.X86AffineRun
 
 namespace Crypto.P256.ECDH.X86_64
-
-open Crypto.P256.PublicKey (orderWords valid)
+open Crypto.P256.PublicKey (valid)
 
 open X86
 open Crypto.Baseline (Authority)
@@ -25,7 +24,7 @@ theorem affine_ready {base : Val} {a : Authority} {s t out : Cpu} {q : PointMul.
   have e := enter_affine c place yes mul
   have sp : out.regs.get .rsp = t.regs.get .rsp := by rw [result.stack, e.stack, BitVec.sub_add_cancel]
   have addr : (PointAffine.X86_64.outputBuffer (affineEntered t)).base = out.regs.get .rsp + 224#64 := by
-    change (affineEntered t).regs.get .rdi = _
+    change (affineEntered t).regs.get .rsi = _
     rw [e.result, sp]
     rfl
   have value := result.output.trans (affine_reference inv (affine_input c place yes mul))

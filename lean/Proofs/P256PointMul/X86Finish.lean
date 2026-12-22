@@ -28,12 +28,13 @@ structure Result (s t : Cpu) (p : Point) : Prop where
   pc : t.rip = s.mem.readSize .q (s.regs.get .rsp)
   registers : ∀ i : Fin 6, t.regs.get (savedReg i) = s.regs.get (savedReg i)
   live : t.ms = none
+  success : t.regs.get .rax = 0
   outside : ∀ p, ¬(frame s).Contains p → ¬(output s).Contains p → t.mem.read p = s.mem.read p
 
 theorem finish {base : Val} {a : Authority} {s initial mid : Cpu} {pre loop} (c : Invocation base a s)
     (entry : EntryFrame base a s initial pre) (path : LinkedReplay (family base) a initial loop mid)
     (stayed : LoopFrame initial mid) (w : Work base a mid) (point : Point) (raw : accumulator mid = residues point)
-    (pc : mid.rip = base + 378#64) (target : mid.regs.get .rbx = s.regs.get .rdi)
+    (pc : mid.rip = base + 378#64) (target : mid.regs.get .rbx = s.regs.get .rdx)
     (savedWords : ∀ i : Fin 6, initial.mem.readSize .q ((saved s).base + BitVec.ofNat 64 (savedOffset i)) =
       s.regs.get (savedReg i)) :
     LinkedReplay (family base) a mid (finishEvents mid) (returned mid) ∧ Result s (returned mid) point ∧
@@ -46,10 +47,10 @@ theorem finish {base : Val} {a : Authority} {s initial mid : Cpu} {pre loop} (c 
     change mid.regs.get .rsp + 0#64 = _
     exact BitVec.add_zero _
   have dst : destination copyOutputLayout mid = output s := by
-    change (⟨mid.regs.get .rbx + 0#64, 96⟩ : Region) = ⟨s.regs.get .rdi, 96⟩
+    change (⟨mid.regs.get .rbx + 0#64, 96⟩ : Region) = ⟨s.regs.get .rdx, 96⟩
     rw [target, BitVec.add_zero]
-  have src : source copyOutputLayout mid = firstSlot mid := by
-    have p : (firstSlot mid).base = mid.regs.get .rsp := by
+  have src : source copyOutputLayout mid = firstSlot .double mid := by
+    have p : (firstSlot .double mid).base = mid.regs.get .rsp := by
       rw [firstSlot, slot]
       change mid.regs.get .rsp - 568#64 + 568#64 = _
       exact BitVec.sub_add_cancel _ _
@@ -118,7 +119,7 @@ theorem finish {base : Val} {a : Authority} {s initial mid : Cpu} {pre loop} (c 
   have close := fragment_replay boundary_checked.2.2.2.2.2.2.2.2 outPC
     (next.keeps_code ⟨(w.executable .main).code, (w.executable .main).separate⟩ (w.code .main))
     (w.executable .main) (restore_grants c copied.live outSP) abi.live
-  refine ⟨next.append close, ⟨?_, abi.stack, abi.pc, abi.registers, abi.live, ?_⟩, outPC, outSP, copied.live⟩
+  refine ⟨next.append close, ⟨?_, abi.stack, abi.pc, abi.registers, abi.live, abi.success, ?_⟩, outPC, outSP, copied.live⟩
   · have addr : (destination copyOutputLayout out).base = (output s).base := by
       unfold destination
       rw [copied.registers _ (by decide)]

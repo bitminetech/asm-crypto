@@ -58,7 +58,7 @@ theorem execute_native {base : Addr} {s : CPU} (c : Invocation base s) (p : Poin
     ∃ mid rounds, Replay (imagesAt base) s ((entryEvents s ++ rounds) ++ finishEvents mid) (returned mid) ∧
       Result s (returned mid) (reference (readLimbs s.mem (exponent s).base).value p) ∧
       Rounds base (entered s) mid 256 rounds ∧ LoopFrame (entered s) mid ∧
-      mid.pc = base + 244#64 ∧ (stored mid).pc = base + 316#64 ∧
+      mid.pc = base + 242#64 ∧ (stored mid).pc = base + 314#64 ∧
       (stored mid).reg 2#5 = s.reg 2#5 - 400#64 := by
   obtain ⟨start, pc, index, refs, _⟩ := entered_boundary c
   obtain ⟨work, scalar, scalarEq⟩ := entered_work c
@@ -68,7 +68,7 @@ theorem execute_native {base : Addr} {s : CPU} (c : Invocation base s) (p : Poin
     ⟨work, scalar, scalarEq, basePoint, inf, index, pc⟩
   obtain ⟨mid, trace, run, ready, frame, rounds⟩ := execute_rounds c.geometry first (by decide)
   have target := frame.regs.output.trans refs.output
-  have tail := finish c start run frame ready.work _ ready.accumulatorRead ready.pc target (saved_before_rounds c)
+  have tail := finish c start run frame ready.work _ ready.accumulatorRead (rounds.success (by decide)) ready.pc target (saved_before_rounds c)
   exact ⟨mid, trace, (start.path.append run).append tail.1, tail.2.1, rounds, frame, ready.pc, tail.2.2⟩
 
 theorem native_bound {base : Addr} {s t : CPU} {events}

@@ -39,7 +39,7 @@ private theorem finish_result {base : Val} {c : Invocation base} {s out : Cpu}
 
 theorem paired {base : Val} {a b : Invocation base} (same : SamePublic a b) :
     ∃ events outA outB, LinkedReplay (family base) a.authority a.cpu events outA ∧ LinkedReplay (family base) b.authority b.cpu events outB ∧
-      OrdinaryReturn a outA ∧ OrdinaryReturn b outB ∧ events.length ≤ 2000 := by
+      OrdinaryReturn a outA ∧ OrdinaryReturn b outB ∧ events.length ≤ 2100 := by
   by_cases tag : a.cpu.mem.read (inputAt a.cpu).base = 4#8
   · by_cases good : coordinateNumber (byteView a.cpu.mem) (inputAt a.cpu).base false < prime ∧
         coordinateNumber (byteView a.cpu.mem) (inputAt a.cpu).base true < prime

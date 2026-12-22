@@ -11,7 +11,8 @@ from tempfile import TemporaryDirectory
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from check_arm64_artifacts import archive_object, require
+from check_arm64_artifacts import require
+from p256_profile_images import packages
 from check_bls_fp6_neg_linked_images import region, relink
 from check_kzg_fr_mul_linked_images import elf_executable_bytes
 from check_modular_add_linked_images import TARGETS, source_bytes
@@ -93,26 +94,20 @@ def inspect(path, platform, isa, nm, expected, layout, literals):
             "literal_sha256": literal_digests}
 
 
-def check(build, nm, root):
+def check(build, nm, root, *, all_profiles=False):
     children = {"crypto_p256_point_mul": "P256PointMulImage", "crypto_p256_point_affine": "P256PointAffineImage"}
     models = {symbol: (root / f"lean/Models/{model}.lean").read_text()
               for symbol, model in {ENTRY: "P256PublicKeyImage", **children}.items()}
     literals = scalar_and_generator(root)
-    multiplication = multiply_artifacts(build, nm, root)
-    affine = affine_artifacts(build, nm, root)
+    multiplication = multiply_artifacts(build, nm, root, all_profiles=all_profiles)
+    affine = affine_artifacts(build, nm, root, all_profiles=all_profiles)
     evidence = {}
     with TemporaryDirectory() as temporary:
         for isa, (namespace, _) in TARGETS.items():
             model = models[ENTRY].split(f"namespace Crypto.P256.PublicKeyImage.{namespace}\n", 1)[1]
             layout = model.split(f"end Crypto.P256.PublicKeyImage.{namespace}", 1)[0]
             expected = {symbol: source_bytes(text, namespace) for symbol, text in models.items()}
-            for platform in (("linux",) if isa == "riscv64" else ("linux", "macos", "windows")):
-                target = f"{platform}-{isa}"
-                package = build / target
-                library = package / "libasm-crypto.a"
-                archive = library.read_bytes()
-                obj = (package / "p256.o").read_bytes()
-                require(archive_object(archive, "p256.o") == obj, f"{target}: archive member differs")
+            for platform, target, library, archive, obj, runner in packages(build, isa, all_profiles):
                 export = "_" + ENTRY if platform == "macos" else ENTRY
                 probe = Path(temporary) / target
                 relink(isa, platform, library, probe, export, "ld.lld", "lld-link", "ld64.lld")
@@ -125,7 +120,6 @@ def check(build, nm, root):
                     "affine": affine[target],
                 }
                 if platform != "macos":
-                    runner = package / ("runner.exe" if platform == "windows" else "runner")
                     record["runner"] = {
                         **inspect(runner, platform, isa, nm, expected, layout, literals),
                         "executable_sha256": sha256(runner.read_bytes()),
@@ -138,5 +132,6 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--build", type=Path, default=ROOT / "build")
     parser.add_argument("--nm", default="llvm-nm")
+    parser.add_argument("--all-profiles", action="store_true", help="include accelerated archives and runners")
     args = parser.parse_args()
-    print(json.dumps(check(args.build, args.nm, ROOT), indent=2, sort_keys=True))
+    print(json.dumps(check(args.build, args.nm, ROOT, all_profiles=args.all_profiles), indent=2, sort_keys=True))

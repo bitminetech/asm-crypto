@@ -1,0 +1,66 @@
+import Proofs.P256Verify.RISCVKeepsText
+import Proofs.P256Verify.RISCVSailPath
+
+namespace Crypto.P256.Verify.RISCV64
+
+open Crypto.RISCV64 (CPU Addr Access MemorySchedule memoryEvent codeEnd image callerImage)
+open Crypto.RISCV64.SailPort
+open Crypto.Baseline (BorrowScope CallAccess)
+open Crypto.HMACSHA256.RISCV64
+open Crypto.Keccak256 (byteLength)
+open PointAdd.RISCV64 (fieldImage)
+set_option maxRecDepth 26000
+set_option maxHeartbeats 3600000
+
+open Crypto.RISCV64.Linked (Images Loaded)
+open Crypto.ARM64.Imported (read8_of_cell canExec_cells_eq caller_region_contains_offset)
+
+def Placed {I : Type} (imgs : Images I) (s : CPU) : Prop :=
+  ∀ r, ChunkCodePlacement (imgs.bytes r) (imgs.address r) s.mem
+
+def fieldAddr (base : Addr) (j : Fin 8) := base + destination (operation (scalarSite j))
+
+structure TextLayout (base : Addr) (s : CPU) : Prop where
+  loaded : ImagesLoaded base s
+  lift : Placed (LoadCode.imagesAt (liftBase base)) s
+  parent : Placed (program base) s
+  product : Placed (PointMul.RISCV64.imagesAt (base + destination .multiply)) s
+  inverse : Placed (PointAffine.RISCV64.imagesAt (base + destination .affine)) s
+  field : ∀ j, (∃ b, (scalarAt j).right = some b) →
+    Crypto.Keccak256.CodeLoaded (fun p => UInt8.ofBitVec (s.mem.read8 p)) (fieldAddr base j) (fieldImage (fieldKind j)) ∧
+    ChunkCodePlacement (fieldImage (fieldKind j)) (fieldAddr base j) s.mem
+  immutable : ∀ p, linkedText base p → ((s.mem.perm p).w && !(s.mem.perm p).x) = false
+
+variable {base : Addr} {s t u : CPU}
+
+private theorem retain {I : Type} {imgs : Images I} (code : Loaded imgs s.mem) (place : Placed imgs s)
+    (eq : ∀ p, padded imgs p → t.mem.cells p = s.mem.cells p) :
+    Loaded imgs t.mem ∧ Placed imgs t := by
+  have cells (r : I) (j : Nat) (h : j < byteLength (imgs.bytes r) + 2) := eq _ ⟨r,j,h,rfl⟩
+  refine ⟨⟨?_,?_⟩,?_⟩
+  · intro r i hi
+    exact (congrArg UInt8.ofBitVec (read8_of_cell _ (cells r i (by omega)))).trans (code.bytes r i hi)
+  · intro r i hi
+    simpa only [Arm64.Memory.perm,cells r i (by omega)] using code.readOnly r i hi
+  · intro r
+    exact ⟨(place r).window,(canExec_cells_eq _ _ _ _ (cells r)).trans (place r).executable,(place r).packed⟩
+
+theorem TextLayout.after (h : TextLayout base s) (pres : KeepsText (borrowScope base u) s t) :
+    TextLayout base t := by
+  have eq (p) (hp : linkedText base p) := pres p (.inl (.inl hp)) (h.immutable p hp)
+  obtain ⟨i,j'⟩ := retain (t := t) h.loaded.lift h.lift (fun p hp => eq p (.inl hp))
+  obtain ⟨a,b⟩ := retain (t := t) h.loaded.parent h.parent (fun p hp => eq p (.inr (.inl hp)))
+  obtain ⟨c,d⟩ := retain (t := t) h.loaded.product h.product (fun p hp => eq p (.inr (.inr (.inl hp))))
+  obtain ⟨e,f⟩ := retain (t := t) h.loaded.inverse h.inverse (fun p hp => eq p (.inr (.inr (.inr (.inl hp)))))
+  refine ⟨⟨i,a,c,e⟩,j',b,d,f,?_,?_⟩
+  · intro j active
+    obtain ⟨code,place⟩ := h.field j active
+    have cells (i : Nat) (hi : i < byteLength (fieldImage (fieldKind j)) + 2) :=
+      eq (fieldAddr base j + BitVec.ofNat 64 i) (.inr (.inr (.inr (.inr ⟨j,active,i,hi,rfl⟩))))
+    refine ⟨?_,place.window,(canExec_cells_eq _ _ _ _ cells).trans place.executable,place.packed⟩
+    intro i hi
+    exact (congrArg UInt8.ofBitVec (read8_of_cell _ (cells i (by omega)))).trans (code i hi)
+  · intro p hp
+    simpa only [Arm64.Memory.perm,eq p hp] using h.immutable p hp
+
+end Crypto.P256.Verify.RISCV64

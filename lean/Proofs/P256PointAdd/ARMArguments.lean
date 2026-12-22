@@ -18,10 +18,10 @@ def argumentAddress (s : State) (slot : Slot) : BitVec 64 :=
   else s.sp + (BitVec.ofNat 12 (32 * slot.val)).zeroExtend 64
 
 structure Prepared (op : Operation) (s t : State) : Prop where
-  output : t.readReg64 .x0 = argumentAddress s op.dst
-  left : t.readReg64 .x1 = argumentAddress s op.left
-  right : t.readReg64 .x2 = argumentAddress s op.right
-  modulus : t.readReg64 .x3 = s.readReg64 .x28
+  output : t.readReg64 .x3 = argumentAddress s op.dst
+  left : t.readReg64 .x0 = argumentAddress s op.left
+  right : t.readReg64 .x1 = argumentAddress s op.right
+  modulus : t.readReg64 .x2 = s.readReg64 .x28
   parentOutput : t.readReg64 .x19 = s.readReg64 .x19
   parentCoefficient : t.readReg64 .x27 = s.readReg64 .x27
   parentModulus : t.readReg64 .x28 = s.readReg64 .x28

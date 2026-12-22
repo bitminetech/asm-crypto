@@ -10,7 +10,7 @@ def wordOffset (i : Nat) : BitVec 64 := BitVec.ofNat 64 (8 * i)
 
 def maskCode : List Instr :=
   [.logicalImm .W64 .AND .x10 .x10 1,
-   .addSubShift .W64 .SUB .x10 .xzr .x10 .LSL 0,
+   .addSubImm .W64 .SUB .x10 .x10 1 false,
    .moveWide .W64 .MOVZ .x9 0 0,
    .addSubImm .W64 .ADD .x11 .sp 96 false]
 
@@ -31,7 +31,7 @@ theorem select_slices :
   by decide +kernel
 
 structure MaskView (s out : State) : Prop where
-  mask : out.readReg64 .x10 = if (s.readReg64 .x10).getLsbD 0 then -1#64 else 0#64
+  mask : out.readReg64 .x10 = if !(s.readReg64 .x10).getLsbD 0 then -1#64 else 0#64
   cursor : out.readReg64 .x9 = 0#64
   alternate : out.readReg64 .x11 = s.sp + 96#64
   index : out.readReg64 .x21 = s.readReg64 .x21
@@ -44,7 +44,7 @@ structure MaskView (s out : State) : Prop where
   pc : out.pc = s.pc + 16#64
 
 private theorem mask_bit (x : BitVec 64) :
-    0#64 - (x &&& 1#64) = if x.getLsbD 0 then -1#64 else 0#64 := by
+    (x &&& 1#64) - 1#64 = if !x.getLsbD 0 then -1#64 else 0#64 := by
   rw [BitVec.and_one_eq_setWidth_ofBool_getLsbD]
   cases x.getLsbD 0 <;> decide +kernel
 
@@ -55,7 +55,8 @@ theorem mask_effect (s : State) : MaskView s (runDecoded maskCode s) := by
     execMoveWide, evalAddSub, shiftVal, shift64, State.readReg, State.readReg64,
     State.writeReg, State.writeReg64, State.advancePC, RegFile.read, RegFile.write,
     BitVec.add_assoc, addWithCarry64_add, Crypto.ARM64.Imported.addWithCarry64_sub]
-  simpa using mask_bit (s.regs.regs 10#5)
+  simpa using (Crypto.ARM64.Imported.addWithCarry64_sub (s.regs.regs 10#5 &&& 1#64) 1#64).trans
+    (mask_bit (s.regs.regs 10#5))
 
 def selectAddress (s : State) := s.sp + s.readReg64 .x9
 

@@ -17,9 +17,9 @@ set_option maxHeartbeats 9000000
 structure SameEntry (s t : State) : Prop where
   pc : s.pc = t.pc
   stack : s.sp = t.sp
-  input : s.readReg64 .x1 = t.readReg64 .x1
-  second : s.readReg64 .x2 = t.readReg64 .x2
-  output : s.readReg64 .x0 = t.readReg64 .x0
+  input : s.readReg64 .x0 = t.readReg64 .x0
+  second : s.readReg64 .x1 = t.readReg64 .x1
+  output : s.readReg64 .x2 = t.readReg64 .x2
   ret : s.readReg64 .lr = t.readReg64 .lr
 
 private theorem setup_events (s : State) :
@@ -65,7 +65,7 @@ private def copyFlow (kept : List (BitVec 5)) (code : List Arm64.Instr) : Public
   [(code[0]!, 13#5 :: kept), (code[1]!, 14#5 :: 13#5 :: kept)] ++
     fixedRegisters (14#5 :: 13#5 :: kept) (code.drop 2)
 
-private def inputRegs : List (BitVec 5) := [1, 2]
+private def inputRegs : List (BitVec 5) := [0, 1]
 private def outputRegs : List (BitVec 5) := [19]
 
 private def inputFlow : PublicFlow :=
@@ -86,7 +86,7 @@ private theorem output_flow_checked :
       needsFlags (operations outputFlow) = false := by decide +kernel
 
 theorem input_trace_public {s t : State} (pc : s.pc = t.pc) (stack : s.sp = t.sp)
-    (input : s.readReg64 .x1 = t.readReg64 .x1) (second : s.readReg64 .x2 = t.readReg64 .x2)
+    (input : s.readReg64 .x0 = t.readReg64 .x0) (second : s.readReg64 .x1 = t.readReg64 .x1)
     (liveS : (runDecoded copyInput s).status = .Running) (liveT : (runDecoded copyInput t).status = .Running) :
     decodedEvents copyInput s = decodedEvents copyInput t := by
   have registers : PublicRegisters inputRegs s t := by

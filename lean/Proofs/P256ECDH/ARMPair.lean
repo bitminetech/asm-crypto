@@ -17,7 +17,7 @@ set_option maxRecDepth 24000
 
 theorem validated {base : BitVec 64} {s : State} (c : Initial base s)
     (p : Placement base s) (l : LoaderTable base s) :
-    ∃ t events, LinkedExecution (imagesAt base) s events t ∧ PeerResult base s t ∧ events.length ≤ 2215 := by
+    ∃ t events, LinkedExecution (imagesAt base) s events t ∧ PeerResult base s t ∧ events.length ≤ 2315 := by
   obtain ⟨a,ha⟩ := resources c p l
   obtain ⟨events,u,path,ru,bound⟩ := serial (clipped a)
   obtain ⟨x,px,rx,_,_⟩ := after_loader c a ha path ru

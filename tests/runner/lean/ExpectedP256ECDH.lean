@@ -37,7 +37,7 @@ example : Stateless.Equal p256_ecdh.requirements := p256_ecdh.equal
 example {base} (c : Call base) :
     (peerInput c.cpu).bytes = 65 ∧ (input c.cpu).bytes = 32 ∧ (output c.cpu).bytes = 32 ∧
     (frame c.cpu).base = c.cpu.sp - 1312#64 ∧ (frame c.cpu).bytes = 1312 ∧
-    specification.stepBound c = 4580000 := ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
+    specification.stepBound c = 4710000 := ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
 
 example {base} (c : Call base) (out : Arm64.State) (r : specification.result c out) :
     out.readReg64 .x0 = code (agreement (PointLoad.bytesAt c.cpu.mem (c.cpu.readReg64 .x0))

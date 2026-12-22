@@ -11,10 +11,10 @@ set_option maxRecDepth 14000
 set_option maxHeartbeats 3800000
 
 def mulArguments : List Op :=
-  [scalar (.addi 10 2 128) 2, scalar (.add 11 0 2) 2, scalar (.addi 12 2 32) 2]
+  [scalar (.addi 10 2 32) 2, scalar (.add 11 0 2) 2, scalar (.addi 12 2 128) 2]
 
 def affineArguments : List Op :=
-  [scalar (.addi 10 2 224) 2, scalar (.addi 11 2 128) 2]
+  [scalar (.addi 10 2 128) 2, scalar (.addi 11 2 224) 2]
 
 def callMul : Op := .core (aesCall (BitVec.ofNat 64 (mulTarget - mulSite)))
 def callAffine : Op := .core (aesCall (BitVec.ofNat 64 (affineTarget - affineSite)))
@@ -26,9 +26,9 @@ theorem child_call_images :
 structure MulEntry (base : Addr) (s t : CPU) : Prop where
   pc : t.pc = mulBase base
   link : t.reg 1#5 = base + 460#64
-  output : t.reg 10#5 = s.reg 2#5 + 128#64
+  output : t.reg 12#5 = s.reg 2#5 + 128#64
   scalar : t.reg 11#5 = s.reg 2#5
-  generator : t.reg 12#5 = s.reg 2#5 + 32#64
+  generator : t.reg 10#5 = s.reg 2#5 + 32#64
   stack : t.reg 2#5 = s.reg 2#5
   memory : t.mem = s.mem
 
@@ -44,8 +44,8 @@ theorem enter_mul {base : Addr} {s : CPU} (pc : s.pc = base + 450#64) :
 structure AffineEntry (base : Addr) (s t : CPU) : Prop where
   pc : t.pc = affineBase base
   link : t.reg 1#5 = base + 468#64
-  output : t.reg 10#5 = s.reg 2#5 + 224#64
-  point : t.reg 11#5 = s.reg 2#5 + 128#64
+  output : t.reg 11#5 = s.reg 2#5 + 224#64
+  point : t.reg 10#5 = s.reg 2#5 + 128#64
   stack : t.reg 2#5 = s.reg 2#5
   memory : t.mem = s.mem
 

@@ -2,8 +2,9 @@ import Proofs.P256PointAdd.X86Invoke
 
 namespace Crypto.P256.PointAdd.X86_64
 
-open X86
 open EthLib.Cryptography.Secp256r1 (Montgomery)
+
+open X86
 open Crypto.Baseline (Authority)
 open Crypto.X86_64.Linked (LinkedReplay)
 open Crypto.P256.PointLoad.X86_64 (scalar_access)
@@ -84,15 +85,15 @@ theorem parent_public {off : Nat} {ops : List Instr} {s t : Cpu} (checked : chec
 
 structure SamePublic (s t : Cpu) : Prop where
   stack : s.regs.get .rsp = t.regs.get .rsp
-  input : s.regs.get .rsi = t.regs.get .rsi
-  second : s.regs.get .rdx = t.regs.get .rdx
-  output : s.regs.get .rdi = t.regs.get .rdi
+  input : s.regs.get .rdi = t.regs.get .rdi
+  second : s.regs.get .rsi = t.regs.get .rsi
+  output : s.regs.get .rdx = t.regs.get .rdx
   returnAddress : s.mem.readSize .q (s.regs.get .rsp) = t.mem.readSize .q (t.regs.get .rsp)
 
 theorem execute_pair {base : Val} {a b : Authority} (s t : Cpu) (p₁ p₂ q₁ q₂ : Point Montgomery)
     (c : Invocation base a s) (d : Invocation base b t) (same : SamePublic s t)
-    (rawA : pointAt s (s.regs.get .rsi) = residues p₁) (secondA : pointAt s (s.regs.get .rdx) = residues p₂)
-    (rawB : pointAt t (t.regs.get .rsi) = residues q₁) (secondB : pointAt t (t.regs.get .rdx) = residues q₂) :
+    (rawA : pointAt s (s.regs.get .rdi) = residues p₁) (secondA : pointAt s (s.regs.get .rsi) = residues p₂)
+    (rawB : pointAt t (t.regs.get .rdi) = residues q₁) (secondB : pointAt t (t.regs.get .rsi) = residues q₂) :
     ∃ doneS doneT events, LinkedReplay (family base) a s events doneS ∧ LinkedReplay (family base) b t events doneT ∧
       Result s doneS p₁ p₂ ∧ Result t doneT q₁ q₂ := by
   obtain ⟨outA, grantsA, arithA, atOutputA, liveA, pathA, resultA⟩ := execute_invocation s p₁ p₂ c rawA secondA
@@ -117,11 +118,11 @@ theorem execute_pair {base : Val} {a b : Authority} (s t : Cpu) (p₁ p₂ q₁ 
     have sameSecond : secondRegion s = secondRegion t := by unfold secondRegion; rw [same.second]
     have sameStack : reserved s = reserved t := by unfold reserved; rw [same.stack]
     have one : dataEvents copyFirst (openFrame s) = dataEvents copyFirst (openFrame t) := by
-      rw [← input_copy_shape, copy_data _ _ _ openA.live, copy_data _ _ _ openB.live,
+      rw [← input_copy_shape, RCX.copy_data _ _ _ openA.live, RCX.copy_data _ _ _ openB.live,
         input_source s c.live, input_source t d.live, input_destination s c.live, input_destination t d.live,
         sameInput, sameStack]
     have two : dataEvents copySecond (loadFirst s) = dataEvents copySecond (loadFirst t) := by
-      rw [← second_copy_shape, copy_data _ _ _ startA.copy.first.live, copy_data _ _ _ startB.copy.first.live,
+      rw [← second_copy_shape, RCX.copy_data _ _ _ startA.copy.first.live, RCX.copy_data _ _ _ startB.copy.first.live,
         startA.copy.secondSource, startB.copy.secondSource, startA.copy.secondDestination,
         startB.copy.secondDestination, second_source s c.live, second_source t d.live,
         second_destination s c.live, second_destination t d.live, sameSecond, sameStack]
@@ -134,17 +135,17 @@ theorem execute_pair {base : Val} {a b : Authority} (s t : Cpu) (p₁ p₂ q₁ 
   have bodyTrace := arithmetic_trace_public publicFrame grantsA grantsB arithA arithB
   have geomA := output_geometry c startA.view arithA
   have geomB := output_geometry d startB.view arithB
-  have storeA : Copied copyOut outA (storePoint outA) 12 := by
+  have storeA : RCX.Copied copyOut outA (storePoint outA) 12 := by
     unfold storePoint
     rw [← output_copy_shape]
-    exact copy_prefix _ _ _ (by decide) liveA geomA.validSource geomA.validDest geomA.apart
-  have storeB : Copied copyOut outB (storePoint outB) 12 := by
+    exact RCX.copy_prefix _ _ _ (by decide) liveA geomA.validSource geomA.validDest geomA.apart
+  have storeB : RCX.Copied copyOut outB (storePoint outB) 12 := by
     unfold storePoint
     rw [← output_copy_shape]
-    exact copy_prefix _ _ _ (by decide) liveB geomB.validSource geomB.validDest geomB.apart
+    exact RCX.copy_prefix _ _ _ (by decide) liveB geomB.validSource geomB.validDest geomB.apart
   have outputTrace : parentTrace copyOutput outA = parentTrace copyOutput outB := by
     apply parent_public wrapper_checked.2.2.1 (atOutputA.trans atOutputB.symm) storeA.live storeB.live
-    rw [← output_copy_shape, copy_data _ _ _ liveA, copy_data _ _ _ liveB,
+    rw [← output_copy_shape, RCX.copy_data _ _ _ liveA, RCX.copy_data _ _ _ liveB,
       output_source startA.view arithA, output_source startB.view arithB,
       output_destination startA.view arithA, output_destination startB.view arithB]
     have sameOutput : outputBuffer s = outputBuffer t := by unfold outputBuffer; rw [same.output]

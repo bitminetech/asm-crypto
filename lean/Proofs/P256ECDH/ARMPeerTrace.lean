@@ -109,17 +109,17 @@ theorem after_loader {base : BitVec 64} {s : State} (c : Initial base s)
   exact ⟨t,full,ready,res.restored.pc.trans (load_started c).link,
     res.restored.stack.trans (load_started c).stack⟩
 
-theorem peer_bound {events : List InstructionObservation} (n : events.length ≤ 2200) (s t : State) :
-    (peerEvents s events t).length ≤ 2215 := by
+theorem peer_bound {events : List InstructionObservation} (n : events.length ≤ 2300) (s t : State) :
+    (peerEvents s events t).length ≤ 2315 := by
   simp only [peerEvents,startEvents,List.length_append,decodedEvents_length,List.length_singleton]
-  change 8 + 5 + 1 + events.length + 1 ≤ 2215
+  change 8 + 5 + 1 + events.length + 1 ≤ 2315
   omega
 
 theorem validated_pair {base : BitVec 64} {s t : State} (cs : Initial base s) (ct : Initial base t)
     (ps : Placement base s) (pt : Placement base t) (ls : LoaderTable base s) (lt : LoaderTable base t)
     (same : PublicInputs s t) :
     ∃ x y events, LinkedExecution (imagesAt base) s events x ∧ LinkedExecution (imagesAt base) t events y ∧
-      PeerResult base s x ∧ PeerResult base t y ∧ events.length ≤ 2215 := by
+      PeerResult base s x ∧ PeerResult base t y ∧ events.length ≤ 2315 := by
   obtain ⟨a,ha⟩ := resources cs ps ls
   obtain ⟨b,hb⟩ := resources ct pt lt
   obtain ⟨pub,link⟩ := load_pair cs ct same a b ha hb

@@ -10,7 +10,7 @@ open Crypto.BlsFp6Mul.RISCV64 (view)
 set_option maxRecDepth 18000
 set_option maxHeartbeats 6000000
 
-def counterPC (base : Addr) (n : Nat) : Addr := base + if n = 0 then 244#64 else 156#64
+def counterPC (base : Addr) (n : Nat) : Addr := base + if n = 0 then 242#64 else 156#64
 
 structure LoopState (base : Addr) (s : CPU) (scalar : Nat) (point current : Point)
     (remaining : Nat) : Prop where
@@ -93,30 +93,29 @@ theorem LoopState.cycle {base : Addr} {s : CPU} {scalar : Nat} {point acc : Poin
   have work := aWork.after_replay sp selected.frame.stack
     (fun p tbl => sFrame.outside p (fun hit => aWork.apart p ⟨hit, tbl⟩))
   have prev : scalarValue a = scalar := aVal.trans (dVal.trans ready.scalarRead)
-  have dKept : accumulator a = accumulator d := by
-    unfold accumulator
+  have dKept : alternate a = alternate d := by
+    unfold alternate
     rw [ar.stack]
-    have addr : (pointSlot d 0).base = d.reg 2#5 := by simpa only [BitVec.add_zero] using pointSlot_base d 0
+    have addr : (pointSlot d 96).base = d.reg 2#5 + 96#64 := pointSlot_base d 96
     rw [← addr]
-    apply point_stable (read_slot dWork 592 96 (by decide)).valid rfl
+    apply point_stable (read_slot dWork 688 96 (by decide)).valid rfl
     intro p here
-    have nested : (nestedArea d).Disjoint (pointSlot d 0) := by
+    have nested : (nestedArea d).Disjoint (pointSlot d 96) := by
       rw [nested_slot]
-      exact Crypto.HMACSHA256.regionSlices_disjoint _ 0 592 592 96 dWork.readable.valid
-        (by decide) (by change 688 ≤ 880; decide)
+      exact Crypto.HMACSHA256.regionSlices_disjoint _ 0 592 688 96 dWork.readable.valid
+        (by decide) (by change 784 ≤ 880; decide)
     have out : (pointSlot d 0).Disjoint (pointSlot d 96) :=
       Crypto.HMACSHA256.regionSlices_disjoint _ 592 96 688 96 dWork.readable.valid
         (by decide) (by change 784 ≤ 880; decide)
-    exact ar.outside p (fun hit => nested p ⟨hit, here⟩) (fun hit => out p ⟨here, returned_slot d .add ▸ hit⟩)
+    exact ar.outside p (fun hit => nested p ⟨hit, here⟩) (fun hit => out p ⟨returned_slot d .add ▸ hit, here⟩)
   refine ⟨selectRound a, _, (dp.append ap).append sp, ⟨work, tScalar, tVal.trans prev,
     (selected.keeps_base aWork).trans ((ar.keeps_base dWork).trans dBase), ?_, ?_, ?_⟩,
     (dFrame.trans aFrame).trans sFrame, ⟨ready.work, ready.scalarInput, bound, pc, index, ?_⟩⟩
   · rw [selected.value, prev, aout, dKept, dout]
-    unfold round
-    split <;> rfl
+    cases b : scalar.testBit n <;> simp [round, b, bit]
   · exact selected.counter.trans (congrArg (· - 1#64) aIndex)
   · rw [selected.pc]
-    change (if 0 < n then base + 156#64 else base + 244#64) = _
+    change (if 0 < n then base + 156#64 else base + 242#64) = _
     by_cases zero : n = 0
     · simp [zero, counterPC]
     · simp [counterPC, zero, Nat.pos_of_ne_zero zero]

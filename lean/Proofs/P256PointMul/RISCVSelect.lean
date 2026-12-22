@@ -88,7 +88,7 @@ theorem select_grants (s : CPU)
     Crypto.RISCV64.CPU.reg, selectAddress, selectOther, left, right, write] using
     And.intro left (And.intro right write)
 
-theorem select_replay {base : Addr} {s : CPU} (w : Work base s) (pc : s.pc = base + 200#64)
+theorem select_replay {base : Addr} {s : CPU} (w : Work base s) (pc : s.pc = base + 198#64)
     (left : (Access.read (selectAddress s) .double).permitted s.mem = true)
     (right : (Access.read (selectOther s) .double).permitted s.mem = true)
     (write : (Access.write (selectAddress s) .double).permitted s.mem = true) :

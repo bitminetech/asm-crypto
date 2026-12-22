@@ -68,7 +68,7 @@ theorem narrow_double {base : Addr} {s : CPU} (c : PointDouble.RISCV64.Invocatio
     read_view c.input (fun _ h => .inl (.inl h)), write_view c.output (fun _ h => .inr h),
     read_view c.stackRead (fun _ h => .inr (.inl h)), write_view c.stackWrite (fun _ h => .inl h),
     read_view c.tableRead (fun _ h => .inl (.inr (.inl h))),
-    c.stackInput, c.stackOutput, c.stackTable, c.outputTable, ?_, ?_, ?_, loaded_view c.parentImage,
+    c.separate, c.stackInput, c.stackOutput, c.stackTable, c.outputTable, ?_, ?_, ?_, loaded_view c.parentImage,
     code_view c.parentExec (held .parent), fun k => loaded_view (c.childImage k), fun k => code_view (c.childExec k) (held (.field k))⟩
   · rw [view_limbs]; exact c.primeWord
   · rw [view_mem, restricted_read64]; exact c.inverseWord
@@ -87,7 +87,7 @@ theorem narrow_add {base : Addr} {s : CPU} (c : PointAdd.RISCV64.Invocation base
     read_view c.input (fun _ h => .inl (.inl h)), read_view c.second (fun _ h => .inl (.inr (.inl h))),
     write_view c.output (fun _ h => .inr h), read_view c.stackRead (fun _ h => .inr (.inl h)),
     write_view c.stackWrite (fun _ h => .inl h), read_view c.tableRead (fun _ h => .inl (.inr (.inr (.inl h)))),
-    c.stackInput, c.stackSecond, c.stackOutput, c.stackTable, c.outputTable, ?_, ?_, ?_, loaded_view c.parentImage,
+    c.separate, c.separateSecond, c.stackInput, c.stackSecond, c.stackOutput, c.stackTable, c.outputTable, ?_, ?_, ?_, loaded_view c.parentImage,
     code_view c.parentExec (held .parent), fun k => loaded_view (c.childImage k), fun k => code_view (c.childExec k) (held (.field k))⟩
   · rw [view_limbs]; exact c.primeWord
   · rw [view_mem, restricted_read64]; exact c.inverseWord
@@ -114,7 +114,7 @@ structure AddData (base : Addr) (entry last : CPU) : Prop where
   exit : last.pc = addBase base + 718#64
 
 theorem execute_double {base : Addr} {s : CPU} (c : PointDouble.RISCV64.Invocation (doubleBase base) s)
-    (p : PointDouble.Point Montgomery) (raw : PointDouble.RISCV64.pointAt s (s.reg 11#5) = PointDouble.RISCV64.residues p)
+    (p : PointDouble.Point Montgomery) (raw : PointDouble.RISCV64.pointAt s (s.reg 10#5) = PointDouble.RISCV64.residues p)
     (valid : ∀ r, (PointDouble.RISCV64.codeRegion (doubleBase base) r).Valid) (link : s.reg 1#5 &&& ~~~(1#64) = s.reg 1#5) :
     ∃ t last, Replay (imagesAt base) s (PointDouble.RISCV64.invocationTrace
         (view (PointDouble.RISCV64.borrowScope (doubleBase base) s) s) last) t ∧ PointDouble.RISCV64.Result s t p ∧
@@ -126,14 +126,14 @@ theorem execute_double {base : Addr} {s : CPU} (c : PointDouble.RISCV64.Invocati
   obtain ⟨last, body, tailPC, intern, result⟩ := PointDouble.RISCV64.execute_invocation small p invocation
     (by simpa only [small, view_register, double_point_view] using raw) (by simpa only [small, view_register] using link)
   obtain ⟨t, path, same, outside⟩ := restore_power_view (embed_double (base := base) intern) s rfl
-  have ⟨value, stk, ret, regs⟩ := result
-  rw [same] at value stk ret regs
-  simp only [small, view_register, view_pc, double_point_view] at value stk ret regs
-  exact ⟨t, last, path, ⟨value, stk, ret, regs⟩, outside, invocation, body, tailPC⟩
+  have ⟨value, stk, success, ret, regs⟩ := result
+  rw [same] at value stk success ret regs
+  simp only [small, view_register, view_pc, double_point_view] at value stk success ret regs
+  exact ⟨t, last, path, ⟨value, stk, success, ret, regs⟩, outside, invocation, body, tailPC⟩
 
 theorem execute_add {base : Addr} {s : CPU} (c : PointAdd.RISCV64.Invocation (addBase base) s)
-    (p q : Point) (raw : PointAdd.RISCV64.pointAt s (s.reg 11#5) = PointAdd.RISCV64.residues p)
-    (raw2 : PointAdd.RISCV64.pointAt s (s.reg 12#5) = PointAdd.RISCV64.residues q)
+    (p q : Point) (raw : PointAdd.RISCV64.pointAt s (s.reg 10#5) = PointAdd.RISCV64.residues p)
+    (raw2 : PointAdd.RISCV64.pointAt s (s.reg 11#5) = PointAdd.RISCV64.residues q)
     (valid : ∀ r, (PointAdd.RISCV64.codeRegion (addBase base) r).Valid) (link : s.reg 1#5 &&& ~~~(1#64) = s.reg 1#5) :
     ∃ t last, Replay (imagesAt base) s (PointAdd.RISCV64.invocationTrace
         (view (PointAdd.RISCV64.borrowScope (addBase base) s) s) last) t ∧ PointAdd.RISCV64.Result s t p q ∧
@@ -147,9 +147,9 @@ theorem execute_add {base : Addr} {s : CPU} (c : PointAdd.RISCV64.Invocation (ad
     (by simpa only [small, view_register, add_point_view] using raw2)
     (by simpa only [small, view_register] using link)
   obtain ⟨t, path, same, outside⟩ := restore_power_view (embed_add (base := base) intern) s rfl
-  have ⟨value, stk, ret, regs⟩ := result
-  rw [same] at value stk ret regs
-  simp only [small, view_register, view_pc, add_point_view] at value stk ret regs
-  exact ⟨t, last, path, ⟨value, stk, ret, regs⟩, outside, invocation, body, tailPC⟩
+  have ⟨value, stk, success, ret, regs⟩ := result
+  rw [same] at value stk success ret regs
+  simp only [small, view_register, view_pc, add_point_view] at value stk success ret regs
+  exact ⟨t, last, path, ⟨value, stk, success, ret, regs⟩, outside, invocation, body, tailPC⟩
 
 end Crypto.P256.PointMul.RISCV64

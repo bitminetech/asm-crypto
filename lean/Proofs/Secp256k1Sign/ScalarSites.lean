@@ -1,0 +1,3 @@
+import Proofs.Secp256k1Sign.ARMScalarBindings
+import Proofs.Secp256k1Sign.X86ScalarBindings
+import Proofs.Secp256k1Sign.RISCVScalarBindings

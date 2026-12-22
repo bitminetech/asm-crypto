@@ -15,7 +15,7 @@ set_option maxHeartbeats 300000
 private theorem before_selector {base : Val} {a : Authority} {s : Cpu} (w : Work base a s)
     (c : WithScalar a s) (i : Fin 256) (pc : s.rip = base + 318#64)
     (counter : s.regs.get .r12 = BitVec.ofNat 64 i.val) :
-    let bit := (scalarValue s).testBit i.val
+    let bit := !(scalarValue s).testBit i.val
     Work base a (examined s) ∧ (examined s).rip = base + 336#64 ∧
     Work base a (masked s) ∧ (masked s).rip = base + 344#64 ∧ (masked s).regs.get .rcx = 0#64 ∧
     ((masked s).regs.get .rax = if bit then -1#64 else 0#64) ∧

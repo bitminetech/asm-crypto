@@ -7,7 +7,6 @@ open Crypto.Baseline (Authority)
 open Crypto.X86_64 (byteView byteView_read64 savedReg)
 open Crypto.ChaCha20.X86_64 (execute)
 open Crypto.Poly1305.X86_64 (caller_leave_execution)
-open Crypto.P256.PointMul.X86_64 (restoreCode)
 open Crypto.P256.PointLoad (read_word_on)
 open Crypto.HMACSHA256 (regionSlice_inside regionSlice_valid)
 open Crypto.HMACSHA256.X86_64 (restoredState restored_stack_and_link restored_register

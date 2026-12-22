@@ -3,6 +3,8 @@ import Proofs.HMACSHA256.BorrowedNative
 
 namespace Crypto.P256.PointDouble.X86_64
 
+open EthLib.Cryptography.Secp256r1 (Montgomery)
+
 open X86
 open Crypto.Baseline
 open Crypto.X86_64 (Event ReportedAccess platformState)
@@ -11,7 +13,6 @@ open Crypto.HMACSHA256 (BorrowedNative)
 open Crypto.HMACSHA256.X86_64 (ScopedAuthority)
 open Crypto.ARM64.Imported (caller_region_contains_offset)
 open Crypto.Keccak256 (byteLength)
-open EthLib.Cryptography.Secp256r1 (Montgomery)
 
 set_option maxRecDepth 18000
 set_option maxHeartbeats 9500000
@@ -23,7 +24,7 @@ structure Call (base : Address) where
   permissions : ScopedAuthority (borrowScope base cpu) authority
   codeValid : ∀ r, (codeRegion base r).Valid
   input : Point Montgomery
-  raw : pointAt cpu (cpu.regs.get .rsi) = residues input
+  raw : pointAt cpu (cpu.regs.get .rdi) = residues input
 
 abbrev Call.Environment {base : Address} (c : Call base) := Crypto.X86_64.Environment (borrowScope base c.cpu)
 

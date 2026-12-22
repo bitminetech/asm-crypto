@@ -1,11 +1,9 @@
 #!/usr/bin/env python3
 """The point-mul receipt requires both bridge audits and kernel replay."""
-from dataclasses import replace
 from pathlib import Path
 import tempfile
 import sys
 import unittest
-from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import hmac_equal
@@ -16,18 +14,12 @@ class BridgeGate(unittest.TestCase):
         self.temp = tempfile.TemporaryDirectory()
         self.addCleanup(self.temp.cleanup)
         self.output = Path(self.temp.name)
-        proof = hmac_equal.P256_POINT_MUL
-        (self.output / "p256-point-mul-axioms.log").write_text(
-            "".join(f"AXIOMS PASS {name}: []\n" for name in proof.theorems))
         self.axioms = self.output / "p256-point-mul-ethlib-axioms.log"
         self.kernel = self.output / "p256-point-mul-ethlib-kernel.log"
         self.names = sorted(hmac_equal.P256_POINT_MUL_BRIDGE)
 
     def evidence(self):
-        proof = replace(hmac_equal.P256_POINT_MUL, check_artifacts=lambda *args: {})
-        with patch.object(hmac_equal, "source_hashes", return_value={}), \
-             patch.object(hmac_equal, "commit", return_value="f" * 40):
-            return hmac_equal.evidence(self.output, self.output, self.output, proof)
+        return hmac_equal.point_mul_bridge_evidence(self.output)
 
     def test_bridge_audit_and_replay_are_required(self):
         with self.assertRaises(FileNotFoundError):

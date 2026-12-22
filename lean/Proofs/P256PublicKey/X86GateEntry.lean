@@ -21,7 +21,7 @@ def combine : List Instr :=
    ⟨.bin .or .q (.reg .rcx) (.reg .r11), 3⟩]
 
 def nonzero : Instr := ⟨.setcc .ne (.reg .rcx), 3⟩
-def locateOrder : Instr := ⟨.lea .q .rdx {ripRel := true, disp := 0x2678#64}, 7⟩
+def locateOrder : Instr := ⟨.lea .q .rdx {ripRel := true, disp := 0x2598#64}, 7⟩
 
 def prepareGate : List Instr := combine ++ [nonzero, locateOrder]
 
@@ -87,7 +87,7 @@ private theorem low_effect (s : Cpu) (live : s.ms = none) :
   rfl
 
 private def atOrder (s : Cpu) : Cpu :=
-  {s with regs := s.regs.set .rdx (s.rip + 0x267f#64), rip := s.rip + 7#64}
+  {s with regs := s.regs.set .rdx (s.rip + 0x259f#64), rip := s.rip + 7#64}
 
 private theorem order_effect (s : Cpu) (live : s.ms = none) :
     step locateOrder s = atOrder s := by
@@ -96,7 +96,7 @@ private theorem order_effect (s : Cpu) (live : s.ms = none) :
 
 structure Prepared (s t : Cpu) : Prop where
   low : Value.trunc .b (t.regs.get .rcx) = if limbOr (limbs s) = 0#64 then 0 else 1
-  table : t.regs.get .rdx = s.rip + 0x268e#64
+  table : t.regs.get .rdx = s.rip + 0x25ae#64
   memory : t.mem = s.mem
   words : limbs t = limbs s
   stack : t.regs.get .rsp = s.regs.get .rsp

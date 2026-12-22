@@ -15,9 +15,9 @@ inductive Child where
   | affine
 
 def Child.arguments : Child → List Instr
-  | .multiply => [.addSubImm .W64 .ADD .x0 .sp 128 false, .addSubImm .W64 .ADD .x1 .sp 0 false,
-      .addSubImm .W64 .ADD .x2 .sp 32 false]
-  | .affine => [.addSubImm .W64 .ADD .x0 .sp 224 false, .addSubImm .W64 .ADD .x1 .sp 128 false]
+  | .multiply => [.addSubImm .W64 .ADD .x0 .sp 32 false, .addSubImm .W64 .ADD .x1 .sp 0 false,
+      .addSubImm .W64 .ADD .x2 .sp 128 false]
+  | .affine => [.addSubImm .W64 .ADD .x0 .sp 128 false, .addSubImm .W64 .ADD .x1 .sp 224 false]
 
 def Child.argumentOffset : Child → Nat
   | .multiply => 208
@@ -44,9 +44,9 @@ theorem Child.checked (c : Child) :
 structure ChildPrepared (c : Child) (base : BitVec 64) (s t : State) : Prop where
   pc : t.pc = base + BitVec.ofNat 64 c.target
   link : t.readReg64 .lr = base + BitVec.ofNat 64 (c.callOffset + 4)
-  output : t.readReg64 .x0 = s.sp + (match c with | .multiply => 128#64 | .affine => 224#64)
-  first : t.readReg64 .x1 = s.sp + (match c with | .multiply => 0#64 | .affine => 128#64)
-  generator : c = .multiply → t.readReg64 .x2 = s.sp + 32#64
+  output : t.readReg64 (match c with | .multiply => .x2 | .affine => .x1) = s.sp + (match c with | .multiply => 128#64 | .affine => 224#64)
+  first : t.readReg64 (match c with | .multiply => .x1 | .affine => .x0) = s.sp + (match c with | .multiply => 0#64 | .affine => 128#64)
+  generator : c = .multiply → t.readReg64 .x0 = s.sp + 32#64
   stack : t.sp = s.sp
   live : t.status = s.status
   memory : t.mem = s.mem

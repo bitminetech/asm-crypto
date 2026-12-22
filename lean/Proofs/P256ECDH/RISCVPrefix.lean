@@ -76,7 +76,7 @@ abbrev completePrefix (s u : CPU) (events : List (List Access)) (q : PointMul.Po
 
 theorem peer_accepted {base : Addr} {s u : CPU} (c : Initial base s)
     {events} (run : Replay (imagesAt base) s events u) (before : PeerResult base s u)
-    (bound : events.length ≤ 2721) {q : PointMul.Point} (ok : basePoint (initialKey s) = some q) :
+    (bound : events.length ≤ 2821) {q : PointMul.Point} (ok : basePoint (initialKey s) = some q) :
     @Invocation base s (completePrefix s u events q) := by
   have h := before.value
   rw [ok] at h
@@ -112,7 +112,7 @@ theorem peer_accepted {base : Addr} {s u : CPU} (c : Initial base s)
     · rw [k.memory]; exact before.words c
   letI : Prefix s := completePrefix s u events q
   refine ⟨c,run.append leaf,state,?_,ok,?_⟩
-  · change (events ++ observations loadScalar u).length ≤ 2809
+  · change (events ++ observations loadScalar u).length ≤ 2909
     rw [List.length_append,PointMul.RISCV64.observations_length]
     exact Nat.add_le_add_right bound 88
   · change PointAdd.RISCV64.pointAt (execute loadScalar u) _ = _

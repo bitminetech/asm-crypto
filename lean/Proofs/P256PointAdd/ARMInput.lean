@@ -18,7 +18,7 @@ set_option maxRecDepth 17000
 set_option maxHeartbeats 8500000
 
 def initialCoordinate (s : State) (i : Fin 6) : Region :=
-  ⟨s.readReg64 (if i.val < 3 then .x1 else .x2) + BitVec.ofNat 64 (32 * (i.val % 3)), 32⟩
+  ⟨s.readReg64 (if i.val < 3 then .x0 else .x1) + BitVec.ofNat 64 (32 * (i.val % 3)), 32⟩
 
 def initialLocal (s : State) (i : Fin 6) : Region :=
   ⟨s.sp + BitVec.ofNat 64 (32 * i.val), 32⟩
@@ -49,8 +49,8 @@ private theorem local_offset (i : Fin 6) :
 
 structure CopiedInput (s t : State) (i : Fin 6) : Prop where
   memory : t.mem = writeLimbs s.mem (initialLocal s i).base (readLimbs s.mem (initialCoordinate s i).base)
-  input : t.readReg64 .x1 = s.readReg64 .x1
-  second : t.readReg64 .x2 = s.readReg64 .x2
+  input : t.readReg64 .x0 = s.readReg64 .x0
+  second : t.readReg64 .x1 = s.readReg64 .x1
   output : t.readReg64 .x19 = s.readReg64 .x19
   modulus : t.readReg64 .x28 = s.readReg64 .x28
   coefficient : t.readReg64 .x27 = s.readReg64 .x27

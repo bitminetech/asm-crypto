@@ -14,9 +14,9 @@ set_option maxHeartbeats 7000000
 
 structure SamePublic (s t : Cpu) : Prop where
   stack : s.regs.get .rsp = t.regs.get .rsp
-  output : s.regs.get .rdi = t.regs.get .rdi
+  output : s.regs.get .rdx = t.regs.get .rdx
   scalar : s.regs.get .rsi = t.regs.get .rsi
-  point : s.regs.get .rdx = t.regs.get .rdx
+  point : s.regs.get .rdi = t.regs.get .rdi
   link : s.mem.readSize .q (s.regs.get .rsp) = t.mem.readSize .q (t.regs.get .rsp)
 
 private theorem copy_public {off : Nat} (shape : CopyLayout) (n : Nat) {s t : Cpu}
@@ -93,8 +93,8 @@ theorem finish_public {base : Val} {s t : Cpu} (same : RegisterFrame s t)
     liveS liveT savedS savedT same.stack.symm same.output.symm
   have tail : parentTrace restoreCode (stored s) = parentTrace restoreCode (stored t) := by
     apply fragment_public_of_defined boundary_checked.2.2.2.2.2.2.2.2 (outPCs.trans outPCt.symm)
-      finalS finalT (return_observations _ 296#64 7 savedS)
-    simpa only [← outSP] using return_observations _ 296#64 7 savedT
+      finalS finalT (restore_observations _ savedS)
+    simpa only [← outSP] using restore_observations _ savedT
   simp only [finishEvents, copyOutput, cp, tail]
 
 end Crypto.P256.PointMul.X86_64

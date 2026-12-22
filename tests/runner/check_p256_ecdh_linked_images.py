@@ -83,8 +83,8 @@ def inspect(path, platform, isa, nm, expected, layout, order):
 
 def check(build, nm, root):
     loads = load_artifacts(build, nm, root)
-    products = multiply_artifacts(build, nm, root)
-    affine = affine_artifacts(build, nm, root)
+    products = multiply_artifacts(build, nm, root, all_profiles=True)
+    affine = affine_artifacts(build, nm, root, all_profiles=True)
 
     def check_isa(isa):
         args = model(isa, root)
@@ -118,8 +118,8 @@ def check(build, nm, root):
                             **inspect(runner, platform, isa, nm, *args),
                             "executable_sha256": sha256(runner.read_bytes()),
                         }
-                    for key, child in (("load", loads[target]), ("multiply", products[folder]),
-                                       ("affine", affine[folder])):
+                    for key, child in (("load", loads[target]), ("multiply", products[target]),
+                                       ("affine", affine[target])):
                         require(child["object_sha256"] == evidence["object_sha256"],
                                 f"{target}: mismatched {key} object")
                         evidence[key] = child

@@ -10,7 +10,6 @@ open Crypto.X86_64.Linked (LinkedReplay)
 open Crypto.Poly1305.X86_64 (localAccesses readWord execute_append)
 open Crypto.ChaCha20.X86_64 (execute fromReg)
 open Crypto.P256.PointLoad.X86_64 (permits_read copyInput copy_input)
-open Crypto.P256.PointMul.X86_64 (restoreCode)
 
 set_option maxRecDepth 23000
 set_option maxHeartbeats 3500000
@@ -54,7 +53,7 @@ theorem gate_grants {base : Val} {a : Authority} {s : Cpu} [Prefix s] (c : Entry
   have prep : Prepared start p := gate_prepared start ent.live
   have table : p.regs.get .rdx = (constants base).base + 104#64 := by
     rw [prep.table]
-    change (entered s).rip + 0x2495#64 = _
+    change (entered s).rip + 0x23b5#64 = _
     rw [ent.pc]
     simp only [constants, BitVec.add_assoc]
     rfl

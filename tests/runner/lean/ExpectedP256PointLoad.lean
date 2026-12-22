@@ -30,7 +30,7 @@ example : Stateless.Equal p256_point_load.requirements := p256_point_load.equal
 example {base} (c : Resources base) :
     (inputAt c.cpu).bytes = 65 ∧ (outputAt c.cpu).bytes = 96 ∧
     (stackAt c.cpu).base = c.cpu.sp - 224#64 ∧ (stackAt c.cpu).bytes = 224 ∧
-    specification.stepBound c = 2200 := ⟨rfl, rfl, rfl, rfl, rfl⟩
+    specification.stepBound c = 2300 := ⟨rfl, rfl, rfl, rfl, rfl⟩
 
 example {base} (c : Resources base) (out : Arm64.State) (r : specification.result c out) :
     matchesPoint (bytesAt c.cpu.mem (c.cpu.readReg64 .x0)) (out.readReg64 .x0)
@@ -56,7 +56,7 @@ example : Stateless.Equal p256_point_load.requirements := p256_point_load.equal
 example {base} (c : Resources base) :
     (inputAt c.cpu).bytes = 65 ∧ (outputAt c.cpu).bytes = 96 ∧
     (stackAt c.cpu).base = c.cpu.regs.get .rsp - 240#64 ∧ (stackAt c.cpu).bytes = 240 ∧
-    specification.stepBound c = 2000 := ⟨rfl, rfl, rfl, rfl, rfl⟩
+    specification.stepBound c = 2100 := ⟨rfl, rfl, rfl, rfl, rfl⟩
 
 example {base} (c : Resources base) (out : X86.Cpu) (r : specification.result c out) :
     matchesPoint (bytesAt (byteView c.cpu.mem) (c.cpu.regs.get .rdi)) (out.regs.get .rax)
@@ -79,7 +79,7 @@ example : Stateless.Equal p256_point_load.requirements := p256_point_load.equal
 example {base} (c : Resources base) :
     (inputAt c.cpu).bytes = 65 ∧ (outputAt c.cpu).bytes = 96 ∧
     (stackAt c.cpu).base = c.cpu.reg 2 - 272#64 ∧ (stackAt c.cpu).bytes = 272 ∧
-    specification.stepBound c = 2700 := ⟨rfl, rfl, rfl, rfl, rfl⟩
+    specification.stepBound c = 2800 := ⟨rfl, rfl, rfl, rfl, rfl⟩
 
 example {base} (c : Resources base) (out : Crypto.RISCV64.CPU) (r : specification.result c out) :
     matchesPoint (bytesAt c.cpu.mem (c.cpu.reg 10)) (out.reg 10) (output_bytes out.mem (c.cpu.reg 11)) ∧

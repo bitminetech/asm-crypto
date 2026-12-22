@@ -50,6 +50,7 @@ structure Inspected (s t : Arm64.State) (bit : Fin 256) : Prop where
   counter : t.readReg64 .x21 = s.readReg64 .x21
   destination : t.readReg64 .x19 = s.readReg64 .x19
   pool : t.readReg64 .x28 = s.readReg64 .x28
+  zero : t.readReg64 .x0 = s.readReg64 .x0
 
 set_option maxHeartbeats 3000000 in
 set_option maxRecDepth 8192 in
@@ -78,7 +79,7 @@ theorem inspect_effect (s : Arm64.State) (bit : Fin 256)
   have shift : execute (.dataProc2 .W64 .LSRV .x10 .x10 .x21) j =
       (j.writeReg64 .x10 (s.mem.read64 (scalarAddr s bit) >>> (bit.val % 64))).advancePC := by
     change (j.writeReg64 .x10 (j.readReg64 .x10 >>> ((j.readReg64 .x21).toNat % 64))).advancePC = _
-    simp (config := {decide := true}) [j, i, Arm64.Reg.x9, Arm64.Reg.x10, Arm64.Reg.x21, counter,
+    simp (config := {decide := true}) [j, i, Arm64.Reg.x0, Arm64.Reg.x9, Arm64.Reg.x10, Arm64.Reg.x21, counter,
       BitVec.toNat_ofNat, Nat.mod_eq_of_lt bitBound]
   change Inspected s (execute (.dataProc2 .W64 .LSRV .x10 .x10 .x21)
     (execute (.ldr .W64 .X64 false .x10 (.RegOffset .x20 .x9 .UXTX 3))
@@ -91,7 +92,7 @@ theorem inspect_effect (s : Arm64.State) (bit : Fin 256)
     rw [result]
     simpa only [BitVec.getLsbD_ushiftRight, Nat.zero_add, scalarAddr, limb_at] using
       scalar_bit (readLimbs s.mem (s.readReg64 .x20)) bit
-  all_goals simp (config := {decide := true}) [j, i, Arm64.Reg.x9, Arm64.Reg.x10, Arm64.Reg.x19,
+  all_goals simp (config := {decide := true}) [j, i, Arm64.Reg.x0, Arm64.Reg.x9, Arm64.Reg.x10, Arm64.Reg.x19,
     Arm64.Reg.x20, Arm64.Reg.x21, Arm64.Reg.x28, BitVec.add_assoc]
 
 def mulLatch : List Arm64.Instr :=

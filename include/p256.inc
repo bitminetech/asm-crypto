@@ -4,6 +4,9 @@
  * Status codes: CRYPTO_INVALID_PRIVATE_KEY and CRYPTO_INVALID_PUBLIC_KEY, in crypto.inc.
  */
 
+.set CRYPTO_P256_NO_NONCE, 22          /* RFC 6979 schedule exhausted */
+.set CRYPTO_P256_MAX_NONCES, 16
+
 .set CRYPTO_P256_PRIVATE_KEY_SIZE, 32
 .set CRYPTO_P256_PUBLIC_KEY_SIZE, 65    /* 0x04, then x, then y */
 .set CRYPTO_P256_SIGNATURE_SIZE, 64     /* r, then s */
@@ -31,12 +34,12 @@
  * | crypto_p256_sign          | L2   | private_key, hash, signature       | docs/reference/p256.md | crypto_hmac_sha256, crypto_p256_point_mul, crypto_p256_point_affine, crypto_p256_mod_mul, crypto_p256_mod_add, crypto_p256_mod_pow |
  * | crypto_p256_verify        | L2   | public_key, hash, signature, valid | docs/reference/p256.md | crypto_p256_point_load, crypto_p256_point_mul, crypto_p256_point_add, crypto_p256_point_affine, crypto_p256_mod_mul, crypto_p256_mod_pow |
  * | crypto_p256_point_load    | L0   | public_key, point                  | docs/reference/p256.md | crypto_p256_mod_mul, crypto_p256_mod_add, crypto_p256_mod_sub |
- * | crypto_p256_point_mul     | L0   | point, scalar, base                | docs/reference/p256.md | crypto_p256_point_double, crypto_p256_point_add |
- * | crypto_p256_point_add     | L0   | point, first, second               | docs/reference/p256.md | crypto_p256_mod_mul, crypto_p256_mod_add, crypto_p256_mod_sub |
- * | crypto_p256_point_double  | L0   | point, base                        | docs/reference/p256.md | crypto_p256_mod_mul, crypto_p256_mod_add, crypto_p256_mod_sub |
- * | crypto_p256_point_affine  | L0   | xy, point                          | docs/reference/p256.md | crypto_p256_mod_mul, crypto_p256_mod_pow |
- * | crypto_p256_mod_pow       | L0   | result, base, exponent, modulus    | docs/reference/p256.md | crypto_p256_mod_mul |
- * | crypto_p256_mod_mul       | L0   | result, a, b, modulus              | docs/reference/p256.md | none          |
- * | crypto_p256_mod_add       | L0   | result, a, b, modulus              | docs/reference/p256.md | none          |
- * | crypto_p256_mod_sub       | L0   | result, a, b, modulus              | docs/reference/p256.md | none          |
+ * | crypto_p256_point_mul     | L0   | base, scalar, point                | docs/reference/p256.md | crypto_p256_point_double, crypto_p256_point_add |
+ * | crypto_p256_point_add     | L0   | first, second, point               | docs/reference/p256.md | crypto_p256_mod_mul, crypto_p256_mod_add, crypto_p256_mod_sub |
+ * | crypto_p256_point_double  | L0   | base, point                        | docs/reference/p256.md | crypto_p256_mod_mul, crypto_p256_mod_add, crypto_p256_mod_sub |
+ * | crypto_p256_point_affine  | L0   | point, xy                          | docs/reference/p256.md | crypto_p256_mod_mul, crypto_p256_mod_pow |
+ * | crypto_p256_mod_pow       | L0   | base, exponent, modulus, result    | docs/reference/p256.md | crypto_p256_mod_mul |
+ * | crypto_p256_mod_mul       | L0   | a, b, modulus, result              | docs/reference/p256.md | none          |
+ * | crypto_p256_mod_add       | L0   | a, b, modulus, result              | docs/reference/p256.md | none          |
+ * | crypto_p256_mod_sub       | L0   | a, b, modulus, result              | docs/reference/p256.md | none          |
  */

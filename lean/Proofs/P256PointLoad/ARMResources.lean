@@ -77,7 +77,7 @@ private theorem coefficient_slot : ∀ call ∈ fieldCalls, call.rhs = .coeffici
 private theorem lhs_slot : ∀ call ∈ fieldCalls, call.lhs ≠ .coefficient := by decide +kernel
 
 private theorem read_argument (s : State) (grant : WorkingMemory s) (field : FieldAddress)
-    (fits : readFits field) (coefficientAddress : field = .coefficient → s.pc + 0x10ec#64 = s.readReg64 .x28 + 272#64) :
+    (fits : readFits field) (coefficientAddress : field = .coefficient → s.pc + 0x10f4#64 = s.readReg64 .x28 + 272#64) :
     ReadBlock s.mem (argumentAt s field) := by
   cases field with
   | stack offset =>
@@ -90,7 +90,7 @@ private theorem read_argument (s : State) (grant : WorkingMemory s) (field : Fie
     simpa only [argumentAt, poolRegion, BitVec.ofNat_toNat, BitVec.setWidth_eq, BitVec.zeroExtend_eq_setWidth] using
       read_slice s.mem (poolRegion s) grant.constants offset.toNat fits
   | coefficient =>
-    change ReadBlock s.mem (s.pc + 0x10ec#64)
+    change ReadBlock s.mem (s.pc + 0x10f4#64)
     rw [coefficientAddress rfl]
     exact read_slice s.mem (poolRegion s) grant.constants 272 (by change 272 + 32 ≤ 304; decide)
 
@@ -111,47 +111,53 @@ structure FieldConstants (s : State) : Prop where
 
 theorem call_resources {base : BitVec 64} (s : State) (slots : WorkingMemory s) (constants : FieldConstants s)
     (call : FieldCall) (selected : call ∈ fieldCalls) (pc : s.pc = base + BitVec.ofNat 64 call.first)
-    (table : s.readReg64 .x28 = base + 0x1148#64)
+    (table : s.readReg64 .x28 = base + 0x1150#64)
     (right : (Crypto.P256.ModAdd.ARM64.readLimbs s.mem (argumentAt s call.rhs)).value < PointLoad.prime) :
     fieldAccess call.operation (fieldEntered call s) := by
   let entered := fieldEntered call s
   have view := field_entered_effect call s selected pc
   obtain ⟨dest, readLeft, readRight⟩ := call_fields_fit call selected
-  have coefficientAddr (assigned : call.rhs = .coefficient) : s.pc + 0x10ec#64 = s.readReg64 .x28 + 272#64 := by
+  have coefficientAddr (assigned : call.rhs = .coefficient) : s.pc + 0x10f4#64 = s.readReg64 .x28 + 272#64 := by
     rw [pc, table, coefficient_slot call selected assigned]
     simp only [BitVec.add_assoc]
     rfl
-  have lhs : ReadBlock entered.mem (entered.readReg64 .x1) := by
+  have lhs : ReadBlock entered.mem (entered.readReg64 .x0) := by
     rw [view.memory, view.lhs]
     exact read_argument s slots call.lhs readLeft (fun impossible => (lhs_slot call selected impossible).elim)
-  have rhs : ReadBlock entered.mem (entered.readReg64 .x2) := by
+  have rhs : ReadBlock entered.mem (entered.readReg64 .x1) := by
     rw [view.memory, view.rhs]
     exact read_argument s slots call.rhs readRight coefficientAddr
-  have modulus : ReadBlock entered.mem (entered.readReg64 .x3) := by
+  have modulus : ReadBlock entered.mem (entered.readReg64 .x2) := by
     rw [view.memory, view.pool]
     simpa [poolRegion] using read_slice s.mem (poolRegion s) slots.constants 0 (by change 0 + 32 ≤ 304; decide)
-  have output : WriteBlock entered.mem (entered.readReg64 .x0) := by
+  have output : WriteBlock entered.mem (entered.readReg64 .x3) := by
     rw [view.memory, view.output]
     exact write_argument s slots call.output dest
-  have baseAccess : Crypto.P256.ModAdd.ARM64.Access entered := ⟨lhs, rhs, modulus, output⟩
+  have baseAccess : Crypto.Ed25519.ScalarAdd.ARM64.Access entered :=
+    ⟨⟨lhs.first, lhs.second, lhs.third, lhs.fourth⟩,
+      ⟨rhs.first, rhs.second, rhs.third, rhs.fourth⟩,
+      ⟨modulus.first, modulus.second, modulus.third, modulus.fourth⟩,
+      ⟨output.first, output.second, output.third, output.fourth⟩⟩
   cases operation : call.operation with
   | add => exact baseAccess
   | sub => exact baseAccess
   | mul =>
-    have inverseWord : entered.mem.canRead (entered.readReg64 .x3 + 32#64) 8 = true := by
+    have inverseWord : entered.mem.canRead (entered.readReg64 .x2 + 32#64) 8 = true := by
       rw [view.memory, view.pool]
       exact caller_region_read _ _ slots.constants.valid slots.constants.read 32 8 (by change 32 + 8 ≤ 304; decide)
-    have inverseValid : Crypto.P256.ModMul.Modulus (fieldRead entered .x3).value (Crypto.P256.ModMul.ARM64.inverse entered) := by
-      unfold fieldRead Crypto.P256.ModMul.ARM64.inverse
-      rw [view.memory, view.pool, constants.inverse]
+    obtain ⟨d, l, r, m, mem, _, _⟩ := Crypto.Ed25519.ScalarMul.ARM64.reorder_effect entered
+    constructor
+    · rw [mem, l]; exact lhs
+    · rw [mem, r]; exact rhs
+    · rw [mem, m]; exact modulus
+    · rw [mem, m]; exact inverseWord
+    · rw [Crypto.P256.ModMul.ARM64.inverse, mem, m, view.memory, view.pool, constants.inverse]
       change Crypto.P256.ModMul.Modulus (fieldRead s .x28).value 1
       rw [constants.prime, ← prime_words_value]
       exact modulus_inverse
-    have rightReduced : (fieldRead entered .x2).value < (fieldRead entered .x3).value := by
-      unfold fieldRead
-      rw [view.memory, view.rhs, view.pool]
+    · rw [mem, d]; exact output
+    · rw [mem, r, m, view.memory, view.rhs, view.pool]
       change _ < (fieldRead s .x28).value
       rwa [constants.prime]
-    exact Crypto.P256.ModMul.ARM64.Operands.mk lhs rhs modulus inverseWord inverseValid output rightReduced
 
 end Crypto.P256.PointLoad.ARM64

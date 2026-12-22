@@ -47,7 +47,7 @@ private theorem output_point {base : BitVec 64} {c : Invocation base} {s t : Sta
   simp only [outputPoint, memory, xValue, yValue, zValue, field_bytes]
 
 theorem serial {base : BitVec 64} (c : Invocation base) :
-    ∃ events out, LinkedExecution (imageAt base) c.cpu events out ∧ OrdinaryReturn c out ∧ events.length ≤ 2200 := by
+    ∃ events out, LinkedExecution (imageAt base) c.cpu events out ∧ OrdinaryReturn c out ∧ events.length ≤ 2300 := by
   by_cases tag : validTag c.cpu
   · by_cases ranges : coordinateValue .x c.cpu < prime ∧ coordinateValue .y c.cpu < prime
     · obtain ⟨first, opened, parsedState, parsedCount, _⟩ := parse_accepted c tag ranges.1 ranges.2

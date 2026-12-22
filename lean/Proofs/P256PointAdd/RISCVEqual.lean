@@ -3,13 +3,14 @@ import Proofs.HMACSHA256.BorrowedNative
 
 namespace Crypto.P256.PointAdd.RISCV64
 
+open EthLib.Cryptography.Secp256r1 (Montgomery)
+
 open Crypto.Baseline
 open Crypto.RISCV64 (CPU Access BorrowAgreement MemorySchedule memoryEvent)
 open Crypto.RISCV64.SailPort
 open Crypto.P256.PointLoad.RISCV64 (SailPath)
 open Crypto.HMACSHA256 (BorrowedNative)
 open Crypto.HMACSHA256.RISCV64 (ScopedPermissions)
-open EthLib.Cryptography.Secp256r1 (Montgomery)
 
 set_option maxRecDepth 20000
 set_option maxHeartbeats 11000000
@@ -21,8 +22,8 @@ structure Call (base : Address) where
   placement : ∀ r : Routine, ChunkCodePlacement r.bytes (r.address base) cpu.mem
   input : Point Montgomery
   second : Point Montgomery
-  raw : pointAt cpu (cpu.reg 11#5) = residues input
-  rawSecond : pointAt cpu (cpu.reg 12#5) = residues second
+  raw : pointAt cpu (cpu.reg 10#5) = residues input
+  rawSecond : pointAt cpu (cpu.reg 11#5) = residues second
   link : cpu.reg 1#5 &&& ~~~(1#64) = cpu.reg 1#5
 
 structure SailEnvironment {base : Address} (c : Call base) where
@@ -34,9 +35,31 @@ structure SailEnvironment {base : Address} (c : Call base) where
   board : ScalarBoard machine
   initial : StateAgrees machine c.cpu
 
+open Crypto.P256.ModAdd.RISCV64.Linked (SailRun)
+
+private theorem append_schedule {P : Address → Prop} {env : MemorySchedule P}
+    {tick : Nat} {ma mb mc : Machine} {a b c : CPU} {xs ys : List (List Access)}
+    (first : SailRun env tick ma a xs mb b)
+    (last : SailRun env (tick + xs.length) mb b ys mc c) :
+    SailRun env tick ma a (xs ++ ys) mc c := by
+  induction first with
+  | nil => exact last
+  | cons decoded projection step tail ih =>
+    apply OpSchedule.cons decoded projection step
+    apply ih
+    simpa only [List.length_cons, Nat.add_assoc, Nat.add_comm 1] using last
+
+private theorem full_schedule {P : Address → Prop} {env : MemorySchedule P}
+    {tick : Nat} {ma mb : Machine} {a b : CPU} {xs : List (List Access)}
+    (path : SailPath env tick ma a xs mb b) : SailRun env tick ma a xs mb b := by
+  induction path with
+  | nil => exact .nil _ _ _
+  | segment run => exact run
+  | append _ _ first last => exact append_schedule first last
+
 def SailExecution {base : Address} {c : Call base} (env : SailEnvironment c)
     (events : List (List Access)) (out : CPU) : Prop :=
-  ∃ machine, SailPath env.schedule 0 env.machine c.cpu events machine out ∧
+  ∃ machine, SailRun env.schedule 0 env.machine c.cpu events machine out ∧
     StateAgrees machine out ∧ SystemRegistersAgree env.machine machine
 
 structure ScheduledResult {base : Address} (c : Call base) (out : CPU) : Prop where
@@ -52,7 +75,7 @@ theorem realize {base : Address} (c : Call base) (env : SailEnvironment c) {idea
     path.scheduled (build_image_sites c.invocation c.placement) c.permissions env.schedule env.ram 0
       env.board env.initial (BorrowAgreement.refl _ _)
   obtain ⟨_, stable, owned⟩ := path.locality c.permissions
-  refine ⟨actual, ⟨final, executed, view, system⟩, ⟨final_result c.invocation result agrees, ?_⟩, ?_⟩
+  refine ⟨actual, ⟨final, full_schedule executed, view, system⟩, ⟨final_result c.invocation result agrees, ?_⟩, ?_⟩
   · intro p owned readonly
     exact (agrees.memory p owned).symm.trans (stable p readonly)
   · intro step present a member

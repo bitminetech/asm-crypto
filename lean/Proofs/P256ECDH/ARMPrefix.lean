@@ -143,7 +143,7 @@ def completePrefix (s u : State) (events : List InstructionObservation) (q : Poi
 
 theorem peer_accepted {base : BitVec 64} {s u : State} (c : Initial base s)
     {events} (run : LinkedExecution (imagesAt base) s events u) (before : PeerResult base s u)
-    (bound : events.length ≤ 2215) {q : PointMul.Point} (ok : basePoint (initialKey s) = some q) :
+    (bound : events.length ≤ 2315) {q : PointMul.Point} (ok : basePoint (initialKey s) = some q) :
     @Entry base s (completePrefix s u events q) := by
   have h := before.value
   rw [ok] at h
@@ -165,7 +165,7 @@ theorem peer_accepted {base : BitVec 64} {s u : State} (c : Initial base s)
     · rw [k.memory]; exact before.saves
   letI : Prefix s := completePrefix s u events q
   refine ⟨c,path,state,?_,ok,?_⟩
-  · change (events ++ decodedEvents loadKey u).length ≤ 2221
+  · change (events ++ decodedEvents loadKey u).length ≤ 2321
     rw [List.length_append,Crypto.HMACSHA256.ARM64.decodedEvents_length]
     exact Nat.add_le_add_right bound 6
   · change PointAdd.ARM64.readPoint (runDecoded loadKey u) _ = _

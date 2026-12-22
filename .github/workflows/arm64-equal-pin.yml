@@ -3452,6 +3452,110 @@ jobs:
         with:
           name: p256-public-key-equal-checked
           path: checked/checked-equal-p256-public-key.json
+      - name: Validate P-256 ECDSA signing on the seven targets
+        if: >-
+          matrix.shard == 2 &&
+          (steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'p256-sign-proofs'))
+        env:
+          EXPECTED_MANIFEST_B64: ${{ vars.P256_SIGN_EXPECTED_MANIFEST_B64 }}
+          EXPECTED_MANIFEST_SHA256: ${{ vars.P256_SIGN_EXPECTED_MANIFEST_SHA256 }}
+        run: |
+          export PATH="/usr/lib/llvm-18/bin:$PATH"
+          if ! command -v llvm-nm || ! command -v llvm-objdump || ! command -v ld64.lld || ! command -v ld.lld || ! command -v lld-link; then
+            sudo apt-get update && sudo apt-get install -y llvm-18 lld-18
+          fi
+          python3 -I trusted/tests/runner/read_equal_manifest.py "$RUNNER_TEMP/p256-sign-expected.json"
+          python3 -I trusted/tests/runner/hmac_equal.py verify --p256-sign \
+            --candidate candidate --evidence proof-downloads/p256-sign-proof-checks --build build \
+            --trusted-manifest "$RUNNER_TEMP/p256-sign-expected.json" \
+            --trusted-sha256 "$EXPECTED_MANIFEST_SHA256" \
+            --output checked/checked-equal-p256-sign.json
+      - name: Publish P-256 ECDSA signing technical receipt
+        if: >-
+          matrix.shard == 2 &&
+          (steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'p256-sign-proofs'))
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: p256-sign-equal-checked
+          path: checked/checked-equal-p256-sign.json
+      - name: Validate P-256 ECDSA verification on the seven targets
+        if: >-
+          matrix.shard == 2 &&
+          (steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'p256-verify-proofs'))
+        env:
+          EXPECTED_MANIFEST_B64: ${{ vars.P256_VERIFY_EXPECTED_MANIFEST_B64 }}
+          EXPECTED_MANIFEST_SHA256: ${{ vars.P256_VERIFY_EXPECTED_MANIFEST_SHA256 }}
+        run: |
+          export PATH="/usr/lib/llvm-18/bin:$PATH"
+          if ! command -v llvm-nm || ! command -v llvm-objdump || ! command -v ld64.lld || ! command -v ld.lld || ! command -v lld-link; then
+            sudo apt-get update && sudo apt-get install -y llvm-18 lld-18
+          fi
+          python3 -I trusted/tests/runner/read_equal_manifest.py "$RUNNER_TEMP/p256-verify-expected.json"
+          python3 -I trusted/tests/runner/hmac_equal.py verify --p256-verify \
+            --candidate candidate --evidence proof-downloads/p256-verify-proof-checks --build build \
+            --trusted-manifest "$RUNNER_TEMP/p256-verify-expected.json" \
+            --trusted-sha256 "$EXPECTED_MANIFEST_SHA256" \
+            --output checked/checked-equal-p256-verify.json
+      - name: Publish P-256 ECDSA verification technical receipt
+        if: >-
+          matrix.shard == 2 &&
+          (steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'p256-verify-proofs'))
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: p256-verify-equal-checked
+          path: checked/checked-equal-p256-verify.json
+      - name: Validate secp256k1 ECDSA signing on the seven targets
+        if: >-
+          matrix.shard == 2 &&
+          (steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'secp256k1-sign-proofs'))
+        env:
+          EXPECTED_MANIFEST_B64: ${{ vars.SECP256K1_SIGN_EXPECTED_MANIFEST_B64 }}
+          EXPECTED_MANIFEST_SHA256: ${{ vars.SECP256K1_SIGN_EXPECTED_MANIFEST_SHA256 }}
+        run: |
+          export PATH="/usr/lib/llvm-18/bin:$PATH"
+          if ! command -v llvm-nm || ! command -v llvm-objdump || ! command -v ld64.lld || ! command -v ld.lld || ! command -v lld-link; then
+            sudo apt-get update && sudo apt-get install -y llvm-18 lld-18
+          fi
+          python3 -I trusted/tests/runner/read_equal_manifest.py "$RUNNER_TEMP/secp256k1-sign-expected.json"
+          python3 -I trusted/tests/runner/hmac_equal.py verify --secp256k1-sign \
+            --candidate candidate --evidence proof-downloads/secp256k1-sign-proof-checks --build build \
+            --trusted-manifest "$RUNNER_TEMP/secp256k1-sign-expected.json" \
+            --trusted-sha256 "$EXPECTED_MANIFEST_SHA256" \
+            --output checked/checked-equal-secp256k1-sign.json
+      - name: Publish secp256k1 ECDSA signing technical receipt
+        if: >-
+          matrix.shard == 2 &&
+          (steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'secp256k1-sign-proofs'))
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: secp256k1-sign-equal-checked
+          path: checked/checked-equal-secp256k1-sign.json
+      - name: Validate secp256k1 ECDSA verification on the seven targets
+        if: >-
+          matrix.shard == 2 &&
+          (steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'secp256k1-verify-proofs'))
+        env:
+          EXPECTED_MANIFEST_B64: ${{ vars.SECP256K1_VERIFY_EXPECTED_MANIFEST_B64 }}
+          EXPECTED_MANIFEST_SHA256: ${{ vars.SECP256K1_VERIFY_EXPECTED_MANIFEST_SHA256 }}
+        run: |
+          export PATH="/usr/lib/llvm-18/bin:$PATH"
+          if ! command -v llvm-nm || ! command -v llvm-objdump || ! command -v ld64.lld || ! command -v ld.lld || ! command -v lld-link; then
+            sudo apt-get update && sudo apt-get install -y llvm-18 lld-18
+          fi
+          python3 -I trusted/tests/runner/read_equal_manifest.py "$RUNNER_TEMP/secp256k1-verify-expected.json"
+          python3 -I trusted/tests/runner/hmac_equal.py verify --secp256k1-verify \
+            --candidate candidate --evidence proof-downloads/secp256k1-verify-proof-checks --build build \
+            --trusted-manifest "$RUNNER_TEMP/secp256k1-verify-expected.json" \
+            --trusted-sha256 "$EXPECTED_MANIFEST_SHA256" \
+            --output checked/checked-equal-secp256k1-verify.json
+      - name: Publish secp256k1 ECDSA verification technical receipt
+        if: >-
+          matrix.shard == 2 &&
+          (steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'secp256k1-verify-proofs'))
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: secp256k1-verify-equal-checked
+          path: checked/checked-equal-secp256k1-verify.json
       - name: Validate secp256k1 modular Montgomery exponentiation on the seven targets
         if: >-
           matrix.shard == 2 &&

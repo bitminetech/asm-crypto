@@ -104,11 +104,11 @@ private theorem inverse_residue (x : Montgomery) :
   rw [Fp.inv, EthLib.Cryptography.Fin.inverse_val]
 
 private theorem finish_coordinate (x z : Montgomery) :
-    referenceValue prime
-        (referenceValue prime x.raw.val (Crypto.P256.ModPow.referenceValue prime z.raw.val exponent)) 1 =
+    referenceValue prime x.raw.val
+        (referenceValue prime (Crypto.P256.ModPow.referenceValue prime z.raw.val exponent) 1) =
       (Montgomery.toFin x * Fp.inv (Montgomery.toFin z)).val := by
   let inverse := Crypto.P256.ModPow.referenceValue prime z.raw.val exponent
-  let plain := referenceValue prime (referenceValue prime x.raw.val inverse) 1
+  let plain := referenceValue prime x.raw.val (referenceValue prime inverse 1)
   have cast : (plain : ZMod prime) =
       ((Montgomery.toFin x).val : ZMod prime) * ((Fp.inv (Montgomery.toFin z)).val : ZMod prime) := by
     unfold plain inverse
@@ -125,12 +125,12 @@ private theorem finish_coordinate (x z : Montgomery) :
   rw [ZMod.val_natCast_of_lt (residue_bounded _ _), ← Nat.cast_mul, ZMod.val_natCast] at result
   exact result
 
-/-- One modular power followed by the four Montgomery multiplications in the
-    linked affine routine produces the ordinary EthLib affine coordinates. -/
+/-- The power call and the three disjoint Montgomery products implement
+    homogeneous division, including the zero-denominator case. -/
 theorem scheduled_reference (p : Point) :
     let inverse := Crypto.P256.ModPow.referenceValue prime p.z.raw.val exponent
-    (referenceValue prime (referenceValue prime p.x.raw.val inverse) 1,
-      referenceValue prime (referenceValue prime p.y.raw.val inverse) 1) = reference p := by
+    let decoded := referenceValue prime inverse 1
+    (referenceValue prime p.x.raw.val decoded, referenceValue prime p.y.raw.val decoded) = reference p := by
   exact Prod.ext (finish_coordinate p.x p.z) (finish_coordinate p.y p.z)
 
 end Crypto.P256.PointAffine

@@ -5,12 +5,14 @@ import json
 from pathlib import Path
 import re
 import sys
+import subprocess
 from tempfile import TemporaryDirectory
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from check_arm64_artifacts import archive_object, require
+from check_arm64_artifacts import require
+from p256_profile_images import packages
 from check_bls_fp6_neg_linked_images import region, relink
 from check_kzg_fr_mul_linked_images import elf_executable_bytes
 from check_modular_add_linked_images import TARGETS, source_bytes
@@ -23,10 +25,46 @@ ENTRY = "crypto_p256_point_add"
 EXPORT = "crypto_p256_ecdh"
 MODELS = {
     ENTRY: "P256PointAddImage",
-    "crypto_p256_mod_mul": "P256ModMulImage",
-    "crypto_p256_mod_add": "ModularAddImage",
-    "crypto_p256_mod_sub": "ModularSubImage",
+    "crypto_p256_mod_mul": "Ed25519ScalarMulImage",
+    "crypto_p256_mod_add": "Ed25519ScalarAddImage",
+    "crypto_p256_mod_sub": "Secp256k1ModSubImage",
 }
+
+
+FETCH_SUFFIX = dict(zip(MODELS, ("6571", "1300", "1300", "0100")))
+CALLER = {
+    "arm64": (184, "e0830191e1030391e2030091"),
+    "x86_64": (313, "488d7c2460488d7760488d1424"),
+    "riscv64": (170, "88108c010a86"),
+}
+VERIFY = {
+    "arm64": (640, "e0030391e1830491e2030691"),
+    "x86_64": (954, "488dbc24c0000000488db42420010000488d942480010000"),
+    "riscv64": (1598, "88010c121003"),
+}
+
+
+def verify_call(isa, caller, body, base, sites=CALLER):
+    offset, pattern = sites[isa]
+    setup = bytes.fromhex(pattern)
+    require(body[offset - len(setup):offset] == setup, "point addition arguments differ")
+    require(caller + decode_call(isa, body, offset) == base, "point addition target differs")
+
+
+def verification_body(path, platform, isa, nm):
+    name = "crypto_p256_verify"
+    label = "_" + name if platform == "macos" else name
+    symbols = subprocess.check_output([nm, "-n", path], text=True).splitlines()
+    addresses = [int(row[0], 16) for line in symbols if len(row := line.split()) == 3
+                 and row[1:] == ["T", label]]
+    require(len(addresses) == 1, f"{path}: expected one exported {label}")
+    base = addresses[0]
+    width = VERIFY[isa][0] + (5 if isa == "x86_64" else 4)
+    if platform == "linux":
+        return base, elf_executable_bytes(path, base, width)
+    if platform == "macos":
+        return base, macho_code_at(path, isa, base, width, leaf=name)
+    return base, pe_code_at(path, isa, base, width, leaf=name)
 
 
 def definition_list(source, key):
@@ -59,7 +97,15 @@ def inspect(path, platform, isa, nm, expected, layout, table_bytes):
     for symbol, image in expected.items():
         entries[symbol], code = region(platform, path, isa, symbol, len(image), nm)
         require(code == image, f"{path}: {symbol} differs from the Lean image")
+        if isa == "riscv64":
+            suffix = elf_executable_bytes(path, entries[symbol] + len(image), 2)
+            require(suffix.hex() == FETCH_SUFFIX[symbol], f"{path}: {symbol} fetch suffix differs")
     base = entries[ENTRY]
+    offset, _ = CALLER[isa]
+    caller, body = region(platform, path, isa, "crypto_p256_point_mul", {"arm64": 364, "x86_64": 504, "riscv64": 344}[isa], nm)
+    verify_call(isa, caller, body, base)
+    verify, body = verification_body(path, platform, isa, nm)
+    verify_call(isa, verify, body, base, VERIFY)
     call_sites, call_kinds, literal_sites = layout
     calls = [decode_call(isa, expected[ENTRY], offset) for offset in call_sites]
     require(calls == [entries[f"crypto_p256_mod_{kind}"] - base for kind in call_kinds],
@@ -78,6 +124,9 @@ def inspect(path, platform, isa, nm, expected, layout, table_bytes):
         require(data == table, f"{path}: P-256 point add literals differ")
     return {
         "entry": base,
+        "point_mul_call": caller + offset,
+        "verify_call": verify + VERIFY[isa][0],
+        **({"fetch_suffix": FETCH_SUFFIX} if isa == "riscv64" else {}),
         "code_sha256": {symbol: sha256(image) for symbol, image in expected.items()},
         "calls": calls,
         "constants": [address - base for address in addresses],
@@ -85,7 +134,7 @@ def inspect(path, platform, isa, nm, expected, layout, table_bytes):
     }
 
 
-def check(build, nm, root):
+def check(build, nm, root, *, all_profiles=False):
     results = {}
     modulus, coefficient = constants(root)
     schedule = (root / "lean/Proofs/P256PointAdd/ScheduleLayout.lean").read_text()
@@ -105,16 +154,11 @@ def check(build, nm, root):
             require(len(sites) == len(kinds) and len(literals) == 2,
                     f"{isa}: P-256 point add instruction counts differ")
             layout = sites, kinds, literals
-            for platform in (("linux",) if isa == "riscv64" else ("linux", "macos", "windows")):
-                target = f"{platform}-{isa}"
-                path = build / target
-                library = path / "libasm-crypto.a"
-                archive, store = library.read_bytes(), (path / "p256.o").read_bytes()
-                require(archive_object(archive, "p256.o") == store, f"{target}: p256.o differs from the archive")
+            for platform, target, library, archive, store, runner in packages(build, isa, all_profiles):
                 export = "_" + EXPORT if platform == "macos" else EXPORT
                 probe = Path(directory) / target
                 relink(isa, platform, library, probe, export, "ld.lld", "lld-link", "ld64.lld")
-                tables = modulus[:40], coefficient
+                tables = modulus, coefficient
                 evidence = {
                     "archive_sha256": sha256(archive),
                     "object_sha256": sha256(store),
@@ -122,7 +166,6 @@ def check(build, nm, root):
                     "relink": inspect(probe, platform, isa, nm, expected, layout, tables),
                 }
                 if platform != "macos":
-                    runner = path / ("runner.exe" if platform == "windows" else "runner")
                     evidence["runner"] = {
                         **inspect(runner, platform, isa, nm, expected, layout, tables),
                         "executable_sha256": sha256(runner.read_bytes()),
@@ -135,5 +178,6 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--build", type=Path, default=ROOT / "build")
     parser.add_argument("--nm", default="llvm-nm")
+    parser.add_argument("--all-profiles", action="store_true", help="include accelerated archives and runners")
     options = parser.parse_args()
-    print(json.dumps(check(options.build, options.nm, ROOT), indent=2, sort_keys=True))
+    print(json.dumps(check(options.build, options.nm, ROOT, all_profiles=options.all_profiles), indent=2, sort_keys=True))

@@ -147,7 +147,7 @@ def specification : BorrowedNative where
   environmentAccess env := env.event
   permittedEnvironment env tick cpu := env.accesses tick cpu trivial
   result := Result
-  stepBound _ := 4580000
+  stepBound _ := 4710000
   scheduled := fun {base} c env events out => LinkedSchedule (imagesAt base) env 0 c.cpu events out
   costed := fun {base} c env _ events out cost =>
     LinkedSchedule (imagesAt base) env 0 c.cpu events out ∧ cost = events.length
@@ -168,9 +168,9 @@ theorem equal : Stateless.Equal requirements := by
       obtain ⟨actual, scheduled, correct, access⟩ := realize c env path (invalid_peer_result path r ref)
       refine ⟨actual, _, scheduled, ?_, correct,
         fun e he a ha => (List.mem_singleton.mp ha).symm ▸ access e he⟩
-      change (events ++ decodedEvents (callerLeave 288) t).length ≤ 4580000
+      change (events ++ decodedEvents (callerLeave 288) t).length ≤ 4710000
       rw [List.length_append,decodedEvents_length]
-      change events.length + 8 ≤ 4580000
+      change events.length + 8 ≤ 4710000
       omega
     | some q =>
       letI : Prefix c.cpu := completePrefix c.cpu t events q
@@ -183,9 +183,9 @@ theorem equal : Stateless.Equal requirements := by
         refine ⟨actual, _, scheduled, ?_, correct,
           fun e he a ha => (List.mem_singleton.mp ha).symm ▸ access e he⟩
         change ((prefixEvents c.cpu ++ decodedEvents gate (entered c.cpu)) ++
-          decodedEvents (callerLeave 288) (tested c.cpu)).length ≤ 4580000
+          decodedEvents (callerLeave 288) (tested c.cpu)).length ≤ 4710000
         simp only [List.length_append,decodedEvents_length]
-        change (prefixEvents c.cpu).length + 13 + 8 ≤ 4580000
+        change (prefixEvents c.cpu).length + 13 + 8 ≤ 4710000
         have := entry.count
         omega
       | true =>

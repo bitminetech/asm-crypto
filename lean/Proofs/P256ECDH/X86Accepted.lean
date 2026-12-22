@@ -8,7 +8,6 @@ open Crypto.P256.PublicKey (orderWords valid)
 open X86
 open Crypto.Baseline (Authority)
 open Crypto.X86_64.Linked (LinkedReplay)
-open Crypto.P256.PointMul.X86_64 (restoreCode)
 
 set_option maxRecDepth 23000
 set_option maxHeartbeats 5000000
@@ -18,7 +17,7 @@ theorem parent_trace_length (ops : List Instr) (s : Cpu) : (parentTrace ops s).l
   | nil => rfl
   | cons i tail ih => simp only [parentTrace, List.length_cons, ih]
 
-def acceptedBound : Nat := 2023 + gate.length + setupMul.length +
+def acceptedBound : Nat := 2123 + gate.length + setupMul.length +
   Child.multiply.arguments.length + 1 + PointMul.X86_64.instructionBound +
   Child.affine.arguments.length + 1 + PointAffine.X86_64.stepBound + serializeCode.length + restoreCode.length
 

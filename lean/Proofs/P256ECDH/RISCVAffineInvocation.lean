@@ -2,8 +2,7 @@ import Proofs.P256ECDH.RISCVMulRun
 import Proofs.P256PointAffine.RISCVResult
 
 namespace Crypto.P256.ECDH.RISCV64
-
-open Crypto.P256.PublicKey (orderWords valid)
+open Crypto.P256.PublicKey (valid)
 
 open Crypto.RISCV64 (Addr CPU Access)
 open Crypto.RISCV64.Linked (Replay fragment_replay)
@@ -53,7 +52,7 @@ theorem mul_return_outside {base : Addr} {s t : CPU} {p : PointMul.Point}
 theorem affine_regions {base : Addr} {s t : CPU} {p : PointMul.Point}
     [Prefix s] (c : Invocation base s) (yes : valid (inputValue s) = true)
     (result : PointMul.RISCV64.Result (mulEntered s) t p) :
-    PointAffine.RISCV64.stackBuffer (affineEntered t) = regionSlice (frame s) 608 384 ∧
+    PointAffine.RISCV64.stackBuffer (affineEntered t) = regionSlice (frame s) 592 400 ∧
     PointAffine.RISCV64.inputBuffer (affineEntered t) = regionSlice (frame s) 1120 96 ∧
     PointAffine.RISCV64.outputBuffer (affineEntered t) = regionSlice (frame s) 1216 64 := by
   have left := mul_return_stack c yes result

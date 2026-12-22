@@ -29,25 +29,25 @@ private theorem keeps_other_image {parent code : List (Array UInt8)} {base addr 
       (by simp only [exec, Bool.not_true, Bool.and_false])
     exact (congrArg UInt8.ofBitVec (read8_of_cell _ keep)).trans (image j fit)
 
-theorem saved_slice (s : CPU) : savedRegion s = regionSlice (reserved s) 352 104 := by
+theorem saved_slice (s : CPU) : savedRegion s = regionSlice (reserved s) 320 104 := by
   unfold savedRegion reserved
   rw [Crypto.HMACSHA256.stackRegion_slice _ _ _ _ (by decide)]
   rfl
 
 theorem input_source (s : CPU) : source copyIn (openFrame s) = inputBuffer s := by
   unfold source copyIn inputBuffer
-  have addr : (openFrame s).reg 11 = s.reg 11#5 := (open_frame_effect s).input
+  have addr : (openFrame s).reg 10 = s.reg 10#5 := (open_frame_effect s).input
   simp only [addr, show BitVec.ofNat 64 0 = 0#64 from rfl, BitVec.add_zero]
 
 theorem input_destination (s : CPU) : destination copyIn (openFrame s) = regionSlice (reserved s) 32 96 := by
   unfold destination copyIn reserved
   rw [Crypto.HMACSHA256.stackRegion_slice _ _ _ _ (by decide)]
-  have addr : (openFrame s).reg 2 = s.reg 2#5 - 432#64 := (open_frame_effect s).stack
+  have addr : (openFrame s).reg 2 = s.reg 2#5 - 400#64 := (open_frame_effect s).stack
   simp only [addr, show BitVec.ofNat 64 0 = 0#64 from rfl, BitVec.add_zero]
 
 theorem opened_readable (s : CPU) (r : Region) (before : Readable s.mem r) :
     Readable (openFrame s).mem r := by
-  exact ⟨before.valid, fun p hit => (execute_grants (callerEnter 320 ++ setup) s p 1).2 (before.read p hit)⟩
+  exact ⟨before.valid, fun p hit => (execute_grants (callerEnter 288 ++ setup) s p 1).2 (before.read p hit)⟩
 
 private theorem input_copy_grant {base : Addr} {s : CPU} (c : Invocation base s) :
     Crypto.Poly1305.RISCV64.DataGrants inputCopies (openFrame s) := by
@@ -64,28 +64,28 @@ private theorem input_copy_grant {base : Addr} {s : CPU} (c : Invocation base s)
     rw [BitVec.add_assoc, ← BitVec.ofNat_add]
     have keeps : Writable (openFrame s).mem (reserved s) :=
       ⟨c.stackWrite.valid, fun p hit =>
-        (execute_grants (callerEnter 320 ++ setup) s p 1).1.trans (c.stackWrite.write p hit)⟩
-    exact write64_granted _ _ keeps c.frame_aligned _ (by omega) (by change _ ≤ 464; omega)
+        (execute_grants (callerEnter 288 ++ setup) s p 1).1.trans (c.stackWrite.write p hit)⟩
+    exact write64_granted _ _ keeps c.frame_aligned _ (by omega) (by change _ ≤ 432; omega)
 
 structure PreparedInvocation (base : Addr) (s : CPU) : Prop where
   work : CallerWords base s (loadPoint s)
   inCopy : Copied copyIn (openFrame s) (loadPoint s) 12
-  inputPreserved : pointAt (openFrame s) (s.reg 11#5) = pointAt s (s.reg 11#5)
+  inputPreserved : pointAt (openFrame s) (s.reg 10#5) = pointAt s (s.reg 10#5)
   saveValid : (savedRegion s).Valid
   inputValid : (destination copyIn (openFrame s)).Valid
   inputSeparate : (destination copyIn (openFrame s)).Disjoint (savedRegion s)
 
 theorem prepare_invocation {base : Addr} {s : CPU} (c : Invocation base s) :
-    ∃ first second, Replay image base s (callerEnter 320 ++ setup) first (openFrame s) ∧
+    ∃ first second, Replay image base s (callerEnter 288 ++ setup) first (openFrame s) ∧
       Replay image base (openFrame s) inputCopies second (loadPoint s) ∧ PreparedInvocation base s := by
   have copyValid : (destination copyIn (openFrame s)).Valid := by
     rw [input_destination]
-    exact regionSlice_valid _ _ _ c.stackWrite.valid (by change _ ≤ 464; decide)
-  have copyInside := regionSlice_inside (reserved s) 32 96 c.stackWrite.valid (by change _ ≤ 464; decide)
+    exact regionSlice_valid _ _ _ c.stackWrite.valid (by change _ ≤ 432; decide)
+  have copyInside := regionSlice_inside (reserved s) 32 96 c.stackWrite.valid (by change _ ≤ 432; decide)
   have savedValid : (savedRegion s).Valid := by
     rw [saved_slice]
-    exact regionSlice_valid _ _ _ c.stackWrite.valid (by change _ ≤ 464; decide)
-  have savedInside := regionSlice_inside (reserved s) 352 104 c.stackWrite.valid (by change _ ≤ 464; decide)
+    exact regionSlice_valid _ _ _ c.stackWrite.valid (by change _ ≤ 432; decide)
+  have savedInside := regionSlice_inside (reserved s) 320 104 c.stackWrite.valid (by change _ ≤ 432; decide)
   have copyApart : (destination copyIn (openFrame s)).Disjoint (source copyIn (openFrame s)) := by
     rw [input_destination, input_source]
     exact disjoint_subsets c.stackInput copyInside (fun _ h => h)
@@ -100,7 +100,7 @@ theorem prepare_invocation {base : Addr} {s : CPU} (c : Invocation base s) :
   have permissions (p : Addr) (n : Nat) :
       (loadPoint s).mem.canWrite p n = s.mem.canWrite p n ∧
         (s.mem.canRead p n = true → (loadPoint s).mem.canRead p n = true) := by
-    have a := execute_grants (callerEnter 320 ++ setup) s p n
+    have a := execute_grants (callerEnter 288 ++ setup) s p n
     have b := execute_grants inputCopies (openFrame s) p n
     exact ⟨b.1.trans a.1, fun h => b.2 (a.2 h)⟩
   have tableBefore (p : Addr) (inside : (tableAt base).Contains p) :
@@ -147,21 +147,21 @@ theorem prepare_invocation {base : Addr} {s : CPU} (c : Invocation base s) :
   have savedAway : (savedRegion s).Disjoint (inputBuffer s) := by
     rw [saved_slice]
     exact disjoint_subsets c.stackInput savedInside (fun _ h => h)
-  have inputStays : pointAt (openFrame s) (s.reg 11#5) = pointAt s (s.reg 11#5) := by
+  have inputStays : pointAt (openFrame s) (s.reg 10#5) = pointAt s (s.reg 10#5) := by
     unfold pointAt
     have limb (off : Nat) (fits : off + 32 ≤ 96) :=
       opened_input_unchanged s _ c.input.valid savedValid savedAway off fits
     have first := limb 0 (by decide)
     have second := limb 32 (by decide)
     have third := limb 64 (by decide)
-    change readLimbs (openFrame s).mem (s.reg 11#5 + 0#64) = readLimbs s.mem (s.reg 11#5 + 0#64) at first
+    change readLimbs (openFrame s).mem (s.reg 10#5 + 0#64) = readLimbs s.mem (s.reg 10#5 + 0#64) at first
     rw [BitVec.add_zero] at first
-    change readLimbs (openFrame s).mem (s.reg 11#5 + 32#64) = readLimbs s.mem (s.reg 11#5 + 32#64) at second
-    change readLimbs (openFrame s).mem (s.reg 11#5 + 64#64) = readLimbs s.mem (s.reg 11#5 + 64#64) at third
+    change readLimbs (openFrame s).mem (s.reg 10#5 + 32#64) = readLimbs s.mem (s.reg 10#5 + 32#64) at second
+    change readLimbs (openFrame s).mem (s.reg 10#5 + 64#64) = readLimbs s.mem (s.reg 10#5 + 64#64) at third
     rw [first, second, third]
   have savesDisjoint : (destination copyIn (openFrame s)).Disjoint (savedRegion s) := by
     rw [input_destination, saved_slice]
-    exact Crypto.HMACSHA256.regionSlices_disjoint _ _ _ _ _ c.stackWrite.valid (by decide) (by change _ ≤ 464; decide)
+    exact Crypto.HMACSHA256.regionSlices_disjoint _ _ _ _ _ c.stackWrite.valid (by decide) (by change _ ≤ 432; decide)
   exact ⟨first, second, opened, loadedInput, args, prepared, inputStays, savedValid, copyValid, savesDisjoint⟩
 
 end Crypto.P256.PointDouble.RISCV64

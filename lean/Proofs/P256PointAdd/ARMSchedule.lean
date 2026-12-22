@@ -2,12 +2,13 @@ import Proofs.P256PointAdd.ARMTransfer
 
 namespace Crypto.P256.PointAdd.ARM64
 
+open EthLib.Cryptography.Secp256r1 (Montgomery)
+
 open Arm64 (State)
 open Crypto.ARM64.Imported (InstructionObservation)
 open Crypto.ARM64.Linked (LinkedExecution)
 open Crypto.P256.ModAdd (Words)
 open Crypto.P256.ModAdd.ARM64 (readLimbs)
-open EthLib.Cryptography.Secp256r1 (Montgomery)
 
 set_option maxRecDepth 12000
 set_option maxHeartbeats 4000000

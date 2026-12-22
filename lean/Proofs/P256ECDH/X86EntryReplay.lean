@@ -15,7 +15,7 @@ open Crypto.Poly1305.X86_64 (pushData popData readWord writeWord return_observat
 open Crypto.ChaCha20.X86_64 (execute fromReg)
 open Crypto.HMACSHA256.X86_64 (saveSlots returnSlots)
 open Crypto.P256.PointLoad.X86_64 (permits_read)
-open Crypto.P256.PointMul.X86_64 (saveCode restoreCode save_data)
+open Crypto.P256.PointMul.X86_64 (saveCode save_data)
 
 set_option maxRecDepth 22000
 set_option maxHeartbeats 2600000

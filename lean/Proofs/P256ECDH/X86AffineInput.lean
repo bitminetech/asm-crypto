@@ -2,8 +2,7 @@ import Proofs.P256ECDH.X86AffineTables
 import Proofs.P256PointAffine.X86Result
 
 namespace Crypto.P256.ECDH.X86_64
-
-open Crypto.P256.PublicKey (orderWords valid)
+open Crypto.P256.PublicKey (valid)
 
 open X86
 open Crypto.Baseline (Authority)

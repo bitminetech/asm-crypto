@@ -39,8 +39,8 @@ def Child.target : Child → Nat
   | .add => addTarget
 
 def Child.outOffset : Child → Nat
-  | .double => 0
-  | .add => 96
+  | .double => 96
+  | .add => 0
 
 def Child.entered (c : Child) (s : CPU) : CPU := execute c.prefix s
 
@@ -54,19 +54,19 @@ theorem Child.checked (c : Child) (base : Addr) :
 
 theorem double_code : doubleArguments =
     [Crypto.X25519.Invert.RISCV64.scalar (.add 10 0 2) 2,
-      Crypto.X25519.Invert.RISCV64.scalar (.add 11 0 2) 2] := by decide +kernel
+      Crypto.X25519.Invert.RISCV64.scalar (.addi 11 2 96) 2] := by decide +kernel
 
 theorem add_code : addArguments =
     [Crypto.X25519.Invert.RISCV64.scalar (.addi 10 2 96) 2,
-      Crypto.X25519.Invert.RISCV64.scalar (.add 11 0 2) 2,
-      Crypto.X25519.Invert.RISCV64.scalar (.addi 12 2 192) 2] := by decide +kernel
+      Crypto.X25519.Invert.RISCV64.scalar (.addi 11 2 192) 2,
+      Crypto.X25519.Invert.RISCV64.scalar (.add 12 0 2) 2] := by decide +kernel
 
 structure ChildEntry (c : Child) (base : Addr) (s t : CPU) : Prop where
   pc : t.pc = base + BitVec.ofNat 64 c.target
   link : t.reg 1#5 = base + BitVec.ofNat 64 c.finish
-  output : t.reg 10#5 = s.reg 2#5 + BitVec.ofNat 64 c.outOffset
-  first : t.reg 11#5 = s.reg 2#5
-  second : c = .add → t.reg 12#5 = s.reg 2#5 + 192#64
+  output : t.reg (match c with | .double => 11#5 | .add => 12#5) = s.reg 2#5 + BitVec.ofNat 64 c.outOffset
+  first : t.reg 10#5 = s.reg 2#5 + (match c with | .double => 0#64 | .add => 96#64)
+  second : c = .add → t.reg 11#5 = s.reg 2#5 + 192#64
   stack : t.reg 2#5 = s.reg 2#5
   scalar : t.reg 18#5 = s.reg 18#5
   index : t.reg 19#5 = s.reg 19#5
@@ -146,35 +146,39 @@ theorem Work.enter_double {base : Addr} {s : CPU} (w : Work base s)
   have input : PointDouble.RISCV64.inputBuffer t = regionSlice (workspace s) 592 96 := by
     unfold PointDouble.RISCV64.inputBuffer
     rw [e.first, slot, BitVec.sub_add_cancel]
-  have output : PointDouble.RISCV64.outputBuffer t = regionSlice (workspace s) 592 96 := by
+    simp
+  have output : PointDouble.RISCV64.outputBuffer t = regionSlice (workspace s) 688 96 := by
     unfold PointDouble.RISCV64.outputBuffer
     rw [e.output, slot]
-    change (⟨s.reg 2#5 + 0#64, 96⟩ : Region) = ⟨s.reg 2#5 - 592#64 + 592#64, 96⟩
+    change (⟨s.reg 2#5 + 96#64, 96⟩ : Region) = ⟨s.reg 2#5 - 592#64 + 688#64, 96⟩
     congr 1
     bv_omega
-  have stack : PointDouble.RISCV64.reserved t = regionSlice (workspace s) 128 464 := by
+  have stack : PointDouble.RISCV64.reserved t = regionSlice (workspace s) 160 432 := by
     unfold PointDouble.RISCV64.reserved stackRegion
     rw [e.stack, slot]
-    change (⟨s.reg 2#5 - 464#64, 464⟩ : Region) = ⟨s.reg 2#5 - 592#64 + 128#64, 464⟩
+    change (⟨s.reg 2#5 - 432#64, 432⟩ : Region) = ⟨s.reg 2#5 - 592#64 + 160#64, 432⟩
     congr 1
     bv_omega
   have table : PointDouble.RISCV64.tableAt (doubleBase base) = tableAt base := by
     simp [PointDouble.RISCV64.tableAt, tableAt, doubleBase, doubleTarget, BitVec.add_assoc]
-  refine ⟨e.pc, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  refine ⟨e.pc, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · rw [e.stack]
-    exact Nat.le_trans (by decide : 464 ≤ 592) w.capacity
+    exact Nat.le_trans (by decide : 432 ≤ 592) w.capacity
   · rw [e.stack]; exact w.aligned
-  · change (t.reg 11#5).toNat % 8 = 0
-    rw [e.first]; exact aligned8 w
   · change (t.reg 10#5).toNat % 8 = 0
+    rw [e.first]; exact aligned_add _ 0#64 (aligned8 w) (by decide)
+  · change (t.reg 11#5).toNat % 8 = 0
     rw [e.output]
     exact aligned_add _ _ (aligned8 w) (by decide)
   · rw [table]; exact w.tableAligned
   · rw [input, e.memory]; exact read_slot w 592 96 (by decide)
-  · rw [output, e.memory]; exact write_slot w 592 96 (by decide)
-  · rw [stack, e.memory]; exact read_slot w 128 464 (by decide)
-  · rw [stack, e.memory]; exact write_slot w 128 464 (by decide)
+  · rw [output, e.memory]; exact write_slot w 688 96 (by decide)
+  · rw [stack, e.memory]; exact read_slot w 160 432 (by decide)
+  · rw [stack, e.memory]; exact write_slot w 160 432 (by decide)
   · rw [table, e.memory]; exact w.table
+  · rw [output, input]
+    have rev := regionSlices_disjoint (workspace s) 592 96 688 96 w.readable.valid (by decide) (by change _ ≤ 880; decide)
+    exact fun p h => rev p ⟨h.2,h.1⟩
   · rw [stack, input]; exact regionSlices_disjoint _ _ _ _ _ w.readable.valid (by decide) (by change _ ≤ 880; decide)
   · rw [stack, output]; exact regionSlices_disjoint _ _ _ _ _ w.readable.valid (by decide) (by change _ ≤ 880; decide)
   · rw [stack, table]; exact disjoint_subsets w.apart (regionSlice_inside _ _ _ w.readable.valid (by change _ ≤ 880; decide)) (fun _ h => h)
@@ -198,20 +202,21 @@ theorem Work.enter_add {base : Addr} {s : CPU} (w : Work base s)
     (pc : s.pc = base + 164#64) : PointAdd.RISCV64.Invocation (addBase base) (Child.add.entered s) := by
   let t := Child.add.entered s
   have e : ChildEntry .add base s t := Child.add.entry base s pc
-  have input : PointAdd.RISCV64.inputBuffer t = regionSlice (workspace s) 592 96 := by
+  have input : PointAdd.RISCV64.inputBuffer t = regionSlice (workspace s) 688 96 := by
     unfold PointAdd.RISCV64.inputBuffer
-    rw [e.first, slot, BitVec.sub_add_cancel]
+    rw [e.first, slot]
+    change (⟨s.reg 2#5 + 96#64, 96⟩ : Region) = ⟨s.reg 2#5 - 592#64 + 688#64, 96⟩
+    congr 1
+    bv_omega
   have second : PointAdd.RISCV64.secondBuffer t = regionSlice (workspace s) 784 96 := by
     unfold PointAdd.RISCV64.secondBuffer
     rw [e.second rfl, slot]
     congr 1
     bv_omega
-  have output : PointAdd.RISCV64.outputBuffer t = regionSlice (workspace s) 688 96 := by
+  have output : PointAdd.RISCV64.outputBuffer t = regionSlice (workspace s) 592 96 := by
     unfold PointAdd.RISCV64.outputBuffer
-    rw [e.output, slot]
-    change (⟨s.reg 2#5 + 96#64, 96⟩ : Region) = ⟨s.reg 2#5 - 592#64 + 688#64, 96⟩
-    congr 1
-    bv_omega
+    rw [e.output, slot, BitVec.sub_add_cancel]
+    simp [Child.outOffset]
   have stack : PointAdd.RISCV64.reserved t = regionSlice (workspace s) 0 592 := by
     unfold PointAdd.RISCV64.reserved stackRegion
     rw [e.stack, slot]
@@ -220,25 +225,27 @@ theorem Work.enter_add {base : Addr} {s : CPU} (w : Work base s)
     bv_omega
   have table : PointAdd.RISCV64.tableAt (addBase base) = tableAt base := by
     simp [PointAdd.RISCV64.tableAt, tableAt, addBase, addTarget, BitVec.add_assoc]
-  refine ⟨e.pc, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  refine ⟨e.pc, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · rw [e.stack]
     exact Nat.le_trans (by decide : 592 ≤ 592) w.capacity
   · rw [e.stack]; exact w.aligned
+  · change (t.reg 10#5).toNat % 8 = 0
+    rw [e.first]; exact aligned_add _ 96#64 (aligned8 w) (by decide)
   · change (t.reg 11#5).toNat % 8 = 0
-    rw [e.first]; exact aligned8 w
-  · change (t.reg 12#5).toNat % 8 = 0
     rw [e.second rfl]
     exact aligned_add _ _ (aligned8 w) (by decide)
-  · change (t.reg 10#5).toNat % 8 = 0
+  · change (t.reg 12#5).toNat % 8 = 0
     rw [e.output]
     exact aligned_add _ _ (aligned8 w) (by decide)
   · rw [table]; exact w.tableAligned
-  · rw [input, e.memory]; exact read_slot w 592 96 (by decide)
+  · rw [input, e.memory]; exact read_slot w 688 96 (by decide)
   · rw [second, e.memory]; exact read_slot w 784 96 (by decide)
-  · rw [output, e.memory]; exact write_slot w 688 96 (by decide)
+  · rw [output, e.memory]; exact write_slot w 592 96 (by decide)
   · rw [stack, e.memory]; exact read_slot w 0 592 (by decide)
   · rw [stack, e.memory]; exact write_slot w 0 592 (by decide)
   · rw [table, e.memory]; exact w.table
+  · rw [output, input]; exact regionSlices_disjoint _ _ _ _ _ w.readable.valid (by decide) (by change _ ≤ 880; decide)
+  · rw [output, second]; exact regionSlices_disjoint _ _ _ _ _ w.readable.valid (by decide) (by change _ ≤ 880; decide)
   · rw [stack, input]; exact regionSlices_disjoint _ _ _ _ _ w.readable.valid (by decide) (by change _ ≤ 880; decide)
   · rw [stack, second]; exact regionSlices_disjoint _ _ _ _ _ w.readable.valid (by decide) (by change _ ≤ 880; decide)
   · rw [stack, output]; exact regionSlices_disjoint _ _ _ _ _ w.readable.valid (by decide) (by change _ ≤ 880; decide)

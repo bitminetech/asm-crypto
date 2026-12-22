@@ -24,7 +24,7 @@ def codeRegion (base : Addr) (r : Image) : Region :=
 def borrowScope (base : Addr) (s : CPU) : BorrowScope where
   shared p := (∃ r : Image, (codeRegion base r).Contains p) ∨
     (modulusTable base).Contains p ∨ (exponentTable base).Contains p ∨
-    ((inputBuffer s).Contains p ∧ ¬(outputBuffer s).Contains p)
+    (inputBuffer s).Contains p
   exclusive p := (stackBuffer s).Contains p ∨ (outputBuffer s).Contains p
 
 structure Call (base : Addr) where
@@ -45,6 +45,7 @@ private theorem code_held {base : Addr} (c : Call base) (r : Image) (i : Nat)
 
 structure ScheduledResult {base : Addr} (c : Call base) (out : CPU) : Prop where
   output : readPair out c.cpu = reference c.invocation.inputPoint
+  success : out.reg 10 = 0
   returns : out.pc = c.cpu.reg 1
   stack : out.reg 2 = c.cpu.reg 2
   registers : ∀ i : Fin 13, out.reg (frameSlot i.val).register = c.cpu.reg (frameSlot i.val).register
@@ -57,7 +58,7 @@ private theorem result_agrees {base : Addr} (c : Call base) {serial out : CPU} {
     (result : Result c.cpu serial c.invocation.inputPoint)
     (same : BorrowAgreement (borrowScope base c.cpu).protected serial out) : ScheduledResult c out := by
   have regs (r : Reg) : out.reg r = serial.reg r := by simp only [CPU.reg, same.registers]
-  refine ⟨?_, same.pc.symm.trans result.returns, (regs _).trans result.stack,
+  refine ⟨?_, (regs _).trans result.success, same.pc.symm.trans result.returns, (regs _).trans result.stack,
     fun i => (regs _).trans (result.registers i), ?_, ?_⟩
   · have held (p : Addr) (inside : (outputBuffer c.cpu).Contains p) : out.mem.cells p = serial.mem.cells p :=
       (same.memory p (.inr (.inr inside))).symm

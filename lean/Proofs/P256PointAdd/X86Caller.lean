@@ -1,4 +1,4 @@
-import Proofs.P256PointAdd.X86Data
+import Proofs.P256PointAdd.X86RCXData
 import Proofs.P256PointAdd.X86ExecuteResources
 import Proofs.HMACSHA256.RegionSlice
 
@@ -18,17 +18,22 @@ open Crypto.X86_64.FieldReplay (loaded)
 set_option maxRecDepth 19000
 set_option maxHeartbeats 10000000
 
-def outputBuffer (s : Cpu) : Region := ⟨s.regs.get .rdi, 96⟩
+def outputBuffer (s : Cpu) : Region := ⟨s.regs.get .rdx, 96⟩
 def reserved (s : Cpu) : Region := stackRegion (s.regs.get .rsp) 560
 def frameSpan (s : Cpu) : Region := ⟨(reserved s).base, 568⟩
 def returnBuffer (s : Cpu) : Region := ⟨s.regs.get .rsp, 8⟩
-def tableAt (base : Val) : Region := ⟨base + 0x1218#64, 304⟩
+def tableAt (base : Val) : Region := ⟨base + 0x1138#64, 304⟩
 
 structure Invocation (base : Val) (a : Authority) (s : Cpu) : Prop where
   pc : s.rip = base
   live : s.ms = none
   stackAligned : (s.regs.get .rsp).toNat % 16 = 8
   second : Readable a (secondRegion s)
+  separate : (outputBuffer s).Disjoint (inputRegion s)
+  separateSecond : (outputBuffer s).Disjoint (secondRegion s)
+  inputAligned : (inputRegion s).base.toNat % 8 = 0
+  secondAligned : (secondRegion s).base.toNat % 8 = 0
+  outputAligned : (outputBuffer s).base.toNat % 8 = 0
   input : Readable a (inputRegion s)
   output : Writable a (outputBuffer s)
   stackRead : Readable a (reserved s)
@@ -55,7 +60,7 @@ structure Invocation (base : Val) (a : Authority) (s : Cpu) : Prop where
 
 structure CallerWords (base : Val) (s now : Cpu) : Prop where
   part : now.regs.get .rsp = s.regs.get .rsp - 504#64
-  output : now.regs.get .rbx = s.regs.get .rdi
+  output : now.regs.get .rbx = s.regs.get .rdx
   pool : now.regs.get .r15 = (tableAt base).base
   curve : now.regs.get .r14 = (tableAt base).base + 272#64
 

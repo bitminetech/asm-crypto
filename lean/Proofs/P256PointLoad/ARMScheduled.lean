@@ -45,7 +45,7 @@ private theorem output_projected {base : BitVec 64} (c : Invocation base) {seria
   simp only [outputPoint, x, y, z]
 
 theorem scheduled {base : BitVec 64} (c : Invocation base) (environment : c.Environment) :
-    ∃ events out, LinkedSchedule (imageAt base) environment 0 c.cpu events out ∧ Result c out ∧ events.length ≤ 2200 ∧
+    ∃ events out, LinkedSchedule (imageAt base) environment 0 c.cpu events out ∧ Result c out ∧ events.length ≤ 2300 ∧
       ∀ event ∈ events, CallAccess (borrowScope base c.cpu) (observedAccessEvent event) := by
   obtain ⟨events, normal, trace, result, count⟩ := serial c
   obtain ⟨out, actual, cpu, cells⟩ := trace.scheduled environment c.permissions 0 c.cpu rfl (fun _ _ => rfl)

@@ -16,7 +16,7 @@ def inputAt (s : Cpu) : Region := ⟨s.regs.get .rdi, 65⟩
 def outputAt (s : Cpu) : Region := ⟨s.regs.get .rsi, 96⟩
 def stackAt (s : Cpu) : Region := ⟨s.regs.get .rsp - 240#64, 240⟩
 def returnAt (s : Cpu) : Region := ⟨s.regs.get .rsp, 8⟩
-def tableAt (base : Val) : Region := ⟨base + 0x1618#64, 304⟩
+def tableAt (base : Val) : Region := ⟨base + 0x1538#64, 304⟩
 
 def Image.region (base : Val) (r : Image) : Region := ⟨r.address base, byteLength r.bytes⟩
 

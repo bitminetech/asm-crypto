@@ -42,7 +42,9 @@ structure SailEnvironment {base : Addr} (c : Call base) where
 
 def SailExecution {base : Addr} {c : Call base} (env : SailEnvironment c)
     (events : List (List Access)) (out : CPU) : Prop :=
-  ∃ machine, SailRun env.schedule 0 env.machine c.cpu events machine out ∧
+  ∃ machine, Crypto.RISCV64.SailPort.OpSchedule Crypto.X25519.Invert.RISCV64.callerInstruction
+    Crypto.X25519.Invert.RISCV64.Op.width Crypto.X25519.Invert.RISCV64.Op.step
+    Crypto.X25519.Invert.RISCV64.Op.accesses env.schedule 0 env.machine c.cpu events machine out ∧
     StateAgrees machine out ∧ SystemRegistersAgree env.machine machine
 
 structure ScheduledResult {base : Addr} (c : Call base) (out : CPU) : Prop where
@@ -50,6 +52,7 @@ structure ScheduledResult {base : Addr} (c : Call base) (out : CPU) : Prop where
     residues (reference (readLimbs c.cpu.mem (exponent c.cpu).base).value c.point)
   stack : out.reg 2#5 = c.cpu.reg 2#5
   pc : out.pc = c.cpu.reg 1#5
+  success : out.reg 10 = 0
   savedRegs : ∀ i : Fin 13, out.reg (Crypto.HMACSHA256.RISCV64.frameSlot i.val).register =
     c.cpu.reg (Crypto.HMACSHA256.RISCV64.frameSlot i.val).register
   gp : out.reg 3#5 = c.cpu.reg 3#5
@@ -79,7 +82,7 @@ theorem realize {base : Addr} (c : Call base) (env : SailEnvironment c) {ideal :
   have gp := keeps_platform path c.invocation.loaded 3#5 (Or.inl rfl)
   have tp := keeps_platform path c.invocation.loaded 4#5 (Or.inr rfl)
   refine ⟨actual, ⟨machine, sail, agrees, system⟩, ⟨out.trans result.value, (reg _).trans result.stack,
-    agreement.pc.symm.trans result.pc, fun i => (reg _).trans (result.savedRegs i), (reg _).trans gp,
+    agreement.pc.symm.trans result.pc, (reg _).trans result.success, fun i => (reg _).trans (result.savedRegs i), (reg _).trans gp,
     (reg _).trans tp, ?_⟩, ?_⟩
   · intro p belongs outside
     exact (agreement.memory p belongs).symm.trans

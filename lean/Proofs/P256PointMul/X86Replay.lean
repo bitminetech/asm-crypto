@@ -21,13 +21,16 @@ private abbrev variableShift := Crypto.X25519.Invert.X86_64.shiftByCL
 
 private def decrement : Instr := ⟨.un .dec .q (.reg .r12), 3⟩
 
+def maskDec : Instr := ⟨.un .dec .q (.reg .rax), 3⟩
+
 def fragmentForm (i : Instr) : Bool :=
-  decide (i = negate ∨ i = variableShift ∨ i = decrement) || operationChecked i.op
+  decide (i = maskDec ∨ i = variableShift ∨ i = decrement) || operationChecked i.op
 
 private theorem form_checked {i : Instr} (ok : fragmentForm i = true) : ParentForm i := by
   rcases Bool.or_eq_true_iff.mp ok with special | regular
   · obtain h | h | h := of_decide_eq_true special
-    · exact .negate h
+    · subst i
+      exact .ordinary (.localInstruction (.scalar ⟨.count false .q (.reg .rax), rfl⟩))
     · exact .ordinary (.variableShift h)
     · subst i
       exact .ordinary (.localInstruction (.scalar ⟨.count false .q (.reg .r12), rfl⟩))
@@ -38,7 +41,8 @@ theorem form_next {i : Instr} {s : Cpu} (ok : fragmentForm i = true)
     (X86.step i s).rip = s.rip + BitVec.ofNat 64 i.len := by
   rcases Bool.or_eq_true_iff.mp ok with special | regular
   · obtain h | h | h := of_decide_eq_true special
-    · exact (Crypto.BlsFpNeg.X86_64.LocalForm.negate h).next_pc live after linear
+    · subst i
+      exact Crypto.X86_64.linear_pc ⟨.count false .q (.reg .rax), rfl⟩ live after linear
     · subst i
       exact (Crypto.X25519.Invert.X86_64.shift_data s live).2.1
     · subst i

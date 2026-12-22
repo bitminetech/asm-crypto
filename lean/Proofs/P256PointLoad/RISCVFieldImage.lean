@@ -19,35 +19,13 @@ def operationAt (i : Fin 9) : FieldOp :=
   #[.mul, .mul, .mul, .mul, .add, .add, .sub, .add, .mul][i]
 
 def fieldOffset : FieldOp → Nat
-  | .mul => 0xcb0
+  | .mul => 0xca0
   | .add => 0x1130
   | .sub => 0x1220
 
 theorem target_operation (i : Fin 9) : targetOffset i = fieldOffset (operationAt i) := by
   have checked : ∀ j : Fin 9, targetOffset j = fieldOffset (operationAt j) := by decide +kernel
   exact checked i
-
-def fieldImage : FieldOp → List (Array UInt8)
-  | .mul => Crypto.P256.ModMul.RISCV64.instructions
-  | .add => Crypto.P256.ModAdd.RISCV64.instructions
-  | .sub => Crypto.P256.ModSub.RISCV64.instructions
-
-def fieldCode : FieldOp → List Crypto.AES128CTR.RISCV64.Op
-  | .mul => Crypto.P256.ModMul.RISCV64.program.map Crypto.AES128CTR.RISCV64.Op.core
-  | .add => Crypto.P256.ModAdd.RISCV64.code
-  | .sub => Crypto.P256.ModSub.RISCV64.code
-
-theorem field_checked (op : FieldOp) :
-    Crypto.P256.ModAdd.RISCV64.Linked.checkFragment (fieldImage op) 0 (fieldCode op) = true := by
-  cases op <;> decide +kernel
-
-theorem field_replay {base : Addr} {s : CPU} {op : FieldOp}
-    (pc : s.pc = base) (image : loaded (fieldImage op) base s) (exec : CodeGrants (fieldImage op) base s)
-    (data : Crypto.AES128CTR.RISCV64.DataGrants (fieldCode op) s) :
-    Crypto.P256.ModAdd.RISCV64.Linked.Replay (fieldImage op) base s
-      (Crypto.AES128CTR.RISCV64.observations (fieldCode op) s)
-      (Crypto.P256.ModAdd.RISCV64.execute (fieldCode op) s) :=
-  Crypto.P256.ModAdd.RISCV64.Linked.fragment_replay (field_checked op) (by simpa using pc) image exec data
 
 def callPath (i : Fin 9) : List Op := callArguments i ++ [callInstruction i]
 

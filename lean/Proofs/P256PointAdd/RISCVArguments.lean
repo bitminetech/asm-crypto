@@ -25,10 +25,10 @@ private theorem address_step (s : CPU) (dst : Reg) (slot : Slot) :
       Crypto.RISCV64.Instruction.step, zero]
 
 structure Prepared (op : Operation) (s t : CPU) : Prop where
-  output : t.reg 10 = argumentAddress s op.dst
-  lhs : t.reg 11 = argumentAddress s op.left
-  rhs : t.reg 12 = argumentAddress s op.right
-  modulus : t.reg 13 = s.reg 27
+  output : t.reg 13 = argumentAddress s op.dst
+  lhs : t.reg 10 = argumentAddress s op.left
+  rhs : t.reg 11 = argumentAddress s op.right
+  modulus : t.reg 12 = s.reg 27
   parentOutput : t.reg 9 = s.reg 9
   parentCoefficient : t.reg 26 = s.reg 26
   parentModulus : t.reg 27 = s.reg 27
@@ -38,7 +38,7 @@ structure Prepared (op : Operation) (s t : CPU) : Prop where
 
 theorem prepare (op : Operation) (s : CPU) : Prepared op s (execute (arguments op) s) := by
   have modulus_step (before : CPU) :
-      (moveArgument 13 27).step before = (before.advance 2).put 13 (before.reg 27) := by
+      (moveArgument 12 27).step before = (before.advance 2).put 12 (before.reg 27) := by
     have zero : before.reg 0#5 = 0#64 := reg_zero before
     simp [moveArgument, scalar, Op.step, Crypto.ChaCha20.RISCV64.Op.step, Crypto.HMACSHA256.RISCV64.Op.step,
       Crypto.RISCV64.Instruction.step, zero]

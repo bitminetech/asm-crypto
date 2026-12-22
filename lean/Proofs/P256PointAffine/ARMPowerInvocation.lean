@@ -8,7 +8,7 @@ open Crypto.ARM64.Imported (caller_region_contains_offset)
 open Crypto.BlsFp12Mul.ARM64 (view_scoped code_view restrict_byte_read restrict_byte_write)
 open Crypto.BlsFp6Mul.RISCV64 (restricted_read64)
 open Crypto.P256.ModAdd.ARM64 (readLimbs wordAt)
-open Crypto.P256.ModPow.ARM64 (Invocation scopeAt wrapperCode multiplierCode stack leftInput publicInput
+open Crypto.Secp256k1.ModPow.ARM64 (Invocation scopeAt wrapperCode multiplierCode stack leftInput publicInput
   constants destination modulusValue inverseWord originalBase exponentInput)
 open Crypto.P256.ModPow (encodeMont)
 open Crypto.P256.ModMul (Modulus)
@@ -16,10 +16,10 @@ open Crypto.P256.ModMul (Modulus)
 set_option maxRecDepth 18000
 
 private theorem power_code_length (base : BitVec 64) :
-    (Crypto.P256.ModPow.ARM64.imageAt base .exponentiate).code.length = (wrapperCode base).bytes := rfl
+    (Crypto.Secp256k1.ModPow.ARM64.imageAt base .exponentiate).code.length = (wrapperCode base).bytes := rfl
 
 private theorem multiply_code_length (base : BitVec 64) :
-    (Crypto.P256.ModPow.ARM64.imageAt base .multiply).code.length = (multiplierCode base).bytes := rfl
+    (Crypto.Secp256k1.ModPow.ARM64.imageAt base .multiply).code.length = (multiplierCode base).bytes := rfl
 
 structure PowerReady (base : BitVec 64) (s : State) : Prop where
   pc : s.pc = powerBase base
@@ -28,7 +28,7 @@ structure PowerReady (base : BitVec 64) (s : State) : Prop where
   child : (imageAt base (.leaf .multiply)).CodeLoaded s.mem
   validCode : (wrapperCode (powerBase base)).Valid
   validChild : (multiplierCode (powerBase base)).Valid
-  stackSize : 160 ≤ s.sp.toNat
+  stackSize : 192 ≤ s.sp.toNat
   stackAlignment : s.sp.toNat % 16 = 0
   returnAlignment : (s.readReg64 .lr).toNat % 4 = 0
   baseAlignment : (leftInput s).base.toNat % 8 = 0
@@ -45,6 +45,9 @@ structure PowerReady (base : BitVec 64) (s : State) : Prop where
   stackOutput : (stack s).Disjoint (destination s)
   stackCode : (stack s).Disjoint (wrapperCode (powerBase base))
   stackChild : (stack s).Disjoint (multiplierCode (powerBase base))
+  outputBase : (destination s).Disjoint (leftInput s)
+  outputExponent : (destination s).Disjoint (publicInput s)
+  outputTable : (destination s).Disjoint (constants s)
   outputCode : (destination s).Disjoint (wrapperCode (powerBase base))
   outputChild : (destination s).Disjoint (multiplierCode (powerBase base))
   stackRead : ∀ p, (stack s).Contains p → s.mem.canRead p 1 = true
@@ -55,14 +58,12 @@ structure PowerReady (base : BitVec 64) (s : State) : Prop where
   outputWrite : ∀ p, (destination s).Contains p → s.mem.canWrite p 1 = true
   modulo : Modulus (modulusValue s) (inverseWord s)
   baseReduced : originalBase s < modulusValue s
-  tableOne : (readLimbs s.mem (s.readReg64 .x3 + 40#64)).value = encodeMont (modulusValue s) 1
+  tableOne : (readLimbs s.mem (s.readReg64 .x2 + 40#64)).value = encodeMont (modulusValue s) 1
 
 private theorem input_readable {base : BitVec 64} {s : State} {p : BitVec 64}
     (input : (leftInput s).Contains p ∨ (publicInput s).Contains p ∨ (constants s).Contains p) :
     (scopeAt (powerBase base) s).protected p := by
-  by_cases out : (destination s).Contains p
-  · exact .inr (.inr out)
-  · exact .inl (.inr (.inr ⟨input, out⟩))
+  exact .inl (.inr (.inr input))
 
 set_option maxHeartbeats 5000000 in
 set_option maxRecDepth 18000 in
@@ -74,14 +75,14 @@ noncomputable def PowerReady.invocation {base : BitVec 64} {s : State} (h : Powe
   code := code_view h.code (fun i hi => by
     apply Or.inl
     apply Or.inl
-    change i < (Crypto.P256.ModPow.ARM64.imageAt (powerBase base) .exponentiate).code.length at hi
+    change i < (Crypto.Secp256k1.ModPow.ARM64.imageAt (powerBase base) .exponentiate).code.length at hi
     rw [power_code_length] at hi
     exact caller_region_contains_offset _ h.validCode i hi)
   child := code_view h.child (fun i hi => by
     apply Or.inl
     apply Or.inr
     apply Or.inl
-    change i < (Crypto.P256.ModPow.ARM64.imageAt (powerBase base) .multiply).code.length at hi
+    change i < (Crypto.Secp256k1.ModPow.ARM64.imageAt (powerBase base) .multiply).code.length at hi
     rw [multiply_code_length] at hi
     exact caller_region_contains_offset _ h.validChild i hi)
   validCode := h.validCode
@@ -103,6 +104,9 @@ noncomputable def PowerReady.invocation {base : BitVec 64} {s : State} (h : Powe
   stackOutput := h.stackOutput
   stackCode := h.stackCode
   stackChild := h.stackChild
+  outputBase := h.outputBase
+  outputExponent := h.outputExponent
+  outputTable := h.outputTable
   outputCode := h.outputCode
   outputChild := h.outputChild
   stackRead := fun p hit => restrict_byte_read (.inr (.inl hit)) (h.stackRead p hit)
@@ -113,7 +117,7 @@ noncomputable def PowerReady.invocation {base : BitVec 64} {s : State} (h : Powe
   outputWrite := fun p hit => restrict_byte_write (.inr hit) (h.outputWrite p hit)
   modulo := by simpa only [modulusValue, inverseWord, powerView, Crypto.BlsFp12Mul.ARM64.view_reg,
     Crypto.BlsFp12Mul.ARM64.view_mem, readLimbs, wordAt, restricted_read64] using h.modulo
-  baseReduced := by simpa only [originalBase, modulusValue, powerView, Crypto.P256.ModPow.ARM64.baseInput, Crypto.BlsFp12Mul.ARM64.view_reg,
+  baseReduced := by simpa only [originalBase, modulusValue, powerView, Crypto.Secp256k1.ModPow.ARM64.baseInput, Crypto.BlsFp12Mul.ARM64.view_reg,
     Crypto.BlsFp12Mul.ARM64.view_mem, readLimbs, wordAt, restricted_read64] using h.baseReduced
   tableOne := by simpa only [modulusValue, inverseWord, powerView, Crypto.BlsFp12Mul.ARM64.view_reg,
     Crypto.BlsFp12Mul.ARM64.view_mem, readLimbs, wordAt, restricted_read64] using h.tableOne

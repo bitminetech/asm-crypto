@@ -2,15 +2,16 @@ import Proofs.P256PointAdd.X86Transfer
 
 namespace Crypto.P256.PointAdd.X86_64
 
+open EthLib.Cryptography.Secp256r1 (Montgomery)
+
 open X86
 open Crypto.Baseline (Authority)
 open Crypto.ChaCha20.X86_64 (execute)
 open Crypto.P256.ModAdd (Words)
-open Crypto.P256.PointLoad.X86_64 (FieldEffect fieldCode fieldRead)
+open Crypto.P256.PointLoad.X86_64 (fieldRead)
 open Crypto.X86_64.LocalReplay (Replay)
 open Crypto.X86_64.FieldReplay (fetch)
 open PointAddImage.X86_64 (instructions)
-open EthLib.Cryptography.Secp256r1 (Montgomery)
 
 set_option maxRecDepth 16000
 set_option maxHeartbeats 6500000
@@ -28,7 +29,7 @@ inductive CallSequence (base : Val) (authority : Authority) : List CallIndex →
       (calleeStack : ChildStack i s)
       (inputs : fieldInputs (operation i).kind (entered i s))
       (returns : canonical (base + BitVec.ofNat 64 (linkOffset i)) = true)
-      (modulus : (fieldRead (entered i s) .rcx).value = prime)
+      (modulus : (fieldRead (entered i s) .rdx).value = prime)
       (body : Replay (fieldImage (operation i).kind) (branchTarget base i) authority (entered i s)
         (fieldCode (operation i).kind) events (performed i s))
       (effect : FieldEffect (operation i).kind (entered i s) (performed i s) words)

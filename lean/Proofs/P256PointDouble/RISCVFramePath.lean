@@ -11,13 +11,13 @@ set_option maxHeartbeats 9500000
 
 def loadPoint (s : CPU) : CPU := execute inputCopies (openFrame s)
 def storePoint (s : CPU) : CPU := execute outputCopies s
-def closeFrame (s : CPU) : CPU := execute (callerLeave 320) s
+def closeFrame (s : CPU) : CPU := execute (callerLeave 288) s
 
 theorem load_path {base : Addr} {s : CPU}
     (pc : s.pc = base) (code : loaded image base s) (exec : CodeGrants image base s)
-    (save : DataGrants (callerEnter 320 ++ setup) s) (copy : DataGrants inputCopies (openFrame s)) :
+    (save : DataGrants (callerEnter 288 ++ setup) s) (copy : DataGrants inputCopies (openFrame s)) :
     ∃ saveEvents copyEvents,
-      Replay image base s (callerEnter 320 ++ setup) saveEvents (openFrame s) ∧
+      Replay image base s (callerEnter 288 ++ setup) saveEvents (openFrame s) ∧
       Replay image base (openFrame s) inputCopies copyEvents (loadPoint s) := by
   have atEntry : s.pc = base + BitVec.ofNat 64 0 := by simpa using pc
   obtain ⟨first, opened⟩ := fragment_replay frame_checked.1 atEntry code exec save
@@ -47,12 +47,12 @@ theorem store_point_effect (s : CPU)
 
 theorem store_path {base : Addr} {s : CPU}
     (pc : s.pc = base + 526#64) (work : Resources base s)
-    (write : DataGrants outputCopies s) (restore : DataGrants (callerLeave 320) (storePoint s))
+    (write : DataGrants outputCopies s) (restore : DataGrants (callerLeave 288) (storePoint s))
     (src : (source copyOut s).Valid) (dst : (destination copyOut s).Valid)
     (apart : (destination copyOut s).Disjoint (source copyOut s)) :
     ∃ writeEvents restoreEvents,
       Replay image base s outputCopies writeEvents (storePoint s) ∧
-      Replay image base (storePoint s) (callerLeave 320) restoreEvents (closeFrame (storePoint s)) := by
+      Replay image base (storePoint s) (callerLeave 288) restoreEvents (closeFrame (storePoint s)) := by
   obtain ⟨first, wrote⟩ := fragment_replay frame_checked.2.2.1
     (show s.pc = base + BitVec.ofNat 64 526 from pc) work.parent work.parentExec write
   have preserves := wrote.keeps_code work.parent work.parentExec
@@ -66,8 +66,8 @@ theorem store_path {base : Addr} {s : CPU}
   exact ⟨first, second, wrote, returned⟩
 
 theorem close_frame_effect (s : CPU) :
-    (closeFrame s).reg 2#5 = s.reg 2#5 + 432#64 ∧
-      (closeFrame s).pc = s.mem.read64 (s.reg 2#5 + 320#64) &&& ~~~(1#64) ∧
+    (closeFrame s).reg 2#5 = s.reg 2#5 + 400#64 ∧
+      (closeFrame s).pc = s.mem.read64 (s.reg 2#5 + 288#64) &&& ~~~(1#64) ∧
       (closeFrame s).mem = s.mem :=
   ⟨caller_return_stack _ _, caller_return_pc _ _, caller_return_memory _ _⟩
 

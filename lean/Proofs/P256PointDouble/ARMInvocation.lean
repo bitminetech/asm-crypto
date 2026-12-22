@@ -14,11 +14,11 @@ open Crypto.P256.PointLoad.ARM64 (Readable Writable)
 set_option maxRecDepth 17000
 set_option maxHeartbeats 8000000
 
-def inputBuffer (s : State) : Region := ⟨s.readReg64 .x1, 96⟩
-def outputBuffer (s : State) : Region := ⟨s.readReg64 .x0, 96⟩
-def stackBuffer (s : State) : Region := ⟨s.sp - 416#64, 416⟩
-def literals (base : BitVec 64) : Region := ⟨base + 0x958#64, 304⟩
-def saveArea (s : State) : Region := regionSlice (stackBuffer s) 320 96
+def inputBuffer (s : State) : Region := ⟨s.readReg64 .x0, 96⟩
+def outputBuffer (s : State) : Region := ⟨s.readReg64 .x1, 96⟩
+def stackBuffer (s : State) : Region := ⟨s.sp - 384#64, 384⟩
+def literals (base : BitVec 64) : Region := ⟨base + 0x960#64, 304⟩
+def saveArea (s : State) : Region := regionSlice (stackBuffer s) 288 96
 
 structure Invocation (base : BitVec 64) (s : State) : Prop where
   start : s.pc = base
@@ -30,6 +30,9 @@ structure Invocation (base : BitVec 64) (s : State) : Prop where
   stackRead : Readable s.mem (stackBuffer s)
   stackWrite : Writable s.mem (stackBuffer s)
   table : Readable s.mem (literals base)
+  inputAligned : (inputBuffer s).base.toNat % 8 = 0
+  outputAligned : (outputBuffer s).base.toNat % 8 = 0
+  separate : (outputBuffer s).Disjoint (inputBuffer s)
   stackInput : (stackBuffer s).Disjoint (inputBuffer s)
   stackOutput : (stackBuffer s).Disjoint (outputBuffer s)
   stackTable : (stackBuffer s).Disjoint (literals base)
@@ -62,11 +65,11 @@ theorem write_block (m : Memory) (b : Region) (grant : Writable m b)
 theorem writable_save {base : BitVec 64} {s : State} (c : Invocation base s) :
     ∀ i : Fin 12, s.mem.canWrite (s.sp - 96#64 + BitVec.ofNat 64 (8 * i.val)) 8 = true := by
   intro i
-  have fits : 320 + 8 * i.val + 8 ≤ (stackBuffer s).bytes := by
-    change _ ≤ 416
+  have fits : 288 + 8 * i.val + 8 ≤ (stackBuffer s).bytes := by
+    change _ ≤ 384
     omega
   have permission := caller_region_write _ _ c.stackWrite.valid c.stackWrite.write _ _ fits
-  have addr : (stackBuffer s).base + BitVec.ofNat 64 (320 + 8 * i.val) =
+  have addr : (stackBuffer s).base + BitVec.ofNat 64 (288 + 8 * i.val) =
       s.sp - 96#64 + BitVec.ofNat 64 (8 * i.val) := by
     simp only [stackBuffer, BitVec.ofNat_add, ← BitVec.add_assoc]
     congr 1

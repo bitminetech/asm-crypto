@@ -8,7 +8,7 @@ open Crypto.ARM64.Imported (caller_outside_delta caller_region_contains_offset)
 open Crypto.Poly1305.RISCV64 (savedBase caller_return_slot frameSlotAddress savedOffset)
 open Crypto.HMACSHA256.RISCV64 (FrameSlot frameSlots frameSlot)
 open Crypto.HMACSHA256.ARM64 (writeWords_outside read64_eq_of_cells writeWords_word)
-open Crypto.P256.PointLoad.RISCV64 (FieldEffect fieldMemory)
+open Crypto.P256.PointLoad.RISCV64 (fieldMemory)
 
 set_option maxRecDepth 18000
 set_option maxHeartbeats 8500000

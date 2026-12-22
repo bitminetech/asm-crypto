@@ -48,7 +48,7 @@ theorem load_regions {base : Val} {s u : Cpu} (e : LoadStarted base s u) :
     change u.regs.get .rsi = s.regs.get .rsp - 1264#64 + 952#64
     rw [e.target]; bv_omega
   · exact congrArg (fun p => (⟨p,65⟩ : Region)) e.peer
-  · change (⟨base + 3680#64 + 5656#64,304⟩ : Region) = ⟨base + 9336#64 + 0#64,304⟩
+  · change (⟨base + 3680#64 + 5432#64,304⟩ : Region) = ⟨base + 9112#64 + 0#64,304⟩
     rw [BitVec.add_zero,BitVec.add_assoc]; rfl
 
 theorem start_preserved {base : Val} {a : Authority} {s u : Cpu} (c : Initial base a s)

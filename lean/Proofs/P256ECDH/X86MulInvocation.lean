@@ -16,7 +16,7 @@ open Crypto.ARM64.Imported (caller_outside_delta write64_cells_outside)
 open Crypto.HMACSHA256 (regionSlice regionSlice_valid regionSlice_inside regionSlices_disjoint disjoint_subsets stackRegion)
 
 set_option maxRecDepth 23000
-set_option maxHeartbeats 2200000
+set_option maxHeartbeats 6200000
 
 structure Placement (base : Val) (a : Authority) (s : Cpu) : Prop where
   aligned : (s.regs.get .rsp).toNat % 16 = 8
@@ -68,7 +68,7 @@ theorem child_regions {base : Val} {a : Authority} {s : Cpu} [Prefix s] (c : Ent
 theorem mul_table (base : Val) :
     PointMul.X86_64.tableAt (mulBase base) = regionSlice (constants base) 0 304 := by
   unfold PointMul.X86_64.tableAt mulBase constants regionSlice
-  change (⟨base + 4192#64 + 5144#64, 304⟩ : Region) = ⟨base + 9336#64 + 0#64, 304⟩
+  change (⟨base + 4192#64 + 4920#64, 304⟩ : Region) = ⟨base + 9112#64 + 0#64, 304⟩
   rw [BitVec.add_zero, BitVec.add_assoc]
   rfl
 
@@ -108,10 +108,20 @@ theorem mul_child_invocation {base : Val} {a : Authority} {s : Cpu} [Prefix s] (
     regionSlice_inside (frame s) off n c.stackRead.valid fits
   have insideTable := regionSlice_inside (constants base) 0 304 c.tableRead.valid
     (by change 304 ≤ 336; decide)
+  have alignment (off n : Nat) (ok : off % 8 = 0) :
+      (regionSlice (frame s) off n).base.toNat % 8 = 0 := by
+    have h := place.aligned
+    simp only [frame, regionSlice, stackRegion, BitVec.toNat_add, BitVec.toNat_sub, BitVec.toNat_ofNat]
+    omega
   have apart (off n off' n' : Nat) (sep : off + n ≤ off') (fit : off' + n' ≤ 1264) :=
     regionSlices_disjoint (frame s) off n off' n' c.stackRead.valid sep fit
   refine
     { pc := e.pc
+      separate := by rw [dst, gen]; exact fun p h => apart 952 96 1048 96 (by decide) (by decide) p h.symm
+      separateScalar := by rw [dst, key]; exact fun p h => apart 920 32 1048 96 (by decide) (by decide) p h.symm
+      inputAligned := by rw [gen]; exact alignment 952 96 (by decide)
+      scalarAligned := by rw [key]; exact alignment 920 32 (by decide)
+      targetAligned := by rw [dst]; exact alignment 1048 96 (by decide)
       live := e.live
       aligned := ?_
       inputRead := by rw [gen]; exact read_slice c.stackRead 952 96 (by change 1048 ≤ 1264; decide)
@@ -154,6 +164,6 @@ theorem mul_child_invocation {base : Val} {a : Authority} {s : Cpu} [Prefix s] (
   · intro n hn
     unfold mulBase
     rw [BitVec.add_assoc, ← BitVec.ofNat_add]
-    exact place.canonicalCode _ (by change 4192 + n ≤ 7760 + 5632; omega)
+    exact place.canonicalCode _ (by change 4192 + n ≤ 7488 + 5632; omega)
 
 end Crypto.P256.ECDH.X86_64

@@ -114,7 +114,7 @@ private theorem stack_slot_fits (i : Slot) (regular : i.val ≠ 14) : 32 * i.val
   omega
 
 private theorem slot_area (base : BitVec 64) (s t : State) (i : Slot)
-    (stack : t.sp = (stackBuffer s).base) (coefficientAddress : t.readReg64 .x27 = base + 0xee8#64) :
+    (stack : t.sp = (stackBuffer s).base) (coefficientAddress : t.readReg64 .x27 = base + 0xef0#64) :
     slotRegion t i = slotArea base s i := by
   have casts : ∀ j : Slot, (BitVec.ofNat 12 (32 * j.val)).zeroExtend 64 = BitVec.ofNat 64 (32 * j.val) := by
     decide +kernel

@@ -32,7 +32,7 @@ def Child.arguments : Child → List Instr
 
 def Child.offset : Child → Nat
   | .double => 286
-  | .add => 297
+  | .add => 300
 
 def Child.site : Child → Nat
   | .double => doubleSite
@@ -46,27 +46,35 @@ def Child.call : Child → Instr
   | .double => callDouble
   | .add => callAdd
 
-def Child.outOffset : Child → Nat
+def Child.inOffset : Child → Val
   | .double => 0
   | .add => 96
+
+def Child.outReg : Child → GPR
+  | .double => .rsi
+  | .add => .rdx
+
+def Child.outOffset : Child → Nat
+  | .double => 96
+  | .add => 0
 
 def Child.prepared (c : Child) (s : Cpu) : Cpu := execute c.arguments s
 
 def Child.entered (c : Child) (s : Cpu) : Cpu := X86.step c.call (c.prepared s)
 
-private abbrev move := Crypto.P256.PointLoad.X86_64.moveArgument
+private abbrev addr := Crypto.P256.PointLoad.X86_64.addressArgument
 
 theorem argument_code :
-    doubleArguments = [move .rdi .rsp, move .rsi .rsp] ∧
-    addArguments = [Crypto.P256.PointLoad.X86_64.addressArgument .rdi .rsp 96 5, move .rsi .rsp,
-      Crypto.P256.PointLoad.X86_64.addressArgument .rdx .rsp 192 8] := by decide +kernel
+    doubleArguments = [addr .rdi .rsp 0 4, addr .rsi .rsp 96 5] ∧
+    addArguments = [addr .rdi .rsp 96 5, addr .rsi .rdi 96 4,
+      addr .rdx .rsp 0 4] := by decide +kernel
 
 structure ChildArgs (c : Child) (base : Val) (s t : Cpu) : Prop where
   pc : t.rip = base + BitVec.ofNat 64 c.site
   stack : t.regs.get .rsp = s.regs.get .rsp
-  first : t.regs.get .rsi = s.regs.get .rsp
-  result : t.regs.get .rdi = s.regs.get .rsp + BitVec.ofNat 64 c.outOffset
-  second : c = .add → t.regs.get .rdx = s.regs.get .rsp + 192#64
+  first : t.regs.get .rdi = s.regs.get .rsp + c.inOffset
+  result : t.regs.get c.outReg = s.regs.get .rsp + BitVec.ofNat 64 c.outOffset
+  second : c = .add → t.regs.get .rsi = s.regs.get .rsp + 192#64
   output : t.regs.get .rbx = s.regs.get .rbx
   scalar : t.regs.get .rbp = s.regs.get .rbp
   index : t.regs.get .r12 = s.regs.get .r12
@@ -78,7 +86,7 @@ theorem Child.args (c : Child) {base : Val} {s : Cpu}
     (pc : s.rip = base + BitVec.ofNat 64 c.offset) (live : s.ms = none) :
     ChildArgs c base s (c.prepared s) := by
   cases c <;> constructor <;>
-    simp (config := {decide := true}) [Child.prepared, Child.arguments, Child.offset, Child.site, Child.outOffset,
+    simp (config := {decide := true}) [Child.prepared, Child.arguments, Child.offset, Child.site, Child.outReg, Child.inOffset, Child.outOffset,
       argument_code.1, argument_code.2, execute, Crypto.P256.PointAffine.X86_64.move_state,
       Crypto.P256.PointAffine.X86_64.address_state, Crypto.P256.PointAffine.X86_64.withArgument,
       live, Regs.get_set_ne, pc, doubleSite, addSite, BitVec.add_assoc]
@@ -87,9 +95,9 @@ structure ChildEntered (c : Child) (base : Val) (s t : Cpu) : Prop where
   pc : t.rip = base + BitVec.ofNat 64 c.target
   link : t.mem.readSize .q (t.regs.get .rsp) = base + BitVec.ofNat 64 (c.site + 5)
   stack : t.regs.get .rsp = s.regs.get .rsp - 8#64
-  first : t.regs.get .rsi = s.regs.get .rsp
-  result : t.regs.get .rdi = s.regs.get .rsp + BitVec.ofNat 64 c.outOffset
-  second : c = .add → t.regs.get .rdx = s.regs.get .rsp + 192#64
+  first : t.regs.get .rdi = s.regs.get .rsp + c.inOffset
+  result : t.regs.get c.outReg = s.regs.get .rsp + BitVec.ofNat 64 c.outOffset
+  second : c = .add → t.regs.get .rsi = s.regs.get .rsp + 192#64
   output : t.regs.get .rbx = s.regs.get .rbx
   scalar : t.regs.get .rbp = s.regs.get .rbp
   index : t.regs.get .r12 = s.regs.get .r12
@@ -128,10 +136,10 @@ theorem Child.entry (c : Child) {base : Val} {s : Cpu}
     exact Crypto.X86_64.read64_write64 _ _ _
   · change (a.regs.set .rsp (s.regs.get .rsp - 8#64)).get .rsp = _
     exact Regs.get_set_same _ _ _
-  · exact (Regs.get_set_ne _ _ _ _ (by decide : GPR.rsp ≠ .rsi)).trans args.first
-  · exact (Regs.get_set_ne _ _ _ _ (by decide : GPR.rsp ≠ .rdi)).trans args.result
+  · exact (Regs.get_set_ne _ _ _ _ (by decide : GPR.rsp ≠ .rdi)).trans args.first
+  · exact (Regs.get_set_ne _ _ _ _ (by cases c <;> decide : GPR.rsp ≠ c.outReg)).trans args.result
   · intro h
-    exact (Regs.get_set_ne _ _ _ _ (by decide : GPR.rsp ≠ .rdx)).trans (args.second h)
+    exact (Regs.get_set_ne _ _ _ _ (by decide : GPR.rsp ≠ .rsi)).trans (args.second h)
   · exact (Regs.get_set_ne _ _ _ _ (by decide : GPR.rsp ≠ .rbx)).trans args.output
   · exact (Regs.get_set_ne _ _ _ _ (by decide : GPR.rsp ≠ .rbp)).trans args.scalar
   · exact (Regs.get_set_ne _ _ _ _ (by decide : GPR.rsp ≠ .r12)).trans args.index

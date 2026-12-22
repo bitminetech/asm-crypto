@@ -5,10 +5,11 @@ import Proofs.P256PointAdd.ScheduleLayout
 
 namespace Crypto.P256.PointAdd
 
+open EthLib.Cryptography.Secp256r1 (Montgomery)
+
 set_option maxRecDepth 15000
 set_option maxHeartbeats 5000000
 
-open EthLib.Cryptography.Secp256r1 (Montgomery)
 open Crypto.P256.ModMul (referenceValue)
 open Crypto.P256.PointLoad.ARM64 (FieldOp)
 
@@ -18,7 +19,7 @@ def initializeSlots {α : Type} (first second : Point α) (curveCoefficient : α
     (Function.update (Function.update (Function.update locals 0 first.x) 1 first.y) 2 first.z)
     3 second.x) 4 second.y) 5 second.z) 14 curveCoefficient
 
-def finish {α : Type} (locals : Slot → α) : Point α := ⟨locals 11, locals 12, locals 13⟩
+def finish {α : Type} (locals : Slot → α) : Point α := ⟨locals 6, locals 7, locals 8⟩
 
 def step {α : Type} (applyField : FieldOp → α → α → α)
     (locals : Slot → α) (operation : Operation) : Slot → α :=
@@ -69,9 +70,9 @@ private theorem finish_residue {ops : List Operation} {slots : List Slot}
   | nil =>
     simp only [readsInitialized, List.all_cons, List.all_nil, Bool.and_true, Bool.and_eq_true,
       decide_eq_true_eq] at ready
-    have x := agree 11 ready.1
-    have y := agree 12 ready.2.1
-    have z := agree 13 ready.2.2
+    have x := agree 6 ready.1
+    have y := agree 7 ready.2.1
+    have z := agree 8 ready.2.2
     simp [finish, x, y, z]
   | cons op rest ih =>
     simp only [readsInitialized, Bool.and_eq_true, decide_eq_true_eq] at ready

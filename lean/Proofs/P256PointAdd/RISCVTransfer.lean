@@ -9,7 +9,7 @@ open Crypto.Baseline (Region)
 open Crypto.P256.ModAdd (Words)
 open Crypto.P256.ModAdd.RISCV64 (readLimbs writeLimbs)
 open Crypto.P256.PointLoad (kept_limbs read_written_limbs)
-open Crypto.P256.PointLoad.RISCV64 (FieldEffect fieldCode fieldRun fieldRead fieldMemory)
+open Crypto.P256.PointLoad.RISCV64 (fieldMemory fieldRead)
 open Crypto.P256.PointLoad.ARM64 (FieldOp)
 
 set_option maxRecDepth 17000

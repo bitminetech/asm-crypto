@@ -2,7 +2,6 @@ import Proofs.P256ECDH.ARMAffineResources
 import Proofs.P256PointAffine.ARMWrapperTrace
 
 namespace Crypto.P256.ECDH.ARM64
-
 open Crypto.P256.PublicKey (valid)
 
 open Arm64
@@ -110,14 +109,14 @@ theorem affine_ready {base : BitVec 64} {s t out : State} {k : Nat} {p : PointMu
     (result.outside q f o).trans (congrArg (fun m => m.cells q) unchanged)
   refine ⟨returned, sp.trans (mul_return_stack c yes mul), ptr, result.live, x, y, ?_, ?_⟩
   · intro q away
-    have frFits : 608 + 320 ≤ (frame s).bytes := by change 928 ≤ 1312; decide
+    have frFits : 592 + 336 ≤ (frame s).bytes := by change 928 ≤ 1312; decide
     have dstFits : 1152 + 64 ≤ (frame s).bytes := by change 1216 ≤ 1312; decide
     exact (past q (fun hit => away (regionSlice_inside _ _ _ c.frameRead.valid frFits _ (fr ▸ hit)))
       (fun hit => away (regionSlice_inside _ _ _ c.frameRead.valid dstFits _ (dst ▸ hit)))).trans
       (mul_return_outside c yes mul q away)
   · intro q inSpills
     obtain ⟨mf, _, _, mo⟩ := child_regions c yes
-    have g := past q (fun hit => spills_disjoint c 608 320 (by decide) q ⟨fr ▸ hit, inSpills⟩)
+    have g := past q (fun hit => spills_disjoint c 592 336 (by decide) q ⟨fr ▸ hit, inSpills⟩)
       (fun hit => spills_disjoint c 1152 64 (by decide) q ⟨dst ▸ hit, inSpills⟩)
     have m := mul.outside q (fun hit => spills_disjoint c 0 928 (by decide) q ⟨mf ▸ hit, inSpills⟩)
       (fun hit => spills_disjoint c 1056 96 (by decide) q ⟨mo ▸ hit, inSpills⟩)
@@ -128,7 +127,7 @@ theorem run_affine {base : BitVec 64} {s t : State} {events : List InstructionOb
     (path : LinkedExecution (imagesAt base) s events t) (mul : PointMul.ARM64.Result (mulEntered s) t k p) :
     ∃ out trace, LinkedExecution (imagesAt base) t (Child.affine.events t ++ trace) out ∧
       AffineReady base s out (PointAffine.reference ⟨(PointMul.reference k p).x, (PointMul.reference k p).y, (PointMul.reference k p).z⟩) ∧
-      trace.length ≤ 116670 := by
+      trace.length ≤ 121067 := by
   have inv := affine_child_invocation c lit place yes path mul
   obtain ⟨mid, child, run, result, _⟩ := inv.execute
   exact ⟨_, _, (affine_call_replay c yes path mul).append (embed_affine run), affine_ready c yes mul inv result,

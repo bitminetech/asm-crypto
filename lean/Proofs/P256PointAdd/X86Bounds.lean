@@ -3,7 +3,6 @@ import Proofs.P256PointAdd.X86PublicBorrow
 namespace Crypto.P256.PointAdd.X86_64
 
 open X86
-open Crypto.P256.PointLoad.X86_64 (fieldCode)
 open Crypto.X86_64.LocalReplay (observe)
 
 set_option maxRecDepth 20000

@@ -10,7 +10,6 @@ open Crypto.Baseline (Authority Region)
 open Crypto.X86_64 (byteView byteView_read64 savedReg)
 open Crypto.ChaCha20.X86_64 (execute)
 open Crypto.Poly1305.X86_64 (caller_leave_execution)
-open Crypto.P256.PointMul.X86_64 (restoreCode)
 open Crypto.P256.PointLoad (read_word_on read_limbs_on)
 open Crypto.HMACSHA256.X86_64 (savedOffset restoredState restored_stack_and_link restored_register
   restored_status restored_live frame_saved_word frame_saved_memory)
@@ -31,7 +30,7 @@ private theorem framed_cells {base : Val} {a : Authority} {s : Cpu} [Prefix s] (
 theorem native_gate {base : Val} {a : Authority} {s : Cpu} [Prefix s] (c : Entry base a s) :
     Tested (entered s) (tested s) := by
   have start := enter_native c
-  have table : (entered s).rip + 0x2495#64 = (constants base).base + 104#64 := by
+  have table : (entered s).rip + 0x23b5#64 = (constants base).base + 104#64 := by
     rw [start.pc]
     simp only [constants, BitVec.add_assoc]
     rfl

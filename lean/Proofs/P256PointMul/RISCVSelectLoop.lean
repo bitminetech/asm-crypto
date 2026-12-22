@@ -73,7 +73,7 @@ private theorem add_zero_or_alt {base : Crypto.RISCV64.Addr} {s : CPU} (w : Work
     by simp only [Access.permitted, Crypto.RISCV64.Width.bytes, position, write, beq_self_eq_true, Bool.and_self]⟩
 
 theorem select_prefix {base : Crypto.RISCV64.Addr} (s : CPU) (bit : Bool) (w : Work base s)
-    (pc : s.pc = base + 200#64) (cursor : s.reg 6#5 = 0#64)
+    (pc : s.pc = base + 198#64) (cursor : s.reg 6#5 = 0#64)
     (maskValue : s.reg 5#5 = if bit then -1#64 else 0#64) (n : Nat) (bound : n ≤ 12) :
     Replay (imagesAt base) s (selectTrace s n) (selectPrefix s n) ∧
     SelectPrefixView s (selectPrefix s n) n bit := by
@@ -84,7 +84,7 @@ theorem select_prefix {base : Crypto.RISCV64.Addr} (s : CPU) (bit : Bool) (w : W
     let mid := selectPrefix s n
     let i : Fin 12 := ⟨n, by omega⟩
     obtain ⟨path, prev⟩ := ih (by omega)
-    have start : mid.pc = base + 200#64 := by
+    have start : mid.pc = base + 198#64 := by
       rw [prev.pc, if_pos (by omega : n < 12), BitVec.add_zero, pc]
     have a : selectAddress mid = s.reg 2#5 + cursorAt n := by
       rw [selectAddress, prev.frame.stack, prev.cursor]

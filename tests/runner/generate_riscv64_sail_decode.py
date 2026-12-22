@@ -139,7 +139,7 @@ IMAGE_GROUPS = (
     "secp256k1-mod-sub", "ed25519-scalar-add", "ed25519-fe-mul", "ed25519-public-key-abi", "ed25519-sign-entry", "ed25519-verify-entry", "ed25519-verify-decoder-power",
     "bls-fp-from-bytes-standard", "bls-fp-add-standard", "bls-fp-sub-standard", "bls-fp-mul-standard", "bls-fp-neg-standard", "bls-fp2-neg-legacy", "bls-fp2-neg", "bls-fp2-add-standard", "bls-fp2-sub-standard", "bls-fp2-mul-nr-standard", "bls-fp2-mul-fp-standard", "bls-fp6-add-standard", "bls-fp6-sub-standard", "bls-fp6-mul-v-standard", "sha256", "hmac-sha256", "hkdf-sha256", "p256-mod-mul", "bls-g1-double", "bls-g1-double-standard", "bls-g1-add", "bls-g1-decode", "bls-g2-decode", "bls-miller-double", "bls-miller-add", "bls-miller-loop", "bls-pairing-check", "bls-core-verify-point", "bls-core-verify", "bls-verify", "kzg-batch-wrappers", "kzg-verify-blob-kzg-proof", "kzg-verify-kzg-proof", "kzg-verify-impl", "kzg-trusted-setup-of-bytes", "bls-eth-fast-aggregate-verify", "bls-fast-aggregate-verify-cached", "bls-fast-aggregate-verify", "bls-fast-verify", "bls-aggregate", "bls-key-validate-point", "bls-key-validate", "kzg-validate-g1", "bls-g1-in-subgroup", "bls-g2-double", "bls-g2-add", "bls-g2-neg",
     "aes128-gcm-ae", "aes128-gcm-ad", "bls-secret-key", "bls-g1-add-affine", "ed25519-scalar-mul", "ed25519-fe-pow", "ed25519-point-encode", "ed25519-point-double", "ed25519-point-add", "ed25519-point-mul", "ed25519-point-decode", "ed25519-hash", "bls-fp-inverse", "bls-fp-inverse-standard", "bls-fp2-inverse", "bls-fp2-sqrt", "bls-psi2", "bls-psi", "bls-fp6-inverse", "bls-iso-map-g2", "bls-swu-g", "bls-simple-swu", "bls-sign", "bls-hash-to-g2", "bls-hash-to-g2-point", "bls-fp6-mul-standard", "bls-fp12-cyclotomic-pow", "bls-fp12-frobenius", "bls-final-exponentiation", "bls-fp12-mul-line-standard", "bls-fp12-cyclotomic-square-standard", "bls-fp12-inverse", "bls-fp12-square", "bls-fp12-mul-standard",
-    "ed25519-scalar-reduce", "p256-point-load", "secp256k1-point-affine", "secp256k1-lift-x", "secp256k1-point-double", "secp256k1-point-add", "secp256k1-point-mul", "p256-point-add", "p256-point-double", "p256-point-affine", "p256-point-mul", "secp256k1-public-key", "secp256k1-decompress", "secp256k1-ecdh", "p256-public-key", "p256-ecdh", "bls-g1-affine", "bls-g1-compress", "kzg-batch-inverse", "kzg-quotient-in-domain", "kzg-proof-impl", "kzg-evaluate", "kzg-fft", "kzg-compute-verify-cell-kzg-proof-batch-challenge", "kzg-fk20", "kzg-g1-fft", "kzg-g1-lincomb", "bls-key-cache-fill", "bls-eth-aggregate-pubkeys", "bls-aggregate-keys", "bls-sk-to-pk", "bls-g2-uncompress", "bls-g2-compress", "bls-g2-affine", *CHUNK_GROUPS,
+    "ed25519-scalar-reduce", "p256-point-load", "secp256k1-point-affine", "secp256k1-lift-x", "secp256k1-point-double", "secp256k1-point-add", "secp256k1-point-mul", "p256-point-add", "p256-point-double", "p256-point-affine", "p256-point-mul", "secp256k1-public-key", "secp256k1-decompress", "secp256k1-ecdh", "secp256k1-sign", "secp256k1-verify", "p256-sign", "p256-verify", "p256-public-key", "p256-ecdh", "bls-g1-affine", "bls-g1-compress", "kzg-batch-inverse", "kzg-quotient-in-domain", "kzg-proof-impl", "kzg-evaluate", "kzg-fft", "kzg-compute-verify-cell-kzg-proof-batch-challenge", "kzg-fk20", "kzg-g1-fft", "kzg-g1-lincomb", "bls-key-cache-fill", "bls-eth-aggregate-pubkeys", "bls-aggregate-keys", "bls-sk-to-pk", "bls-g2-uncompress", "bls-g2-compress", "bls-g2-affine", *CHUNK_GROUPS,
 )
 
 
@@ -1068,6 +1068,26 @@ def images(family):
                     f"(fun idx => {legacy} {chunks}[idx]!)",
                     "polyInstruction", f"some (List.range {chunks}.length)", indexed=True)
         return
+    if family in {"p256-point-double", "p256-point-add", "p256-point-affine"}:
+        point = "Point" + family.rsplit("-", 1)[1].title()
+        module = f"P256{point}"
+        chunks = f"Crypto.P256.{point}Image.RISCV64.instructions"
+        legacy = "Crypto.Poly1305.RISCV64.decodeChunk"
+        yield Image(module, ("Models.RISCV64SailDecodePoly", f"Models.{module}Image"),
+                    instruction_chunks(module, "instructions"),
+                    f"(ChunkImageDecodeAt polyInstruction {legacy} {chunks})",
+                    f"(fun idx => {legacy} {chunks}[idx]!)",
+                    "polyInstruction", f"some (List.range {chunks}.length)", indexed=True)
+        return
+    if family == "p256-point-mul":
+        chunks = "Crypto.P256.PointMulImage.RISCV64.instructions"
+        legacy = "Crypto.P256.PointMul.RISCV64.decodeChunk"
+        yield Image("P256PointMul", ("Proofs.P256PointMul.Code", "Models.P256PointMulImage"),
+                    instruction_chunks("P256PointMul", "instructions"),
+                    f"(ChunkImageDecodeAt Crypto.X25519.Invert.RISCV64.callerInstruction {legacy} {chunks})",
+                    f"(fun idx => {legacy} {chunks}[idx]!)",
+                    "Crypto.X25519.Invert.RISCV64.callerInstruction", f"some (List.range {chunks}.length)", indexed=True)
+        return
     if family == "secp256k1-point-double":
         chunks = "Crypto.Secp256k1.PointDoubleImage.RISCV64.instructions"
         legacy = "Crypto.Poly1305.RISCV64.decodeChunk"
@@ -1208,6 +1228,42 @@ def images(family):
         legacy = "Crypto.P256.PointMul.RISCV64.decodeChunk"
         yield Image("BlsSkToPk", ("Proofs.P256PointMul.Code", "Models.BlsSkToPkImage"),
                     instruction_chunks("BlsSkToPk", "riscvInstructions", has_namespace=False),
+                    f"(ChunkImageDecodeAt Crypto.X25519.Invert.RISCV64.callerInstruction {legacy} {chunks})",
+                    f"(fun idx => {legacy} {chunks}[idx]!)",
+                    "Crypto.X25519.Invert.RISCV64.callerInstruction", f"some (List.range {chunks}.length)", indexed=True)
+        return
+    if family == "secp256k1-sign":
+        chunks = "Crypto.Secp256k1.SignImage.RISCV64.instructions"
+        legacy = "Crypto.Secp256k1.ECDH.RISCV64.decodeChunk"
+        yield Image("Secp256k1Sign", ("Proofs.Secp256k1ECDH.Code", "Models.Secp256k1SignImage"),
+                    instruction_chunks("Secp256k1Sign", "instructions"),
+                    f"(ChunkImageDecodeAt Crypto.X25519.Invert.RISCV64.callerInstruction {legacy} {chunks})",
+                    f"(fun idx => {legacy} {chunks}[idx]!)",
+                    "Crypto.X25519.Invert.RISCV64.callerInstruction", f"some (List.range {chunks}.length)", indexed=True)
+        return
+    if family == "secp256k1-verify":
+        chunks = "Crypto.Secp256k1.VerifyImage.RISCV64.instructions"
+        legacy = "Crypto.Secp256k1.ECDH.RISCV64.decodeChunk"
+        yield Image("Secp256k1Verify", ("Proofs.Secp256k1ECDH.Code", "Models.Secp256k1VerifyImage"),
+                    instruction_chunks("Secp256k1Verify", "instructions"),
+                    f"(ChunkImageDecodeAt Crypto.X25519.Invert.RISCV64.callerInstruction {legacy} {chunks})",
+                    f"(fun idx => {legacy} {chunks}[idx]!)",
+                    "Crypto.X25519.Invert.RISCV64.callerInstruction", f"some (List.range {chunks}.length)", indexed=True)
+        return
+    if family == "p256-sign":
+        chunks = "Crypto.P256.SignImage.RISCV64.instructions"
+        legacy = "Crypto.P256.ECDH.RISCV64.decodeChunk"
+        yield Image("P256Sign", ("Proofs.P256ECDH.Code", "Models.P256SignImage"),
+                    instruction_chunks("P256Sign", "instructions"),
+                    f"(ChunkImageDecodeAt Crypto.X25519.Invert.RISCV64.callerInstruction {legacy} {chunks})",
+                    f"(fun idx => {legacy} {chunks}[idx]!)",
+                    "Crypto.X25519.Invert.RISCV64.callerInstruction", f"some (List.range {chunks}.length)", indexed=True)
+        return
+    if family == "p256-verify":
+        chunks = "Crypto.P256.VerifyImage.RISCV64.instructions"
+        legacy = "Crypto.P256.ECDH.RISCV64.decodeChunk"
+        yield Image("P256Verify", ("Proofs.P256ECDH.Code", "Models.P256VerifyImage"),
+                    instruction_chunks("P256Verify", "instructions"),
                     f"(ChunkImageDecodeAt Crypto.X25519.Invert.RISCV64.callerInstruction {legacy} {chunks})",
                     f"(fun idx => {legacy} {chunks}[idx]!)",
                     "Crypto.X25519.Invert.RISCV64.callerInstruction", f"some (List.range {chunks}.length)", indexed=True)

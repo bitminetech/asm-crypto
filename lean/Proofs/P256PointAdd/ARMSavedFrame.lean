@@ -22,11 +22,11 @@ private theorem opening_code : checkStraightLine codeImage 0 (callerEnter 448 ++
 structure Opened {base : BitVec 64} (s t : State) : Prop where
   pc : t.pc = base + 44#64
   stack : t.sp = s.sp - 544#64
-  output : t.readReg64 .x19 = s.readReg64 .x0
-  input : t.readReg64 .x1 = s.readReg64 .x1
-  second : t.readReg64 .x2 = s.readReg64 .x2
-  modulus : t.readReg64 .x28 = base + 0xdd8#64
-  coefficient : t.readReg64 .x27 = base + 0xee8#64
+  output : t.readReg64 .x19 = s.readReg64 .x2
+  input : t.readReg64 .x0 = s.readReg64 .x0
+  second : t.readReg64 .x1 = s.readReg64 .x1
+  modulus : t.readReg64 .x28 = base + 0xde0#64
+  coefficient : t.readReg64 .x27 = base + 0xef0#64
   memory : t.mem = frameMem s 96#64
   status : t.status = .Running
 

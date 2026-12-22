@@ -6,6 +6,8 @@ import Proofs.P256PointMul.X86EntryFrame
 namespace Crypto.P256.PublicKey.X86_64
 
 open X86
+
+def restoreCode : List Instr := Crypto.HMACSHA256.X86_64.returnCode 296#64 7
 open Crypto.Baseline (Authority Region)
 open Crypto.X86_64 (byteView byteView_read)
 open Crypto.X86_64.FieldReplay (loaded)
@@ -13,7 +15,7 @@ open Crypto.ChaCha20.X86_64 (execute)
 open Crypto.HMACSHA256 (stackRegion regionSlice regionSlice_valid regionSlice_inside stackRegion_slice)
 open Crypto.HMACSHA256.X86_64 (pushedMemory)
 open Crypto.Poly1305.X86_64 (CodeAuthority callerStack caller_enter_execution enteredCaller entered_caller_state execute_append)
-open Crypto.P256.PointMul.X86_64 (saveCode restoreCode)
+open Crypto.P256.PointMul.X86_64 (saveCode)
 open Crypto.P256.PointLoad.X86_64 (Readable Writable limbs moveArgument)
 open Crypto.ARM64.Imported (caller_region_contains_offset caller_outside_delta)
 open Crypto.Kzg.FrFromDigest (digestAt digestValue)
@@ -29,7 +31,7 @@ def spills (s : Cpu) : Region := regionSlice (frame s) 1216 48
 def input (s : Cpu) : Region := ⟨s.regs.get .rdi, 32⟩
 def output (s : Cpu) : Region := ⟨s.regs.get .rsi, 65⟩
 def returnSlot (s : Cpu) : Region := ⟨s.regs.get .rsp, 8⟩
-def constants (base : Val) : Region := ⟨base + 0x2658#64, 336⟩
+def constants (base : Val) : Region := ⟨base + 0x2578#64, 336⟩
 def inputValue (s : Cpu) := digestValue (digestAt (byteView s.mem) (s.regs.get .rdi))
 
 structure Entry (base : Val) (authority : Authority) (s : Cpu) : Prop where

@@ -22,8 +22,8 @@ def locate (delta : BitVec 64) : List Instr := [.adr false .x17 delta]
 
 def tableCopy (dest source : BitVec 12) : List Instr := copyCoordinate .sp .x17 dest source
 
-def setupMul : List Instr := storeScalar ++ locate 0x1cd8#64 ++ tableCopy 32 0 ++ tableCopy 64 32 ++
-  locate 0x1bd4#64 ++ tableCopy 96 40
+def setupMul : List Instr := storeScalar ++ locate 0x1ce0#64 ++ tableCopy 32 0 ++ tableCopy 64 32 ++
+  locate 0x1bdc#64 ++ tableCopy 96 40
 
 theorem setup_bytes : span 29 23 = setupMul := by decide +kernel
 

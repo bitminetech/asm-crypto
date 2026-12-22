@@ -29,8 +29,8 @@ private theorem code_independent (base : BitVec 64) (routine : Routine) :
       (Crypto.Poly1305.ARM64.routineImage PointDoubleImage.ARM64.instructions 0#64).code
     simp only [Crypto.Poly1305.ARM64.routineImage, Crypto.HMACSHA256.ARM64.programAt]
   | field operation =>
-    cases operation <;> simp only [imageAt, Crypto.P256.PointLoad.ARM64.fieldImage,
-      Crypto.P256.ModMul.ARM64.program, Crypto.P256.ModAdd.ARM64.program, Crypto.P256.ModSub.ARM64.program, Crypto.Poly1305.ARM64.routineImage, Crypto.HMACSHA256.ARM64.programAt]
+    cases operation <;> simp only [imageAt, fieldImage,
+      Crypto.Ed25519.ScalarMul.ARM64.program, Crypto.Ed25519.ScalarAdd.ARM64.program, Crypto.Secp256k1.ModSub.ARM64.program, Crypto.Poly1305.ARM64.routineImage, Crypto.HMACSHA256.ARM64.programAt]
 
 private theorem all_instructions (routine : Routine) :
     ∀ n : Fin ((imageAt 0#64 routine).code.length / 4),

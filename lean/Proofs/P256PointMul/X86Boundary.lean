@@ -12,15 +12,17 @@ set_option maxRecDepth 18000
 set_option maxHeartbeats 7000000
 
 def saveCode : List Instr := Crypto.Poly1305.X86_64.callerEnter 296#64 7
-def restoreCode : List Instr := Crypto.HMACSHA256.X86_64.returnCode 296#64 7
+def clearStatus : Instr := ⟨.bin .xor .d (.reg .rax) (.reg .rax), 2⟩
+
+def restoreCode : List Instr := clearStatus :: Crypto.HMACSHA256.X86_64.returnCode 296#64 7
 
 def enterPointers : List Instr :=
-  [Crypto.P256.PointLoad.X86_64.moveArgument .rbx .rdi,
+  [Crypto.P256.PointLoad.X86_64.moveArgument .rbx .rdx,
     Crypto.P256.PointLoad.X86_64.moveArgument .rbp .rsi,
-    ⟨.lea .q .r15 {ripRel := true, disp := 0x13fa#64}, 7⟩]
+    ⟨.lea .q .r15 {ripRel := true, disp := 0x131a#64}, 7⟩]
 
 def copyInputLayout : CopyLayout :=
-  ⟨.rdx, .rsp, 0, 192, (fun i => if i = 0 then 3 else 4), fun _ => 8, by decide, by decide⟩
+  ⟨.rdi, .rsp, 0, 192, (fun i => if i = 0 then 3 else 4), fun _ => 8, by decide, by decide⟩
 
 def copyOneLayout : CopyLayout :=
   ⟨.r15, .rsp, 40, 32, (fun _ => 4), fun _ => 5, by decide, by decide⟩
@@ -51,6 +53,6 @@ theorem boundary_checked :
     checkFragment 208 copyOne = true ∧ checkFragment 244 (zeroCoordinate 64) = true ∧
     checkFragment 280 seedIndex = true ∧ checkFragment 378 copyOutput = true ∧
     checkFragment 484 restoreCode = true := by
-  decide +kernel
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;> decide +kernel
 
 end Crypto.P256.PointMul.X86_64

@@ -8,6 +8,7 @@ rm -f "$output/p256-point-load-status.json" "$output/checked-equal-p256-point-lo
 ulimit -s 524288
 python3 -I tests/runner/check_lean_dependencies.py > "$output/p256-point-load-dependencies.json"
 lake build +Proofs.P256PointLoadEqual:olean +Proofs.P256PointLoad.SailClaimAudit:olean
+lake env leanchecker --fresh Proofs.P256PointLoadEqual
 lake env lean --tstack=400000 --trust=0 tests/runner/lean/ExpectedP256PointLoad.lean > "$output/p256-point-load-statement.log"
 lake env lean --tstack=400000 --trust=0 tests/runner/lean/P256PointLoadVectors.lean > "$output/p256-point-load-vectors.log"
 lake env lean --tstack=400000 --trust=0 tests/runner/lean/CheckP256PointLoad.lean > "$output/p256-point-load-axioms.log"

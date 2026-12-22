@@ -66,10 +66,10 @@ theorem Work.after_child {base : Addr} {s t : CPU} {events} {c : Child}
       unfold workspace
       rw [stackRegion_slice _ _ _ _ (by cases c <;> decide)]
       cases c
-      · change (⟨s.reg 2#5 + 0#64, 96⟩ : Region) = ⟨s.reg 2#5 + 288#64 - 288#64, 96⟩
+      · change (⟨s.reg 2#5 + 96#64, 96⟩ : Region) = ⟨s.reg 2#5 + 288#64 - 192#64, 96⟩
         congr 1
         bv_omega
-      · change (⟨s.reg 2#5 + 96#64, 96⟩ : Region) = ⟨s.reg 2#5 + 288#64 - 192#64, 96⟩
+      · change (⟨s.reg 2#5 + 0#64, 96⟩ : Region) = ⟨s.reg 2#5 + 288#64 - 288#64, 96⟩
         congr 1
         bv_omega
     rw [h] at inside

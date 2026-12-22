@@ -7,20 +7,19 @@ open Crypto.Baseline (Authority Region)
 open Crypto.ARM64.Imported (caller_region_contains_offset)
 open Crypto.X86_64.Linked (CodeAuthority)
 open Crypto.X86_64.FieldReplay (loaded)
-open Crypto.BlsFp2SignBit.X86_64 (child_scoped)
 open Crypto.P256.ModMul (Modulus)
 open Crypto.P256.ModPow (encodeMont)
-open Crypto.P256.ModPow.X86_64 (scopeAt Readable Writable initialModulus initialBase initialInverse initialOne
+open Crypto.Secp256k1.ModPow.X86_64 (scopeAt Readable Writable initialModulus initialBase initialInverse initialOne
   stack returnSlot destination input exponentInput constants codeRegion childCodeRegion)
 
 set_option maxRecDepth 18000
 set_option maxHeartbeats 6000000
 
-abbrev powerBytes := Crypto.P256.ModPow.X86_64.instructions
-abbrev multiplyBytes := Crypto.P256.ModMul.X86_64.instructions
+abbrev powerBytes := Crypto.Secp256k1.ModPow.X86_64.instructions
+abbrev multiplyBytes := Crypto.Ed25519.ScalarMulImage.X86_64.instructions
 
 def childBase (base : Val) : Val :=
-  powerBase base + BitVec.ofNat 64 Crypto.P256.ModPow.X86_64.multiplierOffset
+  powerBase base + BitVec.ofNat 64 Crypto.Secp256k1.ModPow.X86_64.multiplierOffset
 
 structure PowerReady (base : Val) (cpu : Cpu) (authority : Authority) : Prop where
   pc : cpu.rip = powerBase base
@@ -31,7 +30,7 @@ structure PowerReady (base : Val) (cpu : Cpu) (authority : Authority) : Prop whe
   childValid : (childCodeRegion (powerBase base)).Valid
   codeAccess : CodeAuthority powerBytes (powerBase base) authority
   childAccess : CodeAuthority multiplyBytes (childBase base) authority
-  available : 176 ≤ (cpu.regs.get .rsp).toNat
+  available : 208 ≤ (cpu.regs.get .rsp).toNat
   stackAlignment : (cpu.regs.get .rsp).toNat % 16 = 8
   source : Readable (input cpu) authority
   exponent : Readable (exponentInput cpu) authority
@@ -45,6 +44,9 @@ structure PowerReady (base : Val) (cpu : Cpu) (authority : Authority) : Prop whe
   frameTable : (stack cpu).Disjoint (constants cpu)
   frameResult : (stack cpu).Disjoint (destination cpu)
   frameLink : (stack cpu).Disjoint (returnSlot cpu)
+  resultInput : (destination cpu).Disjoint (input cpu)
+  resultExp : (destination cpu).Disjoint (exponentInput cpu)
+  resultTable : (destination cpu).Disjoint (constants cpu)
   resultLink : (destination cpu).Disjoint (returnSlot cpu)
   returnCanonical : canonical (cpu.mem.readSize .q (returnSlot cpu).base) = true
   modulo : Modulus (initialModulus cpu) (initialInverse cpu)
@@ -54,12 +56,10 @@ structure PowerReady (base : Val) (cpu : Cpu) (authority : Authority) : Prop whe
 private theorem operand_read {base : Val} {s : Cpu} {p : Val}
     (h : (input s).Contains p ∨ (exponentInput s).Contains p ∨ (constants s).Contains p) :
     (scopeAt (powerBase base) s).protected p := by
-  by_cases out : (destination s).Contains p
-  · exact .inr (.inr out)
-  · exact .inl (.inr (.inr (.inr ⟨h, out⟩)))
+  exact .inl (.inr (.inr (.inr h)))
 
 def PowerReady.invocation {base : Val} {s : Cpu} {a : Authority} (h : PowerReady base s a) :
-    Crypto.P256.ModPow.X86_64.Invocation (powerBase base) where
+    Crypto.Secp256k1.ModPow.X86_64.Invocation (powerBase base) where
   cpu := s
   authority := powerAuthority base s a
   pc := h.pc
@@ -92,6 +92,9 @@ def PowerReady.invocation {base : Val} {s : Cpu} {a : Authority} (h : PowerReady
   frameTable := h.frameTable
   frameResult := h.frameResult
   frameLink := h.frameLink
+  resultInput := h.resultInput
+  resultExp := h.resultExp
+  resultTable := h.resultTable
   resultLink := h.resultLink
   permissions := child_scoped _ _
   returnCanonical := h.returnCanonical

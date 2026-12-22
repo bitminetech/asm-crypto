@@ -4,7 +4,6 @@ namespace Crypto.P256.PointDouble.RISCV64
 
 open Crypto.RISCV64 (CPU)
 open Crypto.Poly1305.RISCV64 (Op observations callerEnter callerLeave)
-open Crypto.P256.PointLoad.RISCV64 (fieldCode)
 
 set_option maxRecDepth 18000
 set_option maxHeartbeats 9000000
@@ -29,7 +28,7 @@ private theorem arithmetic_count (indices : List CallIndex) (s : CPU) :
       List.map_cons, List.sum_cons]
 
 def instructionBound : Nat := 16000
-def stackBound : Nat := 464
+def stackBound : Nat := 432
 
 theorem invocation_bound (s t : CPU) : (invocationTrace s t).length ≤ instructionBound := by
   simp only [invocationTrace, List.length_append, observations_count, arithmetic_count]

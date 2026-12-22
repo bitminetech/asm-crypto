@@ -16,7 +16,7 @@ open Crypto.P256.PointLoad (read_limbs_on read_word_on)
 open Crypto.P256.ModAdd.ARM64 (readLimbs)
 
 set_option maxRecDepth 26000
-set_option maxHeartbeats 2100000
+set_option maxHeartbeats 6200000
 
 structure TableValues (base : BitVec 64) (s : State) : Prop where
   prime : (readLimbs s.mem (constants base).base).value = PointAdd.prime
@@ -95,8 +95,24 @@ theorem mul_child_invocation {base : BitVec 64} {s : State} [Prefix s] (c : Entr
   have gFit : 960 + 96 ≤ (frame s).bytes := by change 1056 ≤ 1312; decide
   have oFit : 1056 + 96 ≤ (frame s).bytes := by change 1152 ≤ 1312; decide
   have tabFit : 0 + 304 ≤ (constants base).bytes := by change 304 ≤ 336; decide
+  have aligned (p : BitVec 64) (h : p &&& 15#64 = 0#64) :
+      (p - 1312#64 + 960#64).toNat % 8 = 0 ∧
+      (p - 1312#64 + 928#64).toNat % 8 = 0 ∧
+      (p - 1312#64 + 1056#64).toNat % 8 = 0 := by
+    have hp : p.toNat % 16 = 0 := by
+      have e := congrArg BitVec.toNat h
+      simp only [BitVec.toNat_and, BitVec.toNat_ofNat, BitVec.toNat_zero] at e
+      exact (Nat.and_two_pow_sub_one_eq_mod p.toNat 4).symm.trans e
+    simp only [BitVec.toNat_add, BitVec.toNat_sub, BitVec.toNat_ofNat]
+    omega
+  obtain ⟨ai, ak, ao⟩ := aligned s.sp (beq_iff_eq.mp c.aligned)
   refine
     { pc := e.pc
+      inputAligned := by rw [gen]; exact ai
+      scalarAligned := by rw [key]; exact ak
+      outputAligned := by rw [dst]; exact ao
+      separate := by rw [dst, gen]; exact fun p h => regionSlices_disjoint _ 960 96 1056 96 c.frameRead.valid (by decide) oFit p h.symm
+      separateScalar := by rw [dst, key]; exact fun p h => regionSlices_disjoint _ 928 32 1056 96 c.frameRead.valid (by decide) oFit p h.symm
       live := e.live.trans prep.live
       aligned := ?_
       input := by rw [gen]; exact read_slice rights c.frameRead 960 96 gFit
@@ -148,7 +164,7 @@ theorem mul_uses_arguments {base : BitVec 64} {s : State} [Prefix s] (c : Entry 
 theorem run_mul {base : BitVec 64} {s : State} [Prefix s] (c : Entry base s) (lit : TableValues base s)
     (yes : valid (inputValue s) = true) :
     ∃ t events, LinkedExecution (imagesAt base) (mulEntered s) events t ∧
-      PointMul.ARM64.Result (mulEntered s) t (inputValue s) (peerPoint s) ∧ events.length ≤ 4460354 := by
+      PointMul.ARM64.Result (mulEntered s) t (inputValue s) (peerPoint s) ∧ events.length ≤ 4581698 := by
   obtain ⟨key, point⟩ := mul_uses_arguments c lit yes
   obtain ⟨t, events, path, result, bound, _⟩ := (mul_child_invocation c lit yes).execute (peerPoint s) point
   rw [key] at result

@@ -36,7 +36,7 @@ theorem saved_slice (s : CPU) : savedRegion s = regionSlice (reserved s) 480 104
 
 theorem input_source (s : CPU) : source copyIn (openFrame s) = inputBuffer s := by
   unfold source copyIn inputBuffer
-  have addr : (openFrame s).reg 11 = s.reg 11#5 := (open_frame_effect s).input
+  have addr : (openFrame s).reg 10 = s.reg 10#5 := (open_frame_effect s).input
   simp only [addr, show BitVec.ofNat 64 0 = 0#64 from rfl, BitVec.add_zero]
 
 theorem input_destination (s : CPU) : destination copyIn (openFrame s) = regionSlice (reserved s) 32 96 := by
@@ -51,7 +51,7 @@ theorem opened_readable (s : CPU) (r : Region) (before : Readable s.mem r) :
 
 theorem second_source (s : CPU) : source copySecond (openFrame s) = secondBuffer s := by
   unfold source copySecond secondBuffer
-  have addr : (openFrame s).reg 12 = s.reg 12#5 := (open_frame_effect s).second
+  have addr : (openFrame s).reg 11 = s.reg 11#5 := (open_frame_effect s).second
   simp only [addr, BitVec.add_zero]
 
 theorem second_destination (s : CPU) :
@@ -118,8 +118,8 @@ structure PreparedInvocation (base : Addr) (s : CPU) : Prop where
   work : CallerWords base s (loadPoint s)
   inCopy : InputsCopied s
   geometry : InputGeometry s
-  inputPreserved : pointAt (openFrame s) (s.reg 11#5) = pointAt s (s.reg 11#5)
-  secondPreserved : pointAt (openFrame s) (s.reg 12#5) = pointAt s (s.reg 12#5)
+  inputPreserved : pointAt (openFrame s) (s.reg 10#5) = pointAt s (s.reg 10#5)
+  secondPreserved : pointAt (openFrame s) (s.reg 11#5) = pointAt s (s.reg 11#5)
   saveValid : (savedRegion s).Valid
   inputSeparate : (destination copyIn (openFrame s)).Disjoint (savedRegion s)
   secondSeparate : (destination copySecond (openFrame s)).Disjoint (savedRegion s)
@@ -211,9 +211,9 @@ theorem prepare_invocation {base : Addr} {s : CPU} (c : Invocation base s) :
   have secondDisjoint : (destination copySecond (openFrame s)).Disjoint (savedRegion s) := by
     rw [second_destination, saved_slice]
     exact Crypto.HMACSHA256.regionSlices_disjoint _ _ _ _ _ c.stackWrite.valid (by decide) (by change _ ≤ 592; decide)
-  have firstRead : pointAt (openFrame s) (s.reg 11#5) = pointAt s (s.reg 11#5) :=
+  have firstRead : pointAt (openFrame s) (s.reg 10#5) = pointAt s (s.reg 10#5) :=
     stays (inputBuffer s) rfl c.input.valid c.stackInput
-  have secondRead : pointAt (openFrame s) (s.reg 12#5) = pointAt s (s.reg 12#5) :=
+  have secondRead : pointAt (openFrame s) (s.reg 11#5) = pointAt s (s.reg 11#5) :=
     stays (secondBuffer s) rfl c.second.valid c.stackSecond
   have ready : PreparedInvocation base s :=
     ⟨args, prepared, geometry, firstRead, secondRead, savedValid, savesDisjoint, secondDisjoint⟩

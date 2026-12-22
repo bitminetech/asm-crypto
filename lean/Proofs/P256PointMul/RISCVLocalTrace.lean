@@ -53,7 +53,7 @@ theorem latch_public {s t : CPU} (pc : s.pc = t.pc) : observations latch s = obs
     Crypto.RISCV64.CPU.advance, pc]
 
 theorem select_trace_public {base : Addr} {s t : CPU} {b c : Bool} (a : Work base s) (d : Work base t)
-    (pcS : s.pc = base + 200#64) (pcT : t.pc = base + 200#64)
+    (pcS : s.pc = base + 198#64) (pcT : t.pc = base + 198#64)
     (stack : s.reg 2#5 = t.reg 2#5) (startS : s.reg 6#5 = 0#64) (startT : t.reg 6#5 = 0#64)
     (maskS : s.reg 5#5 = if b then -1#64 else 0#64) (maskT : t.reg 5#5 = if c then -1#64 else 0#64)
     (n : Nat) (fits : n ≤ 12) : selectTrace s n = selectTrace t n := by
@@ -72,8 +72,8 @@ theorem select_trace_public {base : Addr} {s t : CPU} {b c : Bool} (a : Work bas
 
 private theorem before_selector {base : Addr} {s : CPU} (w : Work base s) (c : WithScalar s)
     (i : Fin 256) (pc : s.pc = base + 174#64) (counter : s.reg 19#5 = BitVec.ofNat 64 i.val) :
-    let bit := (scalarValue s).testBit i.val
-    (examined s).pc = base + 190#64 ∧ (masked s).pc = base + 200#64 ∧
+    let bit := !(scalarValue s).testBit i.val
+    (examined s).pc = base + 190#64 ∧ (masked s).pc = base + 198#64 ∧
     Work base (masked s) ∧ (masked s).reg 6#5 = 0#64 ∧
     ((masked s).reg 5#5 = if bit then -1#64 else 0#64) ∧ (masked s).reg 2#5 = s.reg 2#5 := by
   have a : Inspected s (examined s) i := inspect_effect s i counter
@@ -82,7 +82,7 @@ private theorem before_selector {base : Addr} {s : CPU} (w : Work base s) (c : W
   have ePC : (examined s).pc = base + 190#64 := by rw [a.pc, pc, BitVec.add_assoc]; rfl
   have eWork := w.after_replay start a.frame.stack (fun p _ => congrArg (fun m : Arm64.Memory => m.cells p) a.memory)
   have second := mask_replay eWork ePC
-  have mPC : (masked s).pc = base + 200#64 := by rw [b.pc, ePC, BitVec.add_assoc]; rfl
+  have mPC : (masked s).pc = base + 198#64 := by rw [b.pc, ePC, BitVec.add_assoc]; rfl
   have work := eWork.after_replay second b.frame.stack
     (fun p _ => congrArg (fun m : Arm64.Memory => m.cells p) b.memory)
   refine ⟨ePC, mPC, work, b.cursor, ?_, b.frame.stack.trans a.frame.stack⟩
@@ -103,11 +103,11 @@ theorem selection_trace_public {base : Addr} {s t : CPU} (a : Work base s) (b : 
   have third := select_trace_public wa wb ma mb stack za zb ba bb 12 (by decide)
   have outA := (select_prefix (masked s) _ wa ma za ba 12 (by decide)).2
   have outB := (select_prefix (masked t) _ wb mb zb bb 12 (by decide)).2
-  have pcA : (chosen s).pc = base + 238#64 := by
+  have pcA : (chosen s).pc = base + 236#64 := by
     change (selectPrefix (masked s) 12).pc = _
     rw [outA.pc, ma, BitVec.add_assoc]
     rfl
-  have pcB : (chosen t).pc = base + 238#64 := by
+  have pcB : (chosen t).pc = base + 236#64 := by
     change (selectPrefix (masked t) 12).pc = _
     rw [outB.pc, mb, BitVec.add_assoc]
     rfl

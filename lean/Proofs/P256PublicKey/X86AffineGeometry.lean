@@ -13,7 +13,7 @@ set_option maxHeartbeats 2100000
 theorem affine_stack_geometry {base : Val} {a : Authority} {s t : Cpu} {q : PointMul.Point}
     (c : Entry base a s) (place : Placement base a s) (yes : valid (inputValue s) = true)
     (r : PointMul.X86_64.Result (mulEntered s) t q) :
-    304 ≤ ((affineEntered t).regs.get .rsp).toNat ∧
+    336 ≤ ((affineEntered t).regs.get .rsp).toNat ∧
     ((affineEntered t).regs.get .rsp).toNat % 16 = 8 := by
   have e := enter_affine c place yes r
   have sp := mul_return_stack c place yes r
@@ -33,17 +33,13 @@ theorem affine_stack_geometry {base : Val} {a : Authority} {s t : Cpu} {q : Poin
 theorem affine_ordered_reads {base : Val} {a : Authority} {s t : Cpu} {q : PointMul.Point}
     (c : Entry base a s) (place : Placement base a s) (yes : valid (inputValue s) = true)
     (r : PointMul.X86_64.Result (mulEntered s) t q) :
-    (Crypto.HMACSHA256.regionSlice (PointAffine.X86_64.outputBuffer (affineEntered t)) 0 32).Disjoint
-      (Crypto.HMACSHA256.regionSlice (PointAffine.X86_64.inputBuffer (affineEntered t)) 32 32) := by
+    (PointAffine.X86_64.outputBuffer (affineEntered t)).Disjoint
+      (PointAffine.X86_64.inputBuffer (affineEntered t)) := by
   obtain ⟨_, _, input, output⟩ := affine_regions c place yes r
   obtain ⟨_, _, _, inputRead, outputRead, _, _⟩ := affine_buffers c place yes r
   have apart := regionSlices_disjoint (frame s) 1048 96 1144 64 c.stackRead.valid
     (by decide) (by change 1208 ≤ 1264; decide)
-  intro p hit
-  have o := regionSlice_inside _ 0 32 outputRead.extent (by change 32 ≤ 64; decide) p hit.1
-  have i := regionSlice_inside _ 32 32 inputRead.extent (by change 64 ≤ 96; decide) p hit.2
-  rw [input] at i
-  rw [output] at o
-  exact apart p ⟨i, o⟩
+  rw [input, output]
+  exact fun p hit => apart p hit.symm
 
 end Crypto.P256.PublicKey.X86_64

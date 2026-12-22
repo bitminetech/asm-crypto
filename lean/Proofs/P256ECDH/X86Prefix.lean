@@ -8,7 +8,6 @@ open Crypto.Baseline (Authority Region)
 open Crypto.X86_64 (byteView byteView_read64 savedReg)
 open Crypto.ChaCha20.X86_64 (execute)
 open Crypto.Poly1305.X86_64 (caller_leave_execution)
-open Crypto.P256.PointMul.X86_64 (restoreCode)
 open Crypto.P256.PointLoad (read_word_on read_limbs_on)
 open Crypto.HMACSHA256.X86_64 (savedOffset restoredState restored_stack_and_link restored_register
   restored_status restored_live frame_saved_word frame_saved_memory)
@@ -79,7 +78,7 @@ abbrev completePrefix (s u : Cpu) (events : List Event) (q : PointMul.Point) : P
 
 theorem peer_accepted {base : Val} {a : Authority} {s u : Cpu} (c : Initial base a s)
     {events} (run : LinkedReplay (family base) a s events u) (ready : PeerResult base s u)
-    (bound : events.length ≤ 2015) {q : PointMul.Point} (ok : basePoint (initialKey s) = some q) :
+    (bound : events.length ≤ 2115) {q : PointMul.Point} (ok : basePoint (initialKey s) = some q) :
     @Entry base a s (completePrefix s u events q) := by
   have h := ready.value
   rw [ok] at h
@@ -112,9 +111,9 @@ theorem peer_accepted {base : Val} {a : Authority} {s u : Cpu} (c : Initial base
     · rw [read.memory]; exact ready.saved c
   letI : Prefix s := completePrefix s u events q
   refine ⟨c,run.append path,facts,?_,ok,?_⟩
-  · change (events ++ parentTrace loadKey u).length ≤ 2023
+  · change (events ++ parentTrace loadKey u).length ≤ 2123
     rw [List.length_append,parent_trace_length]
-    change events.length + 8 ≤ 2023
+    change events.length + 8 ≤ 2123
     omega
   · change PointAdd.X86_64.pointAt (execute loadKey u) _ = _
     unfold PointAdd.X86_64.pointAt

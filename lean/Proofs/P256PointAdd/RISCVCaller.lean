@@ -18,10 +18,10 @@ open Crypto.P256.PointLoad.ARM64 (FieldOp Readable Writable)
 set_option maxRecDepth 20000
 set_option maxHeartbeats 9500000
 
-def inputBuffer (s : CPU) : Region := ⟨s.reg 11#5, 96⟩
-def secondBuffer (s : CPU) : Region := ⟨s.reg 12#5, 96⟩
+def inputBuffer (s : CPU) : Region := ⟨s.reg 10#5, 96⟩
+def secondBuffer (s : CPU) : Region := ⟨s.reg 11#5, 96⟩
 
-def outputBuffer (s : CPU) : Region := ⟨s.reg 10#5, 96⟩
+def outputBuffer (s : CPU) : Region := ⟨s.reg 12#5, 96⟩
 def reserved (s : CPU) : Region := stackRegion (s.reg 2#5) 592
 def tableAt (base : Addr) : Region := ⟨base + 0xd68#64, 304⟩
 
@@ -39,6 +39,8 @@ structure Invocation (base : Addr) (s : CPU) : Prop where
   stackRead : Readable s.mem (reserved s)
   stackWrite : Writable s.mem (reserved s)
   tableRead : Readable s.mem (tableAt base)
+  separate : (outputBuffer s).Disjoint (inputBuffer s)
+  separateSecond : (outputBuffer s).Disjoint (secondBuffer s)
   stackInput : (reserved s).Disjoint (inputBuffer s)
   stackSecond : (reserved s).Disjoint (secondBuffer s)
   stackOutput : (reserved s).Disjoint (outputBuffer s)
@@ -49,14 +51,14 @@ structure Invocation (base : Addr) (s : CPU) : Prop where
   coefficientWord : (readLimbs s.mem ((tableAt base).base + 272#64)).value = coefficient.raw.val
   parentImage : loaded image base s
   parentExec : CodeGrants image base s
-  childImage : ∀ k : FieldOp, loaded (Crypto.P256.PointLoad.RISCV64.fieldImage k)
+  childImage : ∀ k : FieldOp, loaded (fieldImage k)
     (base + BitVec.ofInt 64 (target k)) s
-  childExec : ∀ k : FieldOp, CodeGrants (Crypto.P256.PointLoad.RISCV64.fieldImage k)
+  childExec : ∀ k : FieldOp, CodeGrants (fieldImage k)
     (base + BitVec.ofInt 64 (target k)) s
 
 structure CallerWords (base : Addr) (s now : CPU) : Prop where
   part : now.reg 2#5 = s.reg 2#5 - 560#64
-  point : now.reg 9#5 = s.reg 10#5
+  point : now.reg 9#5 = s.reg 12#5
   pool : now.reg 27#5 = (tableAt base).base
   curve : now.reg 26#5 = (tableAt base).base + 272#64
   output : Writable now.mem (outputBuffer s)
@@ -68,9 +70,9 @@ structure CallerWords (base : Addr) (s now : CPU) : Prop where
   coefficientWord : (readLimbs now.mem ((tableAt base).base + 272#64)).value = coefficient.raw.val
   parentImage : loaded image base now
   parentExec : CodeGrants image base now
-  childImage : ∀ k : FieldOp, loaded (Crypto.P256.PointLoad.RISCV64.fieldImage k)
+  childImage : ∀ k : FieldOp, loaded (fieldImage k)
     (base + BitVec.ofInt 64 (target k)) now
-  childExec : ∀ k : FieldOp, CodeGrants (Crypto.P256.PointLoad.RISCV64.fieldImage k)
+  childExec : ∀ k : FieldOp, CodeGrants (fieldImage k)
     (base + BitVec.ofInt 64 (target k)) now
 
 theorem read64_granted (mem : Arm64.Memory) (span : Region) (permission : Readable mem span)

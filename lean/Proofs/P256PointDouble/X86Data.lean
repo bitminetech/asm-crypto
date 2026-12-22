@@ -19,10 +19,10 @@ private theorem word_events (shape : CopyLayout) (i : Nat) (s : Cpu) (live : s.m
       [⟨false, (source shape s).base + BitVec.ofNat 64 (8 * i), 8⟩,
         ⟨true, (destination shape s).base + BitVec.ofNat 64 (8 * i), 8⟩] := by
   let rd : Instr :=
-    ⟨.mov .q (.reg .rax) (.mem (fromReg shape.fromReg (BitVec.ofNat 64 (shape.fromOffset + 8 * i)))),
+    ⟨.mov .q (.reg .rcx) (.mem (fromReg shape.fromReg (BitVec.ofNat 64 (shape.fromOffset + 8 * i)))),
       shape.loadWidth i⟩
   let wr : Instr :=
-    ⟨.mov .q (.mem (fromReg shape.toReg (BitVec.ofNat 64 (shape.toOffset + 8 * i)))) (.reg .rax),
+    ⟨.mov .q (.mem (fromReg shape.toReg (BitVec.ofNat 64 (shape.toOffset + 8 * i)))) (.reg .rcx),
       shape.storeWidth i⟩
   have a : localAccesses s rd = some [⟨false, (source shape s).base + BitVec.ofNat 64 (8 * i), 8⟩] := by
     simp [rd, localAccesses, Crypto.HMACSHA256.X86_64.localAccesses, Crypto.X86_64.dataAccesses,
@@ -46,7 +46,7 @@ theorem copy_data (shape : CopyLayout) (n : Nat) (s : Cpu) (live : s.ms = none) 
     rw [copies, List.range_succ, List.flatMap_append, List.flatMap_cons, List.flatMap_nil, List.append_nil]
     rfl
   have kept (i : Nat) : (execute (copies shape i) s).ms = none ∧
-      ∀ r : GPR, r ≠ .rax → (execute (copies shape i) s).regs.get r = s.regs.get r := by
+      ∀ r : GPR, r ≠ .rcx → (execute (copies shape i) s).regs.get r = s.regs.get r := by
     induction i with
     | zero => exact ⟨live, fun _ _ => rfl⟩
     | succ i ih =>
@@ -84,7 +84,7 @@ theorem open_data (s : Cpu) (live : s.ms = none) :
   rfl
 
 theorem close_data (s : Cpu) (live : s.ms = none) :
-    dataEvents leave s = some (popData returnSlots (s.regs.get .rsp + 328#64)) := by
-  exact return_observations s 328#64 7 live
+    dataEvents leave s = some (popData returnSlots (s.regs.get .rsp + 296#64)) := by
+  exact return_observations s 296#64 7 live
 
 end Crypto.P256.PointDouble.X86_64

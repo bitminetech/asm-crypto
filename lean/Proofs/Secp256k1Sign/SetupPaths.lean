@@ -1,0 +1,3 @@
+import Proofs.Secp256k1Sign.ARMAfterTest
+import Proofs.Secp256k1Sign.X86AfterTest
+import Proofs.Secp256k1Sign.RISCVAfterTest

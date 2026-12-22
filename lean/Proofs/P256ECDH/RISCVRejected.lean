@@ -56,7 +56,7 @@ structure Entered (s t : CPU) : Prop where
 structure Invocation (base : Addr) (s : CPU) [Prefix s] : Prop extends Initial base s where
   path : Replay (imagesAt base) s (prefixEvents s) (entered s)
   facts : Entered s (entered s)
-  count : (prefixEvents s).length ≤ 2809
+  count : (prefixEvents s).length ≤ 2909
   peer : basePoint (initialKey s) = some (peerPoint s)
   point : pointAt (entered s) ((frame s).base + 1024#64) = residues (peerPoint s)
 

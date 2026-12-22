@@ -59,7 +59,7 @@ theorem paired_compute {base : Val} {a b : Invocation base} (same : SamePublic a
     let y := coordinateNumber (byteView a.cpu.mem) (inputAt a.cpu).base true
     ∃ events outA outB, LinkedReplay (family base) a.authority a.cpu events outA ∧ LinkedReplay (family base) b.authority b.cpu events outB ∧ Engine a outA ∧ Engine b outB ∧
       outA.rip = base + 434#64 ∧ outB.rip = base + 434#64 ∧
-      (workAt a.cpu).Computed (byteView outA.mem) x y ∧ (workAt b.cpu).Computed (byteView outB.mem) x y ∧ events.length ≤ 1904 := by
+      (workAt a.cpu).Computed (byteView outA.mem) x y ∧ (workAt b.cpu).Computed (byteView outB.mem) x y ∧ events.length ≤ 2004 := by
   let x := coordinateNumber (byteView a.cpu.mem) (inputAt a.cpu).base false
   let y := coordinateNumber (byteView a.cpu.mem) (inputAt a.cpu).base true
   let r2 := Crypto.P256.ModMul.radix ^ 2 % prime
@@ -90,7 +90,7 @@ theorem paired_compute {base : Val} {a b : Invocation base} (same : SamePublic a
   obtain ⟨_, _, pcA8, pcB8, paired8⟩ :=
     paired_call same paired7 8 pcA7 pcB7 (x := yM) (y := yM) rfl rfl
 
-  have arithmetic : 300 + 8 + ((callArguments 0).length + 1 + (fieldCode (operationAt 0)).length) + ((callArguments 1).length + 1 + (fieldCode (operationAt 1)).length) + ((callArguments 2).length + 1 + (fieldCode (operationAt 2)).length) + ((callArguments 3).length + 1 + (fieldCode (operationAt 3)).length) + ((callArguments 4).length + 1 + (fieldCode (operationAt 4)).length) + ((callArguments 5).length + 1 + (fieldCode (operationAt 5)).length) + ((callArguments 6).length + 1 + (fieldCode (operationAt 6)).length) + ((callArguments 7).length + 1 + (fieldCode (operationAt 7)).length) + ((callArguments 8).length + 1 + (fieldCode (operationAt 8)).length) ≤ 1904 :=
+  have arithmetic : 300 + 8 + ((callArguments 0).length + 1 + (fieldCode (operationAt 0)).length) + ((callArguments 1).length + 1 + (fieldCode (operationAt 1)).length) + ((callArguments 2).length + 1 + (fieldCode (operationAt 2)).length) + ((callArguments 3).length + 1 + (fieldCode (operationAt 3)).length) + ((callArguments 4).length + 1 + (fieldCode (operationAt 4)).length) + ((callArguments 5).length + 1 + (fieldCode (operationAt 5)).length) + ((callArguments 6).length + 1 + (fieldCode (operationAt 6)).length) + ((callArguments 7).length + 1 + (fieldCode (operationAt 7)).length) + ((callArguments 8).length + 1 + (fieldCode (operationAt 8)).length) ≤ 2004 :=
     by decide +kernel
   refine ⟨_, _, _, paired8.left, paired8.right, paired8.engA, paired8.engB, pcA8, pcB8, ?_, ?_, ?_⟩
   · exact ⟨(paired8.slotsA .pointX xM rfl).1.trans (montgomery_encode x),

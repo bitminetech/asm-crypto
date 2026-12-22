@@ -42,7 +42,7 @@ theorem widen {base : Val} {a : Authority} {spill output : Region} {s t : Cpu} {
 theorem limit_add {base : Val} {a : Authority} {s : Cpu}
     (c : PointAdd.X86_64.Invocation base a s) :
     PointAdd.X86_64.Invocation base (writesIn a (PointAdd.X86_64.reserved s) (PointAdd.X86_64.outputBuffer s)) s :=
-  ⟨c.pc, c.live, c.stackAligned, ⟨c.second.valid, c.second.grant⟩, ⟨c.input.valid, c.input.grant⟩,
+  ⟨c.pc, c.live, c.stackAligned, ⟨c.second.valid, c.second.grant⟩, c.separate, c.separateSecond, c.inputAligned, c.secondAligned, c.outputAligned, ⟨c.input.valid, c.input.grant⟩,
     output_write c.output, ⟨c.stackRead.valid, c.stackRead.grant⟩, spill_write c.stackWrite,
     ⟨c.returnRead.valid, c.returnRead.grant⟩, c.frameValid, ⟨c.tableRead.valid, c.tableRead.grant⟩,
     (fun p hit w => c.tableReadonly p hit w.1), c.frameInput, c.frameSecond, c.frameOutput,
@@ -52,7 +52,7 @@ theorem limit_add {base : Val} {a : Authority} {s : Cpu}
 theorem limit_double {base : Val} {a : Authority} {s : Cpu}
     (c : PointDouble.X86_64.Invocation base a s) :
     PointDouble.X86_64.Invocation base (writesIn a (PointDouble.X86_64.reserved s) (PointDouble.X86_64.outputBuffer s)) s :=
-  ⟨c.pc, c.live, c.stackAligned, ⟨c.input.valid, c.input.grant⟩,
+  ⟨c.pc, c.live, c.stackAligned, c.separate, c.inputAligned, c.outputAligned, ⟨c.input.valid, c.input.grant⟩,
     output_write c.output, ⟨c.stackRead.valid, c.stackRead.grant⟩, spill_write c.stackWrite,
     ⟨c.returnRead.valid, c.returnRead.grant⟩, c.frameValid, ⟨c.tableRead.valid, c.tableRead.grant⟩,
     (fun p hit w => c.tableReadonly p hit w.1), c.frameInput, c.frameOutput,

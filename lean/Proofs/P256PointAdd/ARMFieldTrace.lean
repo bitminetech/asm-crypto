@@ -8,7 +8,7 @@ open Crypto.ARM64.Imported (runDecoded instructionObservation)
 open Crypto.AES128CTR.ARM64 (PublicRegisters needsFlags call_observation_public)
 open Crypto.HMACSHA256.ARM64 (decodedEvents)
 open Crypto.P256.ModPow.ARM64 (fixedRegisters paired_flow checkedFlow operations)
-open Crypto.P256.PointLoad.ARM64 (FieldOp fieldImage fieldCode fieldRun field_replay childOffset)
+open Crypto.P256.PointLoad.ARM64 (FieldOp childOffset)
 open Crypto.Poly1305.ARM64 (Replay)
 
 set_option maxRecDepth 21000
@@ -84,10 +84,10 @@ private theorem children_public {s t : State} (same : PublicFrame s t) (i : Call
   · intro r member
     simp only [childRegs, List.mem_cons, List.not_mem_nil, or_false] at member
     rcases member with rfl | rfl | rfl | rfl | rfl
-    · exact asOut.trans ((same.argument _).trans atOut.symm)
     · exact asLeft.trans ((same.argument _).trans atLeft.symm)
     · exact asRight.trans ((same.argument _).trans atRight.symm)
     · exact asMod.trans (same.modulus.trans atMod.symm)
+    · exact asOut.trans ((same.argument _).trans atOut.symm)
     · change (argumentsRun i s).pc + 4#64 = (argumentsRun i t).pc + 4#64
       rw [branchPC]
 
@@ -96,9 +96,9 @@ private theorem primitive_public {base : BitVec 64} {kind : FieldOp} {s t : Stat
     (second : Replay (fieldImage base kind) t (fieldCode kind) b (fieldRun kind t))
     (same : PublicRegisters childRegs s t) : a = b := by
   cases kind with
-  | mul => exact Crypto.P256.ModMul.ARM64.public_trace first second same
-  | add => exact Crypto.P256.ModAdd.ARM64.public_trace first second same
-  | sub => exact Crypto.P256.ModAdd.ARM64.paired_events first second same Crypto.P256.ModSub.ARM64.verified_code.2.2
+  | mul => exact Crypto.Ed25519.ScalarMul.ARM64.publicTrace first second same
+  | add => exact Crypto.Ed25519.ScalarAdd.ARM64.public_trace first second same
+  | sub => exact Crypto.Secp256k1.ModSub.ARM64.public_trace first second same
 
 theorem field_trace_public {base : BitVec 64} {s t : State} (same : PublicFrame s t) (i : CallIndex)
     (pc : s.pc = base + BitVec.ofNat 64 (argumentOffset i)) (left : Resources base s) (right : Resources base t)

@@ -51,6 +51,23 @@ theorem saved_before_rounds {base : Val} {a : Authority} {s : Cpu} (c : Invocati
   rw [byteView_read64, observed, ← byteView_read64]
   exact initial
 
+private theorem clear_effect (s : Cpu) (live : s.ms = none) :
+    (step clearStatus s).ms = none ∧ (step clearStatus s).regs.get .rsp = s.regs.get .rsp ∧
+      (step clearStatus s).mem = s.mem ∧ (step clearStatus s).regs.get .rax = 0 := by
+  simp (config := {decide := true}) [clearStatus, step, Cpu.stopped, live, wellFormed2, Operand.isMem,
+    Operand.locked, Op.lockIllegal, Cpu.readOperand, Cpu.writeOperand, Cpu.getReg, Cpu.setReg,
+    Cpu.undefBit, Cpu.setFlags, Cpu.setRip, Value.writeView, Value.trunc, Regs.get_set_ne]
+
+theorem restore_observations (s : Cpu) (live : s.ms = none) :
+    Crypto.Poly1305.X86_64.dataEvents restoreCode s =
+      some (popData returnSlots (s.regs.get .rsp + 296#64)) := by
+  have ⟨next, stack, _, _⟩ := clear_effect s live
+  have rest := return_observations (step clearStatus s) 296#64 7 next
+  rw [stack] at rest
+  have clear : Crypto.Poly1305.X86_64.localAccesses s clearStatus = some [] := rfl
+  simp only [restoreCode, Crypto.Poly1305.X86_64.dataEvents, clear, Option.bind_some, rest,
+    Option.map_some, List.nil_append]
+
 theorem restore_grants {base : Val} {a : Authority} {s t : Cpu} (c : Invocation base a s)
     (live : t.ms = none) (sp : t.regs.get .rsp = s.regs.get .rsp - 344#64) :
     DataGrants a restoreCode t := by
@@ -58,7 +75,7 @@ theorem restore_grants {base : Val} {a : Authority} {s t : Cpu} (c : Invocation 
     rw [sp]
     change s.regs.get .rsp - 344#64 + 296#64 = s.regs.get .rsp - 48#64
     bv_omega
-  have data := return_observations t 296#64 7 live
+  have data := restore_observations t live
   change Crypto.Poly1305.X86_64.dataEvents restoreCode t = _ at data
   rw [released] at data
   apply data_grants_of_events data
@@ -94,6 +111,7 @@ structure Restored (s before after : Cpu) : Prop where
   registers : ∀ i : Fin 6, after.regs.get (savedReg i) = s.regs.get (savedReg i)
   memory : after.mem = before.mem
   live : after.ms = none
+  success : after.regs.get .rax = 0
 
 theorem restore_effect {base : Val} {a : Authority} {s t : Cpu} (c : Invocation base a s)
     (stack : t.regs.get .rsp = s.regs.get .rsp - 344#64) (live : t.ms = none)
@@ -105,16 +123,26 @@ theorem restore_effect {base : Val} {a : Authority} {s t : Cpu} (c : Invocation 
   have canonicalLink : canonical (t.mem.readSize .q (t.regs.get .rsp + 296#64 + 48#64)) = true := by
     rw [address, link]
     exact c.returnCanonical
-  have effect := caller_leave_execution t 296#64 7 live canonicalLink
-  change execute restoreCode t = _ at effect
+  let u := step clearStatus t
+  have ⟨next, kept, memory, zero⟩ := clear_effect t live
+  have can : canonical (u.mem.readSize .q (u.regs.get .rsp + 296#64 + 48#64)) = true := by
+    rw [show u.regs.get .rsp = _ from kept, show u.mem = _ from memory]
+    exact canonicalLink
+  have effect := caller_leave_execution u 296#64 7 next can
+  change Restored s t (execute (Crypto.HMACSHA256.X86_64.returnCode 296#64 7) u)
   rw [effect]
-  obtain ⟨sp, pc, mem⟩ := restored_stack_and_link t 296#64 7
-  refine ⟨?_, ?_, ?_, mem, (restored_live t 296#64 7).trans live⟩
+  obtain ⟨sp, pc, mem⟩ := restored_stack_and_link u 296#64 7
+  have stk : u.regs.get .rsp = t.regs.get .rsp := kept
+  have mm : u.mem = t.mem := memory
+  rw [stk] at sp
+  rw [stk, mm] at pc
+  refine ⟨?_, ?_, ?_, mem.trans mm, (restored_live u 296#64 7).trans next,
+    (Crypto.HMACSHA256.X86_64.restored_status u 296#64 7).trans zero⟩
   · rw [sp, stack]
     bv_omega
   · rw [pc, address, link]
   · intro i
-    rw [restored_register, stack]
+    rw [restored_register, stk, mm, stack]
     have savedAt : s.regs.get .rsp - 344#64 + 296#64 = (saved s).base := by
       change s.regs.get .rsp - 344#64 + 296#64 = s.regs.get .rsp - 48#64
       bv_omega

@@ -8,11 +8,17 @@ open Crypto.X86_64.Linked (LinkedReplay)
 open Crypto.P256.PointLoad.ARM64 (FieldOp)
 
 set_option maxRecDepth 20000
-set_option maxHeartbeats 6000000
+set_option maxHeartbeats 3600000
+
+private theorem stack_aligned {base : Val} {a : Authority} {s : Cpu} (w : Work base a s)
+    (off : Nat) (ha : off % 8 = 0) : (s.regs.get .rsp + BitVec.ofNat 64 off).toNat % 8 = 0 := by
+  have h := w.aligned
+  simp only [BitVec.toNat_add, BitVec.toNat_ofNat]
+  omega
 
 private theorem add_table (base : Val) : PointAdd.X86_64.tableAt (addBase base) = tableAt base := by
-  change ({ base := base + 512#64 + 0x1218#64, bytes := 304 } : Crypto.Baseline.Region) =
-    { base := base + 0x1418#64, bytes := 304 }
+  change ({ base := base + 512#64 + 0x1138#64, bytes := 304 } : Crypto.Baseline.Region) =
+    { base := base + 0x1338#64, bytes := 304 }
   rw [BitVec.add_assoc]
   rfl
 
@@ -23,14 +29,14 @@ private theorem add_targets {base : Val} {a : Authority} {s : Cpu} (w : Work bas
   have target (k : FieldOp) :
       canonical (addBase base + BitVec.ofInt 64 (PointAdd.X86_64.target k)) = true := by
     cases k
-    · change canonical (base + 512#64 + 0xd80#64) = true
-      simpa only [BitVec.add_assoc] using w.addr 0xf80 (by decide)
-    · change canonical (base + 512#64 + 0x1140#64) = true
-      simpa only [BitVec.add_assoc] using w.addr 0x1340 (by decide)
-    · change canonical (base + 512#64 + 0x11b0#64) = true
-      simpa only [BitVec.add_assoc] using w.addr 0x13b0 (by decide)
+    · change canonical (base + 512#64 + 0xc90#64) = true
+      simpa only [BitVec.add_assoc] using w.addr 0xe90 (by decide)
+    · change canonical (base + 512#64 + 0x1060#64) = true
+      simpa only [BitVec.add_assoc] using w.addr 0x1260 (by decide)
+    · change canonical (base + 512#64 + 0x10d0#64) = true
+      simpa only [BitVec.add_assoc] using w.addr 0x12d0 (by decide)
   refine ⟨target _, ?_⟩
-  have limit : 512 + PointAdd.X86_64.linkOffset i ≤ 0x1548 := by
+  have limit : 512 + PointAdd.X86_64.linkOffset i ≤ 0x1468 := by
     revert i
     decide +kernel
   change canonical (base + BitVec.ofNat 64 512 + BitVec.ofNat 64 (PointAdd.X86_64.linkOffset i)) = true
@@ -43,17 +49,27 @@ theorem Work.invoke_add {base : Val} {a : Authority} {s t : Cpu} {events}
     PointAdd.X86_64.Invocation (addBase base) a t := by
   have g := Child.geometry .add w e
   have ⟨code, prime, inverse, coefficient⟩ := w.after_push e path
-  have first : firstSlot s = PointAdd.X86_64.inputRegion t := firstSlot_address e
+  have first : firstSlot .add s = PointAdd.X86_64.inputRegion t := firstSlot_address e
   have output : resultSlot .add s = PointAdd.X86_64.outputBuffer t := resultSlot_address e
   have spill : spillSlot .add s = PointAdd.X86_64.reserved t := spillSlot_address e
   have frame : frameSlot .add s = PointAdd.X86_64.frameSpan t := frameSlot_address e
   have link : linkSlot s = PointAdd.X86_64.returnBuffer t := linkSlot_address e
   have second : secondSlot s = PointAdd.X86_64.secondRegion t := secondSlot_address e
-  refine ⟨e.pc, e.live, g.aligned, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_,
+  refine ⟨e.pc, e.live, g.aligned, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_,
     ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, g.returnCanonical,
     code (.add .parent), w.executable (.add .parent),
     fun k => code (.add (.field k)), fun k => w.executable (.add (.field k)), add_targets w⟩
   · exact second ▸ g.second
+  · rw [← output, ← first]
+    exact Crypto.HMACSHA256.regionSlices_disjoint _ _ _ _ _ w.readable.valid (by decide) (by change _ ≤ 856; decide)
+  · rw [← output, ← second]
+    exact Crypto.HMACSHA256.regionSlices_disjoint _ _ _ _ _ w.readable.valid (by decide) (by change _ ≤ 856; decide)
+  · change (t.regs.get .rdi).toNat % 8 = 0
+    rw [e.first]; exact stack_aligned w 96 (by decide)
+  · change (t.regs.get .rsi).toNat % 8 = 0
+    rw [e.second rfl]; exact stack_aligned w 192 (by decide)
+  · change (t.regs.get (Child.add.outReg)).toNat % 8 = 0
+    rw [e.result]; exact stack_aligned w 0 (by decide)
   · exact first ▸ g.input
   · exact output ▸ g.output
   · exact spill ▸ g.stackRead
@@ -71,13 +87,13 @@ theorem Work.invoke_add {base : Val} {a : Authority} {s t : Cpu} {events}
     exact frame ▸ g.frameTable
   · rw [add_table]
     exact output ▸ g.outputTable
-  · rwa [add_table]
-  · rwa [add_table]
-  · rwa [add_table]
+  · rw [add_table]; exact prime
+  · rw [add_table]; exact inverse
+  · rw [add_table]; exact coefficient
 
 private theorem double_table (base : Val) : PointDouble.X86_64.tableAt (doubleBase base) = tableAt base := by
-  change ({ base := base + 2272#64 + 0xb38#64, bytes := 304 } : Crypto.Baseline.Region) =
-    { base := base + 0x1418#64, bytes := 304 }
+  change ({ base := base + 2128#64 + 0xae8#64, bytes := 304 } : Crypto.Baseline.Region) =
+    { base := base + 0x1338#64, bytes := 304 }
   rw [BitVec.add_assoc]
   rfl
 
@@ -88,17 +104,17 @@ private theorem double_targets {base : Val} {a : Authority} {s : Cpu} (w : Work 
   have target (k : FieldOp) :
       canonical (doubleBase base + BitVec.ofInt 64 (PointDouble.X86_64.target k)) = true := by
     cases k
-    · change canonical (base + 2272#64 + 0x6a0#64) = true
-      simpa only [BitVec.add_assoc] using w.addr 0xf80 (by decide)
-    · change canonical (base + 2272#64 + 0xa60#64) = true
-      simpa only [BitVec.add_assoc] using w.addr 0x1340 (by decide)
-    · change canonical (base + 2272#64 + 0xad0#64) = true
-      simpa only [BitVec.add_assoc] using w.addr 0x13b0 (by decide)
+    · change canonical (base + 2128#64 + 0x640#64) = true
+      simpa only [BitVec.add_assoc] using w.addr 0xe90 (by decide)
+    · change canonical (base + 2128#64 + 0xa10#64) = true
+      simpa only [BitVec.add_assoc] using w.addr 0x1260 (by decide)
+    · change canonical (base + 2128#64 + 0xa80#64) = true
+      simpa only [BitVec.add_assoc] using w.addr 0x12d0 (by decide)
   refine ⟨target _, ?_⟩
-  have limit : 2272 + PointDouble.X86_64.linkOffset i ≤ 0x1548 := by
+  have limit : 2128 + PointDouble.X86_64.linkOffset i ≤ 0x1468 := by
     revert i
     decide +kernel
-  change canonical (base + BitVec.ofNat 64 2272 + BitVec.ofNat 64 (PointDouble.X86_64.linkOffset i)) = true
+  change canonical (base + BitVec.ofNat 64 2128 + BitVec.ofNat 64 (PointDouble.X86_64.linkOffset i)) = true
   rw [BitVec.add_assoc, ← BitVec.ofNat_add]
   exact w.addr _ limit
 
@@ -108,15 +124,22 @@ theorem Work.invoke_double {base : Val} {a : Authority} {s t : Cpu} {events}
     PointDouble.X86_64.Invocation (doubleBase base) a t := by
   have g := Child.geometry .double w e
   have ⟨code, prime, inverse, coefficient⟩ := w.after_push e path
-  have first : firstSlot s = PointDouble.X86_64.inputRegion t := firstSlot_address e
+  have first : firstSlot .double s = PointDouble.X86_64.inputRegion t := firstSlot_address e
   have output : resultSlot .double s = PointDouble.X86_64.outputBuffer t := resultSlot_address e
   have spill : spillSlot .double s = PointDouble.X86_64.reserved t := spillSlot_address e
   have frame : frameSlot .double s = PointDouble.X86_64.frameSpan t := frameSlot_address e
   have link : linkSlot s = PointDouble.X86_64.returnBuffer t := linkSlot_address e
-  refine ⟨e.pc, e.live, g.aligned, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_,
+  refine ⟨e.pc, e.live, g.aligned, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_,
     ?_, ?_, ?_, ?_, ?_, ?_, ?_, g.returnCanonical,
     code (.double .parent), w.executable (.double .parent),
     fun k => code (.double (.field k)), fun k => w.executable (.double (.field k)), double_targets w⟩
+  · rw [← output, ← first]
+    have rev := Crypto.HMACSHA256.regionSlices_disjoint (workspace s) 568 96 664 96 w.readable.valid (by decide) (by change _ ≤ 856; decide)
+    exact fun p h => rev p ⟨h.2,h.1⟩
+  · change (t.regs.get .rdi).toNat % 8 = 0
+    rw [e.first]; exact stack_aligned w 0 (by decide)
+  · change (t.regs.get (Child.double.outReg)).toNat % 8 = 0
+    rw [e.result]; exact stack_aligned w 96 (by decide)
   · exact first ▸ g.input
   · exact output ▸ g.output
   · exact spill ▸ g.stackRead
@@ -133,8 +156,8 @@ theorem Work.invoke_double {base : Val} {a : Authority} {s t : Cpu} {events}
     exact frame ▸ g.frameTable
   · rw [double_table]
     exact output ▸ g.outputTable
-  · rwa [double_table]
-  · rwa [double_table]
-  · rwa [double_table]
+  · rw [double_table]; exact prime
+  · rw [double_table]; exact inverse
+  · rw [double_table]; exact coefficient
 
 end Crypto.P256.PointMul.X86_64

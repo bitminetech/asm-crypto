@@ -11,8 +11,8 @@ open Crypto.X86_64 (DataByte Event)
 open Crypto.X86_64.Linked (CodeAuthority LinkedReplay)
 open Crypto.X86_64.FieldReplay (loaded)
 open Crypto.ChaCha20.X86_64 (execute)
-open Crypto.P256.PointLoad.X86_64 (FieldEffect fieldCode)
-open Crypto.P256.ModPow.X86_64 (lift_product_replay)
+open Crypto.Ed25519.ScalarMul.X86_64 (code reordered)
+open Crypto.Secp256k1.ModPow.X86_64 (lift_product_replay)
 
 set_option maxRecDepth 19000
 set_option maxHeartbeats 7500000
@@ -26,15 +26,15 @@ private theorem sites (i : ProductIndex) :
 
 private theorem args_grants (i : ProductIndex) (s : Cpu) (a : Authority) :
     Crypto.Poly1305.X86_64.DataGrants a (arguments (product i)) s := by
-  have inRange : ∀ j : ProductIndex, j = 0 ∨ j = 1 ∨ j = 2 ∨ j = 3 := by decide +kernel
-  rcases inRange i with rfl | rfl | rfl | rfl
+  have inRange : ∀ j : ProductIndex, j = 0 ∨ j = 1 ∨ j = 2 := by decide +kernel
+  rcases inRange i with rfl | rfl | rfl
   all_goals exact ⟨⟨[], rfl, by simp⟩, ⟨[], rfl, by simp⟩, ⟨[], rfl, by simp⟩, ⟨[], rfl, by simp⟩, trivial⟩
 
 def productEvents (i : ProductIndex) (s : Cpu) : List Event :=
   let args := execute (arguments (product i)) s
   (parentTrace (arguments (product i)) s ++
     [(args.rip, jump i, [⟨true, args.regs.get .rsp - 8#64, 8⟩])]) ++
-      Crypto.P256.ModMul.X86_64.observe Crypto.P256.ModMul.X86_64.code (entered i s)
+      Crypto.X86_64.LocalReplay.observe code (entered i s)
 
 theorem linked_product {base : Val} {s : Cpu} {a : Authority} (i : ProductIndex)
     (site : s.rip = base + BitVec.ofNat 64 (argumentOffset i))
@@ -46,10 +46,10 @@ theorem linked_product {base : Val} {s : Cpu} {a : Authority} (i : ProductIndex)
     (child : loaded multiplyBytes (childBase base) s)
     (childRights : CodeAuthority multiplyBytes (childBase base) a)
     (slot : ∀ p, DataByte ⟨true, s.regs.get .rsp - 8#64, 8⟩ p → canonical p = true ∧ a.writable p)
-    (grants : Crypto.X86_64.LocalReplay.DataGrants a (fieldCode .mul) (entered i s))
-    (inputs : MultiplyInputs (entered i s)) :
+    (grants : Crypto.X86_64.LocalReplay.DataGrants a code (entered i s))
+    (inputs : MultiplyInputs (reordered (entered i s))) :
     ∃ words, LinkedReplay (family base) a s (productEvents i s) (performed i s) ∧
-      FieldEffect .mul (entered i s) (performed i s) words ∧
+      ProductEffect (reordered (entered i s)) (performed i s) words ∧
       (performed i s).rip = base + BitVec.ofNat 64 (linkOffset i) := by
   let args := execute (arguments (product i)) s
   have prep : Prepared (product i) s args := prepare _ _ live
@@ -74,8 +74,8 @@ theorem linked_product {base : Val} {s : Cpu} {a : Authority} (i : ProductIndex)
     exact ⟨childRights.code, childRights.separate⟩
   obtain ⟨_, events, words, body, result, ret⟩ :=
     linked_field_call i site live target returnCanonical parent nestedCode nestedRights grants inputs
-  have leaf : Crypto.P256.ModMul.X86_64.Replay (childBase base) a (entered i s)
-      Crypto.P256.ModMul.X86_64.code events (performed i s) := nested.symm ▸ body
+  have leaf : Crypto.X86_64.LocalReplay.Replay fieldImage (childBase base) a (entered i s)
+      code events (performed i s) := nested.symm ▸ body
   have back := embed_power (lift_product_replay (base := powerBase base) leaf)
   have trace := path.append back
   rw [parent_trace_exact head, leaf.observes] at trace

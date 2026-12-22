@@ -3,9 +3,10 @@ import Proofs.P256PointAdd.ARMPhaseTrace
 
 namespace Crypto.P256.PointAdd.ARM64
 
+open EthLib.Cryptography.Secp256r1 (Montgomery)
+
 open Arm64 (State)
 open Crypto.ARM64.Linked (LinkedExecution)
-open EthLib.Cryptography.Secp256r1 (Montgomery)
 
 set_option maxRecDepth 16000
 set_option maxHeartbeats 7000000
@@ -19,9 +20,9 @@ theorem transcript_public {base : BitVec 64} {s t : State} {left right}
   have phasePC : (openFrame s).pc = (openFrame t).pc := sPhase.opening.pc.trans tPhase.opening.pc.symm
   have phaseSP : (openFrame s).sp = (openFrame t).sp := sPhase.opening.stack.trans
     ((congrArg (fun sp => sp - 544#64) same.stack).trans tPhase.opening.stack.symm)
-  have phaseInput : (openFrame s).readReg64 .x1 = (openFrame t).readReg64 .x1 :=
+  have phaseInput : (openFrame s).readReg64 .x0 = (openFrame t).readReg64 .x0 :=
     sPhase.opening.input.trans (same.input.trans tPhase.opening.input.symm)
-  have phaseSecond : (openFrame s).readReg64 .x2 = (openFrame t).readReg64 .x2 :=
+  have phaseSecond : (openFrame s).readReg64 .x1 = (openFrame t).readReg64 .x1 :=
     sPhase.opening.second.trans (same.second.trans tPhase.opening.second.symm)
   have copiedS : (copiedState s).status = .Running := sPhase.input.status.trans sPhase.opening.status
   have copiedT : (copiedState t).status = .Running := tPhase.input.status.trans tPhase.opening.status
@@ -60,7 +61,7 @@ theorem execute_pair {base : BitVec 64} {s t : State}
     (secondT : readPoint t (secondBuffer t).base = residues b₂) :
     ∃ outS outT events, LinkedExecution (imageAt base) s events outS ∧
       LinkedExecution (imageAt base) t events outT ∧ Result s outS a₁ a₂ ∧ Result t outT b₁ b₂ ∧
-      events.length ≤ 9662 := by
+      events.length ≤ 9920 := by
   obtain ⟨outS, eventsS, traceS, resultS, countS, formalS⟩ := execute_invocation s cS a₁ a₂ valueS secondS
   obtain ⟨outT, eventsT, traceT, resultT, _, formalT⟩ := execute_invocation t cT b₁ b₂ valueT secondT
   have paired := transcript_public cS cT same formalS formalT

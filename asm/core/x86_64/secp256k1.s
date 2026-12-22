@@ -9,7 +9,7 @@
  * coordinates and the complete formulas of Renes, Costello and Batina
  * (algorithms 7 and 9, a = 0), so no point needs a special case. The scalar
  * multiplication doubles and adds for all 256 bits and picks the sum with a
- * mask. No branch or address depends on a private key or a nonce.
+ * mask. Signing discloses key validity and the final status.
  *
  * Every macro has a named parameter. In a macro without one, the Mach-O
  * assembler reads $0 to $9 as positional arguments.
@@ -368,40 +368,51 @@ END_FUNCTION crypto_secp256k1_ecdh
 .set S_FRAME, 1016
 .set S_V, S_ML + 24
 .set S_SEP, S_ML + 56
+/* After seeding, the largest message is V || 0. Reuse the tail for
+ * the first usable (unreduced x, s), pending the final status check. */
+.set S_PICK, S_ML + 64
 
 /* K or V (dst) = HMAC-SHA-256 with key K of the first count bytes of the message. */
 .macro HMAC_STEP count, dst
+    .if \count
     movq    $\count, S_ML+CRYPTO_BYTES_COUNT(%rsp)
+    .endif
     movq    $200, S_SCR(%rsp)
     lea     S_KL(%rsp), %rdi
     lea     S_ML(%rsp), %rsi
     lea     S_SCR(%rsp), %rdx
     lea     S_OUT(%rsp), %rcx
     CALL_GLOBAL crypto_hmac_sha256
-    COPY    %rsp, \dst, %rsp, S_OUT
+    lea     S_OUT(%rsp), %rdx
+    COPY    %rsp, \dst, %rdx, 0
 .endm
 
 /*
  * crypto_secp256k1_sign(private_key, hash, signature) -> status
- * r12 private_key, r13 hash, r14 signature, r15 n record.
+ * r12 private_key then selected, r13 countdown, r14 signature, r15 n record.
  * The nonce follows RFC 6979 section 3.2 with HMAC-SHA-256, qlen = hlen = 256.
  */
 FUNCTION crypto_secp256k1_sign
     ENTER   S_FRAME
     mov     %rdi, %r12
-    mov     %rsi, %r13
     mov     %rdx, %r14
     lea     321f(%rip), %r15
     LOAD_BE %r12
-    mov     $CRYPTO_INVALID_PRIVATE_KEY, %eax
-    IF_ZERO 9f
     BELOW   %r15
+    sbb     %rdx, %rdx
+    mov     %r8, %rcx
+    or      %r9, %rcx
+    or      %r10, %rcx
+    or      %r11, %rcx
+    and     %rdx, %rcx
     mov     $CRYPTO_INVALID_PRIVATE_KEY, %eax
-    jae     9f
+    jz      9f
     STORE_LIMBS %rsp, S_D
-    LOAD_BE %r13
+    LOAD_BE %rsi
     REDUCE_N %r15
     STORE_LIMBS %rsp, S_Z
+    xor     %eax, %eax
+    mov     %rax, S_PICK+56(%rsp)             /* initialize unused message room */
     STORE_BE %rsp, S_ML+24+33+32            /* bits2octets(h) */
     COPY    %rsp, S_ML+24+33, %r12, 0       /* int2octets(x): the key bytes */
     SET_ONE S_ONE
@@ -418,19 +429,40 @@ FUNCTION crypto_secp256k1_sign
     mov     %rax, S_V+8(%rsp)
     mov     %rax, S_V+16(%rsp)
     mov     %rax, S_V+24(%rsp)
-    movb    $0, S_SEP(%rsp)                 /* K = HMAC_K(V || 0x00 || x || h) */
-    HMAC_STEP 97, S_KL+24
-    HMAC_STEP 32, S_V                       /* V = HMAC_K(V) */
-    movb    $1, S_SEP(%rsp)                 /* K = HMAC_K(V || 0x01 || x || h) */
+    movb    $0, S_SEP(%rsp)
     HMAC_STEP 97, S_KL+24
     HMAC_STEP 32, S_V
+    xor     %ebx, %ebx
+    inc     %ebx                        /* second seed separator */
+    mov     $97, %edx
+    mov     $(CRYPTO_SECP256K1_MAX_NONCES + 1), %r13d
+    xor     %r12d, %r12d                    /* selected */
+3:  mov     %bl, S_SEP(%rsp)
+    mov     %rdx, S_ML+CRYPTO_BYTES_COUNT(%rsp)
+    HMAC_STEP 0, S_KL+24
+    HMAC_STEP 32, S_V
+    dec     %r13d
+    jz      5f
 
-    /* T = V = HMAC_K(V); k = bits2int(T), used when 1 <= k < n. */
-1:  HMAC_STEP 32, S_V
+    /* Draw with a public schedule. Invalid t uses one and cannot win. */
+    HMAC_STEP 32, S_V
     LOAD_BE %rsp, S_V
-    IF_ZERO 8f
     BELOW   %r15
-    jae     8f
+    sbb     %ebp, %ebp
+    mov     %r8, %rcx
+    or      %r9, %rcx
+    or      %r10, %rcx
+    or      %r11, %rcx
+    setnz   %al
+    and     $1, %ebp
+    and     %al, %bpl
+    xor     %eax, %eax
+    lea     1(%rax), %edx
+    test    %ebp, %ebp
+    cmovz   %rdx, %r8
+    cmovz   %rax, %r9
+    cmovz   %rax, %r10
+    cmovz   %rax, %r11
     STORE_LIMBS %rsp, S_K
     lea     S_R(%rsp), %rdx
     lea     S_K(%rsp), %rsi
@@ -441,7 +473,12 @@ FUNCTION crypto_secp256k1_sign
     call    crypto_secp256k1_point_affine
     LOAD_LIMBS %rsp, S_XY                   /* r = x mod n */
     REDUCE_N %r15
-    IF_ZERO 8f
+    mov     %r8, %rcx
+    or      %r9, %rcx
+    or      %r10, %rcx
+    or      %r11, %rcx
+    setnz   %al
+    and     %al, %bpl
     STORE_LIMBS %rsp, S_RR
     FMUL    S_T1, S_RR, S_R2                /* s = k^-1 (z + r d) mod n, Montgomery form */
     FMUL    S_T2, S_D, S_R2
@@ -457,42 +494,64 @@ FUNCTION crypto_secp256k1_sign
     FMUL    S_T1, S_T3, S_S
     FMUL    S_S, S_T1, S_ONE
     LOAD_LIMBS %rsp, S_S
-    IF_ZERO 8f
-    lea     328f(%rip), %rdx                /* low s: s > (n - 1) / 2 becomes n - s */
-    mov     (%rdx), %rax
-    sub     %r8, %rax
-    mov     8(%rdx), %rax
-    sbb     %r9, %rax
-    mov     16(%rdx), %rax
-    sbb     %r10, %rax
-    mov     24(%rdx), %rax
-    sbb     %r11, %rax
-    jae     2f
+    STORE_LIMBS %rsp, S_XY+32
+    mov     %r8, %rcx
+    or      %r9, %rcx
+    or      %r10, %rcx
+    or      %r11, %rcx
+    setnz   %al
+    and     %al, %bpl
+    mov     %r12d, %eax
+    xor     $1, %eax
+    and     %eax, %ebp                      /* take = usable AND NOT selected */
+    or      %ebp, %r12d
+    xor     %ecx, %ecx
+4:  mov     S_PICK(%rsp,%rcx), %rax
+    mov     S_XY(%rsp,%rcx), %rdx
+    test    %ebp, %ebp
+    cmovnz  %rdx, %rax
+    mov     %rax, S_PICK(%rsp,%rcx)
+    add     $8, %ecx
+    cmp     $64, %ecx
+    jne     4b
+    xor     %ebx, %ebx                      /* advance even on the last draw */
+    mov     $33, %edx
+    jmp     3b
+
+5:  mov     $CRYPTO_SECP256K1_NO_NONCE, %eax
+    test    %r12d, %r12d
+    jz      9f
+    LOAD_LIMBS %rsp, S_PICK
+    BELOW   %r15
+    mov     $CRYPTO_SECP256K1_UNRECOVERABLE_NONCE, %eax
+    jae     9f
+    STORE_BE %r14, 0
+    LOAD_LIMBS %rsp, S_PICK+32
     mov     (%r15), %rax
     sub     %r8, %rax
-    mov     %rax, %r8
-    mov     8(%r15), %rax
-    sbb     %r9, %rax
-    mov     %rax, %r9
-    mov     16(%r15), %rax
-    sbb     %r10, %rax
-    mov     %rax, %r10
-    mov     24(%r15), %rax
-    sbb     %r11, %rax
-    mov     %rax, %r11
-2:  STORE_BE %r14, 32
-    LOAD_LIMBS %rsp, S_RR
-    STORE_BE %r14, 0
-    mov     $CRYPTO_OK, %eax
-    jmp     9f
-
-    /* Next candidate: K = HMAC_K(V || 0x00), V = HMAC_K(V). */
-8:  movb    $0, S_SEP(%rsp)
-    HMAC_STEP 33, S_KL+24
-    HMAC_STEP 32, S_V
-    jmp     1b
+    mov     8(%r15), %rdx
+    sbb     %r9, %rdx
+    mov     16(%r15), %rcx
+    sbb     %r10, %rcx
+    mov     24(%r15), %rsi
+    sbb     %r11, %rsi
+    /* Select min(s, n-s) without branching on s. */
+    cmp     %r8, %rax
+    mov     %rdx, %rdi
+    sbb     %r9, %rdi
+    mov     %rcx, %rdi
+    sbb     %r10, %rdi
+    mov     %rsi, %rdi
+    sbb     %r11, %rdi
+    cmovb   %rax, %r8
+    cmovb   %rdx, %r9
+    cmovb   %rcx, %r10
+    cmovb   %rsi, %r11
+    STORE_BE %r14, 32
+    xor     %eax, %eax
 9:  LEAVE   S_FRAME
 END_FUNCTION crypto_secp256k1_sign
+    .fill 56, 1, 0x90        /* Preserve downstream entry points and relative calls. */
 
 .set V_P, 0
 .set V_G, 96

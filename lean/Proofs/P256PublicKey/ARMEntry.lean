@@ -32,7 +32,7 @@ def input (s : State) : Region := ⟨s.readReg64 .x0, 32⟩
 
 def output (s : State) : Region := ⟨s.readReg64 .x1, 65⟩
 
-def constants (base : BitVec 64) : Region := ⟨base + 0x1c88#64, 336⟩
+def constants (base : BitVec 64) : Region := ⟨base + 0x1c90#64, 336⟩
 
 def inputValue (s : State) := digestValue (digestAt s.mem (s.readReg64 .x0))
 

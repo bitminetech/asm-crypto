@@ -42,7 +42,7 @@ def decodeChunk (bytes : Array UInt8) : Option Instr :=
 
 theorem layout :
     linkedLayout decodeChunk Instr.len Crypto.AES128CTR.X86_64.flow
-      0 instructions [(doubleSite, doubleTarget), (addSite, addTarget)] 501 = true := by
+      0 instructions [(doubleSite, doubleTarget), (addSite, addTarget)] 503 = true := by
   decide +kernel
 
 end X86_64
@@ -58,7 +58,7 @@ def decodeChunk (bytes : Array UInt8) : Option Op :=
 
 theorem layout :
     linkedLayout decodeChunk Op.width flow
-      0 instructions [(doubleSite, doubleTarget), (addSite, addTarget)] 344 = true := by
+      0 instructions [(doubleSite, doubleTarget), (addSite, addTarget)] 342 = true := by
   decide +kernel
 
 end RISCV64

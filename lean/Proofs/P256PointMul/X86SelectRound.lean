@@ -50,11 +50,11 @@ structure RegisterFrame (s t : Cpu) : Prop where
 
 structure RoundSelection (base : Val) (s t : Cpu) (i : Fin 256) : Prop where
   pc : t.rip = if 0 < i.val then base + 286#64 else base + 378#64
-  value : accumulator t = if (scalarValue s).testBit i.val then alternate s else accumulator s
+  value : accumulator t = if !(scalarValue s).testBit i.val then alternate s else accumulator s
   frame : RegisterFrame s t
   counter : t.regs.get .r12 = s.regs.get .r12 - 1#64
   live : t.ms = none
-  outside : ∀ p, ¬(firstSlot s).Contains p → t.mem.read p = s.mem.read p
+  outside : ∀ p, ¬(firstSlot .double s).Contains p → t.mem.read p = s.mem.read p
 
 theorem select_round {base : Val} {a : Authority} {s : Cpu} (w : Work base a s) (scalar : WithScalar a s)
     (i : Fin 256) (pc : s.rip = base + 318#64) (counter : s.regs.get .r12 = BitVec.ofNat 64 i.val) :
@@ -63,7 +63,7 @@ theorem select_round {base : Val} {a : Authority} {s : Cpu} (w : Work base a s) 
   let e := examined s
   let m := masked s
   let o := chosen s
-  let bit := (scalarValue s).testBit i.val
+  let bit := !(scalarValue s).testBit i.val
   have read := scalar.read_word i
   have probe : Inspected s e i := inspect_effect s i w.live counter (read _ ⟨0, by change 0 < 8; decide, by simp⟩).1
     (read _ ⟨7, by change 7 < 8; decide, rfl⟩).1
@@ -116,8 +116,8 @@ theorem select_round {base : Val} {a : Authority} {s : Cpu} (w : Work base a s) 
   · rw [out, show accumulator o = if bit then alternate m else accumulator m from select_coordinates selected,
       replacement, old]
   · intro p away
-    have shape : firstSlot m = firstSlot s := by simp only [firstSlot, workspace, stack]
-    have outside : ¬(firstSlot m).Contains p := by rwa [shape]
+    have shape : firstSlot .double m = firstSlot .double s := by simp only [firstSlot, workspace, stack]
+    have outside : ¬(firstSlot .double m).Contains p := by rwa [shape]
     have unchanged := select_outside mWork selected p outside
     change (execute latch o).mem.read p = s.mem.read p
     rw [endView.memory]

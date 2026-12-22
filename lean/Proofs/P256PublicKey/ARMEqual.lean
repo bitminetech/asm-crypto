@@ -128,7 +128,7 @@ def specification : BorrowedNative where
   environmentAccess env := env.event
   permittedEnvironment env tick cpu := env.accesses tick cpu trivial
   result := Result
-  stepBound _ := 4577120
+  stepBound _ := 4702856
   scheduled := fun {base} c env events out => LinkedSchedule (imagesAt base) env 0 c.cpu events out
   costed := fun {base} c env _ events out cost =>
     LinkedSchedule (imagesAt base) env 0 c.cpu events out ∧ cost = events.length
@@ -148,7 +148,7 @@ theorem equal : Stateless.Equal requirements := by
       refine ⟨actual, _, scheduled, ?_, correct,
         fun e he a ha => (List.mem_singleton.mp ha).symm ▸ access e he⟩
       change ((decodedEvents openingCode c.cpu ++ decodedEvents gate (entered c.cpu)) ++
-        decodedEvents (callerLeave 288) (tested c.cpu)).length ≤ 4577120
+        decodedEvents (callerLeave 288) (tested c.cpu)).length ≤ 4702856
       simp only [List.length_append, decodedEvents_length]
       decide +kernel
     | true =>

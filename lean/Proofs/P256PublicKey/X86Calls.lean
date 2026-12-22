@@ -17,9 +17,9 @@ inductive Child where
   | affine
 
 def Child.arguments : Child → List Instr
-  | .multiply => [addressArgument .rdi .rsp 128 8, addressArgument .rsi .rsp 0 4,
-      addressArgument .rdx .rsp 32 5]
-  | .affine => [addressArgument .rdi .rsp 224 8, addressArgument .rsi .rsp 128 8]
+  | .multiply => [addressArgument .rdi .rsp 32 5, addressArgument .rsi .rsp 0 4,
+      addressArgument .rdx .rsp 128 8]
+  | .affine => [addressArgument .rdi .rsp 128 8, addressArgument .rsi .rsp 224 8]
 
 def Child.offset : Child → Nat
   | .multiply => 258
@@ -55,9 +55,9 @@ theorem child_call_images :
 structure ChildArgs (c : Child) (base : Val) (s t : Cpu) : Prop where
   pc : t.rip = base + BitVec.ofNat 64 c.site
   stack : t.regs.get .rsp = s.regs.get .rsp
-  first : t.regs.get .rsi = s.regs.get .rsp + BitVec.ofNat 64 c.firstOffset
-  result : t.regs.get .rdi = s.regs.get .rsp + BitVec.ofNat 64 c.outOffset
-  second : c = .multiply → t.regs.get .rdx = s.regs.get .rsp + 32#64
+  first : t.regs.get (match c with | .multiply => .rsi | .affine => .rdi) = s.regs.get .rsp + BitVec.ofNat 64 c.firstOffset
+  result : t.regs.get (match c with | .multiply => .rdx | .affine => .rsi) = s.regs.get .rsp + BitVec.ofNat 64 c.outOffset
+  second : c = .multiply → t.regs.get .rdi = s.regs.get .rsp + 32#64
   output : t.regs.get .rbx = s.regs.get .rbx
   scalar : t.regs.get .rbp = s.regs.get .rbp
   index : t.regs.get .r12 = s.regs.get .r12
@@ -78,9 +78,9 @@ structure ChildEntered (c : Child) (base : Val) (s t : Cpu) : Prop where
   pc : t.rip = base + BitVec.ofNat 64 c.target
   link : t.mem.readSize .q (t.regs.get .rsp) = base + BitVec.ofNat 64 (c.site + 5)
   stack : t.regs.get .rsp = s.regs.get .rsp - 8#64
-  first : t.regs.get .rsi = s.regs.get .rsp + BitVec.ofNat 64 c.firstOffset
-  result : t.regs.get .rdi = s.regs.get .rsp + BitVec.ofNat 64 c.outOffset
-  second : c = .multiply → t.regs.get .rdx = s.regs.get .rsp + 32#64
+  first : t.regs.get (match c with | .multiply => .rsi | .affine => .rdi) = s.regs.get .rsp + BitVec.ofNat 64 c.firstOffset
+  result : t.regs.get (match c with | .multiply => .rdx | .affine => .rsi) = s.regs.get .rsp + BitVec.ofNat 64 c.outOffset
+  second : c = .multiply → t.regs.get .rdi = s.regs.get .rsp + 32#64
   output : t.regs.get .rbx = s.regs.get .rbx
   scalar : t.regs.get .rbp = s.regs.get .rbp
   index : t.regs.get .r12 = s.regs.get .r12
@@ -119,10 +119,14 @@ theorem Child.entry (c : Child) {base : Val} {s : Cpu}
     exact Crypto.X86_64.read64_write64 _ _ _
   · change (a.regs.set .rsp (s.regs.get .rsp - 8#64)).get .rsp = _
     exact Regs.get_set_same _ _ _
-  · exact (Regs.get_set_ne _ _ _ _ (by decide : GPR.rsp ≠ .rsi)).trans args.first
-  · exact (Regs.get_set_ne _ _ _ _ (by decide : GPR.rsp ≠ .rdi)).trans args.result
+  · cases c
+    · exact (Regs.get_set_ne _ _ _ _ (by decide : GPR.rsp ≠ .rsi)).trans args.first
+    · exact (Regs.get_set_ne _ _ _ _ (by decide : GPR.rsp ≠ .rdi)).trans args.first
+  · cases c
+    · exact (Regs.get_set_ne _ _ _ _ (by decide : GPR.rsp ≠ .rdx)).trans args.result
+    · exact (Regs.get_set_ne _ _ _ _ (by decide : GPR.rsp ≠ .rsi)).trans args.result
   · intro h
-    exact (Regs.get_set_ne _ _ _ _ (by decide : GPR.rsp ≠ .rdx)).trans (args.second h)
+    exact (Regs.get_set_ne _ _ _ _ (by decide : GPR.rsp ≠ .rdi)).trans (args.second h)
   · exact (Regs.get_set_ne _ _ _ _ (by decide : GPR.rsp ≠ .rbx)).trans args.output
   · exact (Regs.get_set_ne _ _ _ _ (by decide : GPR.rsp ≠ .rbp)).trans args.scalar
   · exact (Regs.get_set_ne _ _ _ _ (by decide : GPR.rsp ≠ .r12)).trans args.index

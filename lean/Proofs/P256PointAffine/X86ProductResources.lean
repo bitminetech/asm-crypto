@@ -7,17 +7,18 @@ open X86
 open Crypto.Baseline (Authority Region)
 open Crypto.ARM64.Imported (caller_outside_delta write64_cells_outside read8_of_cell)
 open Crypto.HMACSHA256 (regionSlice_valid regionSlice_inside stackRegion_slice)
-open Crypto.HMACSHA256.X86_64 (savedBase)
 open Crypto.HMACSHA256.ARM64 (writeWords_outside)
 open Crypto.X86_64 (DataByte byteView byteView_read byteView_write64 byteView_read64)
 open Crypto.X86_64.Linked (LinkedReplay CodeAuthority)
 open Crypto.X86_64.FieldReplay (loaded)
 open Crypto.P256.ModMul.X86_64 (stackRegion scratchRegion leftRegion rightRegion tableRegion resultRegion
   CallGrants call_grants pushed_byte readLimbs)
-open Crypto.P256.ModPow.X86_64 (Readable Writable checked_access)
+open Crypto.Secp256k1.ModPow.X86_64 (Readable Writable checked_access)
 open Crypto.Kzg.FrMul.X86_64 (DataPermitted)
 open Crypto.P256.PointLoad (read_written_limbs)
-open Crypto.P256.PointLoad.X86_64 (FieldEffect fieldRead fieldMemory mul_inputs field_read_view)
+open Crypto.P256.PointLoad.X86_64 (fieldRead fieldMemory mul_inputs field_read_view)
+
+open Crypto.Ed25519.ScalarMul.X86_64 (reordered)
 
 set_option maxRecDepth 19000
 set_option maxHeartbeats 7500000
@@ -25,7 +26,7 @@ set_option maxHeartbeats 7500000
 attribute [local irreducible] entered performed
 
 def outputOperand : Operand → Prop
-  | .outputX | .outputY => True
+  | .outputX | .outputY | .decoded => True
   | _ => False
 
 instance (op : Operand) : Decidable (outputOperand op) := by cases op <;> simp [outputOperand] <;> infer_instance
@@ -45,6 +46,9 @@ structure Registers (s t : Cpu) : Prop where
   input : t.regs.get .rbp = s.regs.get .rbp
   output : t.regs.get .rbx = s.regs.get .rbx
   table : t.regs.get .r15 = s.regs.get .r15
+  r12 : t.regs.get .r12 = s.regs.get .r12
+  r13 : t.regs.get .r13 = s.regs.get .r13
+  r14 : t.regs.get .r14 = s.regs.get .r14
 
 theorem Registers.address {s t : Cpu} (h : Registers s t) (op : Operand) :
     slotAddress t op = slotAddress s op := by cases op <;> simp only [slotAddress, h.stack, h.input, h.output]
@@ -97,8 +101,9 @@ private theorem arithmetic_targets (i : ProductIndex) :
 structure ProductResult (base : Val) (i : ProductIndex) (s t : Cpu) : Prop where
   pc : t.rip = base + BitVec.ofNat 64 (linkOffset i)
   registers : Registers s t
+  status : t.regs.get .rax = 0
   live : t.ms = none
-  child : Crypto.P256.ModMul.X86_64.InputValues (entered i s)
+  child : Crypto.P256.ModMul.X86_64.InputValues (reordered (entered i s))
   value : value t (product i).output = Crypto.P256.ModMul.referenceValue prime (value s (product i).left) (value s (product i).right)
   outside : ∀ p, ¬(callFrame s).Contains p → ¬(slotRegion s (product i).output).Contains p →
     t.mem.read p = s.mem.read p
@@ -112,10 +117,11 @@ theorem execute_product {base : Val} {a : Authority} {s : Cpu} (i : ProductIndex
     simpa only [show BitVec.ofNat 64 0 = 0#64 from rfl, BitVec.add_zero, ← linked_multiplier] using first.1
   have returned : canonical (base + BitVec.ofNat 64 (linkOffset i)) = true :=
     ((r.access .parent).code _ (arithmetic_targets i)).1
-  let t := entered i s
-  have e : Entered base i s t := entered_effect base i s r.live pc target
-  have rsp : savedBase t = (callFrame s).base := by
-    unfold savedBase callFrame
+  let t := reordered (entered i s)
+  have entry := entered_effect base i s r.live pc target
+  have e : Normalized base i s t := entry.normalized
+  have rsp : Crypto.HMACSHA256.X86_64.savedBase t = (callFrame s).base := by
+    unfold Crypto.HMACSHA256.X86_64.savedBase callFrame
     rw [e.stack, BitVec.sub_sub]
     rfl
   have frame : stackRegion t = callFrame s := by unfold stackRegion callFrame; rw [rsp]; rfl
@@ -174,11 +180,11 @@ theorem execute_product {base : Val} {a : Authority} {s : Cpu} (i : ProductIndex
     simpa [callLink] using area
   have preserved (op : Operand) : readLimbs t.mem (slotAddress s op) = readLimbs s.mem (slotAddress s op) := by
     have eq := read_limbs_agree (r.slotReads op).extent (fun p hit =>
-      call_preserves_outside e r (fun inFrame => r.frameSeparate op p ⟨inFrame, hit⟩)) 0
+      call_preserves_outside entry r (fun inFrame => r.frameSeparate op p ⟨inFrame, hit⟩)) 0
       (by change 0 + 32 ≤ 32; decide)
     simpa [slotRegion] using eq
   have tableSame (p : Val) (hit : (modulusRegion s).Contains p) : t.mem.read p = s.mem.read p :=
-    call_preserves_outside e r (fun inFrame => r.frameTable _ ⟨inFrame, hit⟩)
+    call_preserves_outside entry r (fun inFrame => r.frameTable _ ⟨inFrame, hit⟩)
   have modulus : (fieldRead t .rcx).value = prime := by
     have eq := read_limbs_agree r.tableRead.extent tableSame 0 (by change 0 + 32 ≤ 40; decide)
     rw [fieldRead, e.modulus, ← r.modulus]
@@ -194,17 +200,20 @@ theorem execute_product {base : Val} {a : Authority} {s : Cpu} (i : ProductIndex
     simpa only [field_read_view, native_read_view] using (congrArg Crypto.P256.ModAdd.Words.value (preserved (product i).right))
   have modulo : Crypto.P256.ModMul.Modulus (fieldRead t .rcx).value (t.mem.readSize .q (t.regs.get .rcx + 32#64)).toNat := by
     rw [modulus, inverse]
-    exact Crypto.P256.PointLoad.modulus_inverse
+    constructor <;> decide +kernel
   have reduce : (fieldRead t .rdx).value < (fieldRead t .rcx).value := by rwa [right, modulus]
   have childInput := mul_inputs t regs e.live modulo reduce
-  have checked := call_grants e.pc childInput rights
+  have checked := Crypto.Ed25519.ScalarMul.X86_64.reorderedGrants (entered i s) a entry.live childInput rights
   obtain ⟨words, run, effect, ret⟩ := linked_product i pc r.live target returned
     (r.images .parent) (r.access .parent) (r.images (.leaf .multiply)) (r.access (.leaf .multiply))
     linkWrite checked ⟨regs, reduce, modulo⟩
   have saved : Registers s (performed i s) := by
-    refine ⟨?_, effect.input.trans e.parentInput, effect.output.trans e.parentOutput, effect.constants.trans e.parentModulus⟩
+    refine ⟨?_, effect.input.trans e.parentInput, effect.output.trans e.parentOutput, effect.constants.trans e.parentModulus,
+      effect.r12.trans e.r12,
+      effect.r13.trans e.r13,
+      effect.r14.trans e.r14⟩
     rw [effect.stack, e.stack, BitVec.sub_add_cancel]
-  refine ⟨run, ret, saved, effect.live, childInput, ?_, ?_⟩
+  refine ⟨run, ret, saved, effect.status, effect.live, childInput, ?_, ?_⟩
   · unfold value
     rw [saved.address, native_read_view (performed i s).mem, effect.memory, e.output]
     have written : Crypto.P256.ModAdd.ARM64.readLimbs
@@ -218,7 +227,7 @@ theorem execute_product {base : Val} {a : Authority} {s : Cpu} (i : ProductIndex
     have scratchFar := caller_outside_delta _ scratchFit p (fun inside => outsideFrame (scratchWithin _ inside))
     have destFar := caller_outside_delta _ outSafe.extent p outsideDest
     change 48 ≤ (p - (callScratch s).base).toNat at scratchFar
-    have scratchBase : (callScratch s).base = savedBase t := rsp.symm
+    have scratchBase : (callScratch s).base = Crypto.HMACSHA256.X86_64.savedBase t := rsp.symm
     rw [scratchBase] at scratchFar
     rw [← byteView_read, effect.memory, e.output]
     have cell : (Crypto.P256.ModAdd.X86_64.writeLimbs (fieldMemory .mul t)
@@ -227,7 +236,7 @@ theorem execute_product {base : Val} {a : Authority} {s : Cpu} (i : ProductIndex
     rw [read8_of_cell p cell]
     change Arm64.Memory.read8 (byteView (Crypto.HMACSHA256.X86_64.pushedMemory t 6)) p = _
     rw [byteView_read, pushed_byte t p scratchFar]
-    exact call_preserves_outside e r outsideFrame
+    exact call_preserves_outside entry r outsideFrame
 
 theorem product_keeps {base : Val} {a : Authority} {i : ProductIndex} {s t : Cpu}
     (h : ProductResult base i s t) (r : Resources base a s) (op : Operand)

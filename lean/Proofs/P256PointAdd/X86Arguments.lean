@@ -37,10 +37,10 @@ theorem argument_step (s : Cpu) (dst : GPR) (slot : Slot) (live : s.ms = none) :
     simp only [addressArgument, Nat.mul_comm]
 
 structure Prepared (op : Operation) (s t : Cpu) : Prop where
-  output : t.regs.get .rdi = argumentAddress s op.dst
-  lhs : t.regs.get .rsi = argumentAddress s op.left
-  rhs : t.regs.get .rdx = argumentAddress s op.right
-  modulus : t.regs.get .rcx = s.regs.get .r15
+  output : t.regs.get .rcx = argumentAddress s op.dst
+  lhs : t.regs.get .rdi = argumentAddress s op.left
+  rhs : t.regs.get .rsi = argumentAddress s op.right
+  modulus : t.regs.get .rdx = s.regs.get .r15
   parentOutput : t.regs.get .rbx = s.regs.get .rbx
   parentCoefficient : t.regs.get .r14 = s.regs.get .r14
   parentModulus : t.regs.get .r15 = s.regs.get .r15

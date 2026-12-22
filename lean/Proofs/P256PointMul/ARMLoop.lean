@@ -56,6 +56,21 @@ theorem Selected.keeps_base {base : BitVec 64} {s t : State} {i : Fin 256} (w : 
   exact keep_point (read_slot w 736 96 (by decide)).valid
     (fun p inside => h.frame p (fun written => disjoint p ⟨written, inside⟩))
 
+private theorem status_step (s : State) (i : Fin 256) (probe : Inspected s (examined s) i) :
+    (selectRound s).readReg64 .x0 = s.readReg64 .x0 := by
+  have prefixStatus (n : Nat) : (selectPrefix (masked s) n).readReg64 .x0 = (masked s).readReg64 .x0 := by
+    induction n with
+    | zero => rfl
+    | succ n ih =>
+      have r := Crypto.AES128CTR.ARM64.decoded_register_frame (fun i => i == 0)
+        selectCode (selectPrefix (masked s) n) (by decide +kernel)
+      exact (r.regs 0 (by decide)).trans ih
+  have b := Crypto.AES128CTR.ARM64.decoded_register_frame (fun i => i == 0)
+    maskCode (examined s) (by decide +kernel)
+  have c := Crypto.AES128CTR.ARM64.decoded_register_frame (fun i => i == 0)
+    mulLatch (chosen s) (by decide +kernel)
+  exact (c.regs 0 (by decide)).trans ((prefixStatus 12).trans ((b.regs 0 (by decide)).trans probe.zero))
+
 structure CycleTranscript (base : BitVec 64) (s t : State)
     (events : List InstructionObservation) (n : Nat) : Prop where
   work : Work base s
@@ -63,6 +78,7 @@ structure CycleTranscript (base : BitVec 64) (s t : State)
   bound : n < 256
   pc : s.pc = base + 160#64
   index : s.readReg64 .x21 = BitVec.ofNat 64 n
+  success : t.readReg64 .x0 = 0#64
   splitEvents : ∃ doubled added doubleEvents addEvents doubleBody addBody,
     LinkedExecution (imageAt base) s doubleEvents doubled ∧
     LinkedExecution (imageAt base) doubled addEvents added ∧
@@ -76,7 +92,7 @@ theorem LoopState.cycle {base : BitVec 64} {s : State} {scalar : Nat} {point acc
     (ready : LoopState base s scalar point acc (n + 1)) (bound : n < 256) :
     ∃ t events, LinkedExecution (imageAt base) s events t ∧
       LoopState base t scalar point (round scalar point n acc) n ∧
-      LoopFrame s t ∧ events.length ≤ 17423 ∧ CycleTranscript base s t events n := by
+      LoopFrame s t ∧ events.length ≤ 17897 ∧ CycleTranscript base s t events n := by
   let bit : Fin 256 := ⟨n, bound⟩
   have pc : s.pc = base + 160#64 := by simpa [counterPC] using ready.pc
   obtain ⟨d, doubleEvents, doublePath, dRet, doubleOut, dLen, doubleBody, doubleTrace, dEvents⟩ :=
@@ -118,12 +134,13 @@ theorem LoopState.cycle {base : BitVec 64} {s : State} {scalar : Nat} {point acc
     simpa only [show BitVec.ofNat 64 0 = 0#64 from rfl, BitVec.add_zero] using congrArg
       Crypto.P256.ModAdd.Words.value same
   have out : accumulator t = residues (round scalar point n acc) := by
-    rw [selected.out, aScalarRead, dScalarRead, ready.scalarRead, added, aRet.add_kept_accumulator dWork, doubleOut]
+    rw [selected.out, aScalarRead, dScalarRead, ready.scalarRead, added, aRet.add_kept_alternate dWork, doubleOut]
     cases b : scalar.testBit n <;> simp [bit, round, b]
   have index : t.readReg64 .x21 = BitVec.ofNat 64 n - 1#64 := by
     rw [selected.counter, aIndex]
   refine ⟨t, _, (doublePath.append addPath).append last, ?_, (dFrame.trans aFrame).trans tFrame,
-    ?_, ⟨ready.work, ready.scalarInput, bound, pc, ?_, d, a, doubleEvents, addEvents, doubleBody, addBody,
+    ?_, ⟨ready.work, ready.scalarInput, bound, pc, ?_,
+      (status_step a bit (inspect_effect a bit aIndex (aScalar.read_word bit))).trans aRet.success, d, a, doubleEvents, addEvents, doubleBody, addBody,
     doublePath, addPath, dRet, aRet, doubleTrace, addTrace, dEvents, aEvents, rfl, rfl⟩⟩
   · exact ⟨finalWork, scalarFit, selectedScalar.trans (aScalarRead.trans (dScalarRead.trans ready.scalarRead)),
       (selected.keeps_base aWork).trans ((aRet.kept_base dWork).trans dBase), out, index, by
@@ -144,7 +161,7 @@ theorem LoopState.execute {base : BitVec 64} {s : State} {scalar : Nat} {point c
     (ready : LoopState base s scalar point current n) (bound : n ≤ 256) :
     ∃ t events, LinkedExecution (imageAt base) s events t ∧
       LoopState base t scalar point (run scalar point n current) 0 ∧
-      LoopFrame s t ∧ events.length ≤ 17423 * n ∧ LoopTranscript base n s t events := by
+      LoopFrame s t ∧ events.length ≤ 17897 * n ∧ LoopTranscript base n s t events := by
   induction n generalizing s current with
   | zero => exact ⟨s, [], .nil s ready.work.active, ready, LoopFrame.refl s, by simp, .done s⟩
   | succ n ih =>

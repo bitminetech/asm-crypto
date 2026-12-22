@@ -25,7 +25,7 @@ def combine : List Instr :=
    .logicalShift .W64 .ORR .x6 .x6 .x7 .LSL 0]
 
 def loadOrder : List Instr :=
-  [.adr false .x17 0x1b1c#64,
+  [.adr false .x17 0x1b24#64,
    .ldp .W64 false .x13 .x14 (.Offset .x17 0),
    .ldp .W64 false .x15 .x16 (.Offset .x17 16)]
 
@@ -44,7 +44,7 @@ def gate : List Instr := (prepareGate ++ compareModulus) ++ [selectGate, rejectG
 
 theorem gate_bytes : span 21 13 = gate := by decide +kernel
 
-def orderAt (s : State) : BitVec 64 := s.pc + 0x1b2c#64
+def orderAt (s : State) : BitVec 64 := s.pc + 0x1b34#64
 
 structure Prepared (s t : State) : Prop where
   combined : t.readReg64 .x6 = limbOr (limbs s)
@@ -74,7 +74,7 @@ private theorem combine_effect (s : State) : runDecoded combine s = combined s :
     execLogicalShift, evalLogical, shiftVal, shift64, State.readReg, State.readReg64, State.writeReg,
     State.writeReg64, State.setPC, State.advancePC, RegFile.read, RegFile.write, BitVec.add_assoc, BitVec.or_assoc]
 
-private def loadAt (s : State) := s.pc + 0x1b1c#64
+private def loadAt (s : State) := s.pc + 0x1b24#64
 
 private def orderLoaded (s : State) : State :=
   let addr := loadAt s
@@ -99,7 +99,7 @@ set_option linter.unusedSimpArgs false in
 theorem gate_prepared (s : State) (readable : Reads s.mem (orderAt s)) :
     Prepared s (runDecoded prepareGate s) := by
   have location : loadAt (combined (statusSet s)) = orderAt s := by
-    change s.pc + 4#64 + 12#64 + 0x1b1c#64 = _
+    change s.pc + 4#64 + 12#64 + 0x1b24#64 = _
     rw [BitVec.add_assoc, BitVec.add_assoc]
     rfl
   have ready : Reads (combined (statusSet s)).mem (loadAt (combined (statusSet s))) := by

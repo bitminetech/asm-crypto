@@ -1,10 +1,13 @@
 import Proofs.P256PointLoad.RISCVWorkspace
 import Proofs.P256PointLoad.RISCVFieldEffect
 import Proofs.P256ModMul.RISCVGrants
-import Proofs.ModularSub.RISCVAccess
+import Proofs.Ed25519ScalarMul.RISCV64Grants
+import Proofs.Ed25519ScalarAdd.RISCVAccess
+import Proofs.Secp256k1ModSub.RISCVAccess
 
 namespace Crypto.P256.PointLoad.RISCV64
 
+open Crypto.Ed25519.ScalarMul.RISCV64 (reordered reorder_effect reorder_memory nativeGrants)
 open Crypto.Baseline (Region)
 open Crypto.RISCV64 (CPU Addr Access)
 open Crypto.HMACSHA256 (regionSlice regionSlice_valid regionSlice_inside disjoint_subsets stackRegion_aligned)
@@ -93,11 +96,11 @@ private theorem read_operand {base : Addr} {c : Invocation base} {s : CPU} (geom
   | curveCoefficient => exact read_table geometry 272 32 (by decide) (by decide) off align fits
 
 structure ChildLayout {base : Addr} (c : Invocation base) (i : Fin 9) (s : CPU) : Prop where
-  scratch : Crypto.P256.ModMul.RISCV64.stackRegion s = childScratch c.cpu
-  result : Crypto.P256.ModMul.RISCV64.resultRegion s = (workAt c.cpu).slot (plan i).target
-  left : Crypto.P256.ModMul.RISCV64.leftRegion s = (workAt c.cpu).operand (tableAt base) (plan i).lhs
-  right : Crypto.P256.ModMul.RISCV64.rightRegion s = (workAt c.cpu).operand (tableAt base) (plan i).rhs
-  table : Crypto.P256.ModMul.RISCV64.constantRegion s = fieldConstants base
+  scratch : (⟨Crypto.P256.ModMul.RISCV64.savedStack s, 32⟩ : Region) = childScratch c.cpu
+  result : (⟨s.reg 13, 32⟩ : Region) = (workAt c.cpu).slot (plan i).target
+  left : (⟨s.reg 10, 32⟩ : Region) = (workAt c.cpu).operand (tableAt base) (plan i).lhs
+  right : (⟨s.reg 11, 32⟩ : Region) = (workAt c.cpu).operand (tableAt base) (plan i).rhs
+  table : (⟨s.reg 12, 40⟩ : Region) = fieldConstants base
 
 theorem child_layout {base : Addr} {c : Invocation base} {s : CPU} (engine : Engine c s)
     (i : Fin 9) (site : s.pc = base + BitVec.ofNat 64 (argumentOffset i)) :
@@ -116,11 +119,11 @@ theorem child_layout {base : Addr} {c : Invocation base} {s : CPU} (engine : Eng
   refine ⟨congrArg (fun p => Region.mk p 32) stack, congrArg (fun p => Region.mk p 32) dest, ?_, ?_, ?_⟩
   · exact (congrArg (fun p => Region.mk p 32) lhs).trans (WorkingMemory.operand_region _ _ _)
   · exact (congrArg (fun p => Region.mk p 32) rhs).trans (WorkingMemory.operand_region _ _ _)
-  · simpa only [Crypto.P256.ModMul.RISCV64.constantRegion, fieldConstants, regionSlice,
+  · simpa only [fieldConstants, regionSlice,
       BitVec.ofNat_eq_ofNat, BitVec.add_zero] using congrArg (fun p => Region.mk p 40) pool
 
 theorem ChildLayout.footprints {base : Addr} {c : Invocation base} {i : Fin 9} {s : CPU}
-    (layout : ChildLayout c i s) : Crypto.P256.ModMul.RISCV64.Footprints s := by
+    (layout : ChildLayout c i s) : Crypto.P256.ModMul.RISCV64.Footprints (reordered s) := by
   have work := work_valid c
   have constants := regionSlice_valid (tableAt base) 0 40 c.tableValid (by change 40 ≤ 304; decide)
   have forSlot (slot : Slot) : (childScratch c.cpu).Disjoint ((workAt c.cpu).slot slot) := by
@@ -129,35 +132,45 @@ theorem ChildLayout.footprints {base : Addr} {c : Invocation base} {i : Fin 9} {
       · exact child_locals_disjoint c
       · exact child_point_disjoint c
     exact disjoint_subsets buffer (fun _ h => h) (work.slot_inside slot)
-  refine ⟨layout.scratch ▸ child_valid c, layout.result ▸ work.slot _, ?_, ?_, layout.table ▸ constants,
-    layout.scratch ▸ layout.result ▸ forSlot _, ?_, ?_, ?_⟩
-  · exact layout.left ▸ work.operand c.tableValid rfl _
-  · exact layout.right ▸ work.operand c.tableValid rfl _
-  · exact layout.scratch ▸ layout.left ▸ work.operand_disjoint c.tableValid rfl
+  have scratchEq : Crypto.P256.ModMul.RISCV64.stackRegion (reordered s) = childScratch c.cpu := by
+    simpa (config := {decide := true}) only [Crypto.P256.ModMul.RISCV64.stackRegion, Crypto.P256.ModMul.RISCV64.savedStack, reorder_effect] using layout.scratch
+  have leftEq : Crypto.P256.ModMul.RISCV64.leftRegion (reordered s) = (workAt c.cpu).operand (tableAt base) (plan i).lhs := by
+    simpa (config := {decide := true}) only [Crypto.P256.ModMul.RISCV64.leftRegion, Crypto.P256.ModMul.RISCV64.savedStack, reorder_effect] using layout.left
+  have rightEq : Crypto.P256.ModMul.RISCV64.rightRegion (reordered s) = (workAt c.cpu).operand (tableAt base) (plan i).rhs := by
+    simpa (config := {decide := true}) only [Crypto.P256.ModMul.RISCV64.rightRegion, Crypto.P256.ModMul.RISCV64.savedStack, reorder_effect] using layout.right
+  have tableEq : Crypto.P256.ModMul.RISCV64.constantRegion (reordered s) = fieldConstants base := by
+    simpa (config := {decide := true}) only [Crypto.P256.ModMul.RISCV64.constantRegion, Crypto.P256.ModMul.RISCV64.savedStack, reorder_effect] using layout.table
+  have resultEq : Crypto.P256.ModMul.RISCV64.resultRegion (reordered s) = (workAt c.cpu).slot (plan i).target := by
+    simpa (config := {decide := true}) only [Crypto.P256.ModMul.RISCV64.resultRegion, Crypto.P256.ModMul.RISCV64.savedStack, reorder_effect] using layout.result
+  refine ⟨scratchEq ▸ child_valid c, resultEq ▸ work.slot _, ?_, ?_, tableEq ▸ constants,
+    scratchEq ▸ resultEq ▸ forSlot _, ?_, ?_, ?_⟩
+  · exact leftEq ▸ work.operand c.tableValid rfl _
+  · exact rightEq ▸ work.operand c.tableValid rfl _
+  · exact scratchEq ▸ leftEq ▸ work.operand_disjoint c.tableValid rfl
       (child_locals_disjoint c) (child_point_disjoint c) (child_table_disjoint c) _
-  · exact layout.scratch ▸ layout.right ▸ work.operand_disjoint c.tableValid rfl
+  · exact scratchEq ▸ rightEq ▸ work.operand_disjoint c.tableValid rfl
       (child_locals_disjoint c) (child_point_disjoint c) (child_table_disjoint c) _
-  · exact layout.scratch ▸ layout.table ▸ disjoint_subsets (child_table_disjoint c) (fun _ h => h)
+  · exact scratchEq ▸ tableEq ▸ disjoint_subsets (child_table_disjoint c) (fun _ h => h)
       (regionSlice_inside _ _ _ c.tableValid (by change 40 ≤ 304; decide))
 
 theorem ChildLayout.data {base : Addr} {c : Invocation base} {i : Fin 9} {s : CPU}
     (layout : ChildLayout c i s) (geometry : SegmentState c s) (op : FieldOp) :
     Crypto.AES128CTR.RISCV64.DataGrants (fieldCode op) s := by
   have left (off : Nat) (align : off % 8 = 0) (fits : off + 8 ≤ 32) :
-      (Access.read (s.reg 11 + BitVec.ofNat 64 off) .double).permitted s.mem = true := by
-    rw [show s.reg 11 = _ from congrArg Region.base layout.left]
+      (Access.read (s.reg 10 + BitVec.ofNat 64 off) .double).permitted s.mem = true := by
+    rw [show s.reg 10 = _ from congrArg Region.base layout.left]
     exact read_operand geometry _ off align fits
   have right (off : Nat) (align : off % 8 = 0) (fits : off + 8 ≤ 32) :
-      (Access.read (s.reg 12 + BitVec.ofNat 64 off) .double).permitted s.mem = true := by
-    rw [show s.reg 12 = _ from congrArg Region.base layout.right]
+      (Access.read (s.reg 11 + BitVec.ofNat 64 off) .double).permitted s.mem = true := by
+    rw [show s.reg 11 = _ from congrArg Region.base layout.right]
     exact read_operand geometry _ off align fits
   have result (off : Nat) (align : off % 8 = 0) (fits : off + 8 ≤ 32) :
-      (Access.write (s.reg 10 + BitVec.ofNat 64 off) .double).permitted s.mem = true := by
-    rw [show s.reg 10 = _ from congrArg Region.base layout.result]
+      (Access.write (s.reg 13 + BitVec.ofNat 64 off) .double).permitted s.mem = true := by
+    rw [show s.reg 13 = _ from congrArg Region.base layout.result]
     exact write_slot geometry _ off align fits
   have table (off : Nat) (align : off % 8 = 0) (fits : off + 8 ≤ 40) :
-      (Access.read (s.reg 13 + BitVec.ofNat 64 off) .double).permitted s.mem = true := by
-    rw [show s.reg 13 = _ from congrArg Region.base layout.table]
+      (Access.read (s.reg 12 + BitVec.ofNat 64 off) .double).permitted s.mem = true := by
+    rw [show s.reg 12 = _ from congrArg Region.base layout.table]
     exact read_table geometry 0 40 (by decide) (by decide) off align fits
   have stackRead (off : Nat) (align : off % 8 = 0) (fits : off + 8 ≤ 32) :
       (Access.read (Crypto.P256.ModMul.RISCV64.savedStack s + BitVec.ofNat 64 off) .double).permitted s.mem = true := by
@@ -169,11 +182,14 @@ theorem ChildLayout.data {base : Addr} {c : Invocation base} {i : Fin 9} {s : CP
     rw [show Crypto.P256.ModMul.RISCV64.savedStack s = _ from congrArg Region.base layout.scratch]
     exact write_word geometry (child_valid c) (slice_aligned _ 0 (stack_aligned c) (by decide))
       (fun p h => c.writeStack p (child_in_stack c p h)) off align fits
-  let leaf : Crypto.P256.ModAdd.RISCV64.CallGrants s :=
+  let leaf : Crypto.Ed25519.ScalarAdd.RISCV64.CallGrants s :=
     ⟨left, right, fun off align fits => table off align (by omega), result⟩
   cases op
-  · exact lift_grants _ _ (Crypto.P256.ModMul.RISCV64.call_grants s ⟨left, right, table, result, stackRead, stackWrite⟩)
-  · exact Crypto.P256.ModAdd.RISCV64.call_grants leaf
-  · exact Crypto.P256.ModSub.RISCV64.call_grants leaf
+  · apply lift_grants
+    apply nativeGrants
+    constructor <;> simp only [Crypto.P256.ModMul.RISCV64.savedStack, reorder_memory, reorder_effect] <;>
+      first | exact left | exact right | exact table | exact result | exact stackRead | exact stackWrite
+  · exact Crypto.Ed25519.ScalarAdd.RISCV64.call_grants leaf
+  · exact Crypto.Secp256k1.ModSub.RISCV64.call_grants leaf
 
 end Crypto.P256.PointLoad.RISCV64

@@ -12,7 +12,7 @@ open X86
 open Crypto.ChaCha20.X86_64 (execute)
 open Crypto.X86_64 (read64_write64)
 
-def targetOffset (i : Fin 9) : Nat := #[0x1180, 0x1180, 0x1180, 0x1180, 0x1540, 0x1540, 0x15b0, 0x1540, 0x1180][i]
+def targetOffset (i : Fin 9) : Nat := #[0x1090, 0x1090, 0x1090, 0x1090, 0x1460, 0x1460, 0x14d0, 0x1460, 0x1090][i]
 def branchOffset (i : Fin 9) : Nat := argumentOffset i + ((callArguments i).map Instr.len).sum
 def linkOffset (i : Fin 9) : Nat := branchOffset i + 5
 def displacement (i : Fin 9) : BitVec 64 := BitVec.ofNat 64 (targetOffset i - linkOffset i)
@@ -30,10 +30,10 @@ structure EnteredCall (i : Fin 9) (base : Val) (s t : Cpu) : Prop where
   stack : t.regs.get .rsp = s.regs.get .rsp - 8#64
   link : t.mem.readSize .q (t.regs.get .rsp) = base + BitVec.ofNat 64 (linkOffset i)
   memory : t.mem = s.mem.writeSize .q (s.regs.get .rsp - 8#64) (base + BitVec.ofNat 64 (linkOffset i))
-  target : t.regs.get .rdi = argumentValue s (argumentAddresses i).result
-  left : t.regs.get .rsi = argumentValue s (argumentAddresses i).left
-  right : t.regs.get .rdx = argumentValue s (argumentAddresses i).right
-  constants : t.regs.get .rcx = s.regs.get .r15
+  target : t.regs.get .rcx = argumentValue s (argumentAddresses i).result
+  left : t.regs.get .rdi = argumentValue s (argumentAddresses i).left
+  right : t.regs.get .rsi = argumentValue s (argumentAddresses i).right
+  constants : t.regs.get .rdx = s.regs.get .r15
   live : t.ms = none
 
 theorem enter_call_effect (i : Fin 9) (base : Val) (s : Cpu) (live : s.ms = none)
@@ -59,10 +59,10 @@ theorem enter_call_effect (i : Fin 9) (base : Val) (s : Cpu) (live : s.ms = none
     rfl
   rw [shape]
   refine ⟨rfl, ?_, ?_, rfl,
-    (Regs.get_set_ne _ _ _ _ (by decide : GPR.rsp ≠ .rdi)).trans prep.result,
-    (Regs.get_set_ne _ _ _ _ (by decide : GPR.rsp ≠ .rsi)).trans prep.left,
-    (Regs.get_set_ne _ _ _ _ (by decide : GPR.rsp ≠ .rdx)).trans prep.right,
-    (Regs.get_set_ne _ _ _ _ (by decide : GPR.rsp ≠ .rcx)).trans prep.constants, prep.live⟩
+    (Regs.get_set_ne _ _ _ _ (by decide : GPR.rsp ≠ .rcx)).trans prep.result,
+    (Regs.get_set_ne _ _ _ _ (by decide : GPR.rsp ≠ .rdi)).trans prep.left,
+    (Regs.get_set_ne _ _ _ _ (by decide : GPR.rsp ≠ .rsi)).trans prep.right,
+    (Regs.get_set_ne _ _ _ _ (by decide : GPR.rsp ≠ .rdx)).trans prep.constants, prep.live⟩
   · change (ready.regs.set .rsp (s.regs.get .rsp - 8#64)).get .rsp = _
     exact Regs.get_set_same _ _ _
   · change (s.mem.writeSize .q (s.regs.get .rsp - 8#64) _).readSize .q ((ready.regs.set .rsp _).get .rsp) = _
@@ -76,7 +76,7 @@ namespace RISCV64
 open Crypto.RISCV64 (CPU Addr Reg reg_put)
 open Crypto.Poly1305.RISCV64 (Op execute)
 
-def targetOffset (i : Fin 9) : Nat := #[0xcb0, 0xcb0, 0xcb0, 0xcb0, 0x1130, 0x1130, 0x1220, 0x1130, 0xcb0][i]
+def targetOffset (i : Fin 9) : Nat := #[0xca0, 0xca0, 0xca0, 0xca0, 0x1130, 0x1130, 0x1220, 0x1130, 0xca0][i]
 def branchOffset (i : Fin 9) : Nat := argumentOffset i + ((callArguments i).map Op.width).sum
 def linkOffset (i : Fin 9) : Nat := branchOffset i + 4
 def displacement (i : Fin 9) : Addr := BitVec.ofNat 64 (targetOffset i - branchOffset i)
@@ -94,10 +94,10 @@ structure EnteredCall (i : Fin 9) (base : Addr) (s t : CPU) : Prop where
   link : t.reg 1 = base + BitVec.ofNat 64 (linkOffset i)
   stack : t.reg 2 = s.reg 2
   memory : t.mem = s.mem
-  target : t.reg 10 = argumentValue s (argumentAddresses i).result
-  left : t.reg 11 = argumentValue s (argumentAddresses i).left
-  right : t.reg 12 = argumentValue s (argumentAddresses i).right
-  constants : t.reg 13 = s.reg 27
+  target : t.reg 13 = argumentValue s (argumentAddresses i).result
+  left : t.reg 10 = argumentValue s (argumentAddresses i).left
+  right : t.reg 11 = argumentValue s (argumentAddresses i).right
+  constants : t.reg 12 = s.reg 27
 
 theorem enter_call_effect (i : Fin 9) (base : Addr) (s : CPU) (site : s.pc = base + BitVec.ofNat 64 (argumentOffset i)) :
     EnteredCall i base s (entered i s) := by
@@ -117,13 +117,13 @@ theorem enter_call_effect (i : Fin 9) (base : Addr) (s : CPU) (site : s.pc = bas
   · change (prepared.put 1 (prepared.pc + 4#64)).reg 2 = _
     simpa (config := {decide := true}) only [reg_put] using prep.stack
   · exact prep.memory
-  · change (prepared.put 1 (prepared.pc + 4#64)).reg 10 = _
-    simpa (config := {decide := true}) only [reg_put] using prep.result
-  · change (prepared.put 1 (prepared.pc + 4#64)).reg 11 = _
-    simpa (config := {decide := true}) only [reg_put] using prep.left
-  · change (prepared.put 1 (prepared.pc + 4#64)).reg 12 = _
-    simpa (config := {decide := true}) only [reg_put] using prep.right
   · change (prepared.put 1 (prepared.pc + 4#64)).reg 13 = _
+    simpa (config := {decide := true}) only [reg_put] using prep.result
+  · change (prepared.put 1 (prepared.pc + 4#64)).reg 10 = _
+    simpa (config := {decide := true}) only [reg_put] using prep.left
+  · change (prepared.put 1 (prepared.pc + 4#64)).reg 11 = _
+    simpa (config := {decide := true}) only [reg_put] using prep.right
+  · change (prepared.put 1 (prepared.pc + 4#64)).reg 12 = _
     simpa (config := {decide := true}) only [reg_put] using prep.constants
 
 end RISCV64

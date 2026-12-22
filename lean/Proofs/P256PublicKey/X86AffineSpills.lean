@@ -29,7 +29,7 @@ theorem affine_return_spills {base : Val} {a : Authority} {s t out : Cpu} {q : P
     fun hit => slice_spills c off n fits p ⟨hit, spill⟩
   obtain ⟨af, _, _, ao⟩ := affine_regions c place yes mul
   obtain ⟨mf, _, _, _, mo⟩ := child_regions c place yes
-  have affineStep := result.outside p (by rw [af]; exact no 608 304 (by decide))
+  have affineStep := result.outside p (by rw [af]; exact no 576 336 (by decide))
     (by rw [ao]; exact no 1144 64 (by decide))
   have mulStep := mul.outside p (by rw [mf]; exact no 0 912 (by decide))
     (by rw [mo]; exact no 1048 96 (by decide))

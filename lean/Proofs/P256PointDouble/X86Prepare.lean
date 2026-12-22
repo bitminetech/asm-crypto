@@ -28,16 +28,16 @@ theorem input_destination (s : Cpu) (live : s.ms = none) :
 
 private theorem saved_offsets (s : Cpu) :
     pushData saveSlots (s.regs.get .rsp) =
-      [424, 416, 408, 400, 392, 384].map (fun off : Nat => writeWord ((reserved s).base + BitVec.ofNat 64 off)) := by
+      [392, 384, 376, 368, 360, 352].map (fun off : Nat => writeWord ((reserved s).base + BitVec.ofNat 64 off)) := by
   simp only [pushData, saveSlots, List.map_cons, List.map_nil, BitVec.sub_sub]
   unfold reserved stackRegion
   change [writeWord (s.regs.get .rsp - 8#64), writeWord (s.regs.get .rsp - 16#64),
       writeWord (s.regs.get .rsp - 24#64), writeWord (s.regs.get .rsp - 32#64),
       writeWord (s.regs.get .rsp - 40#64), writeWord (s.regs.get .rsp - 48#64)] =
-    [writeWord (s.regs.get .rsp - 432#64 + 424#64), writeWord (s.regs.get .rsp - 432#64 + 416#64),
-      writeWord (s.regs.get .rsp - 432#64 + 408#64), writeWord (s.regs.get .rsp - 432#64 + 400#64),
-      writeWord (s.regs.get .rsp - 432#64 + 392#64), writeWord (s.regs.get .rsp - 432#64 + 384#64)]
-  have offset (p i : Val) : p - 432#64 + i = p - (432#64 - i) := by bv_omega
+    [writeWord (s.regs.get .rsp - 400#64 + 392#64), writeWord (s.regs.get .rsp - 400#64 + 384#64),
+      writeWord (s.regs.get .rsp - 400#64 + 376#64), writeWord (s.regs.get .rsp - 400#64 + 368#64),
+      writeWord (s.regs.get .rsp - 400#64 + 360#64), writeWord (s.regs.get .rsp - 400#64 + 352#64)]
+  have offset (p i : Val) : p - 400#64 + i = p - (400#64 - i) := by bv_omega
   simp only [offset, BitVec.reduceSub]
 
 private theorem save_grants {base : Val} {a : Authority} {s : Cpu} (c : Invocation base a s) :
@@ -46,7 +46,7 @@ private theorem save_grants {base : Val} {a : Authority} {s : Cpu} (c : Invocati
   rw [saved_offsets]
   intro access present
   obtain ⟨off, bounded, rfl⟩ := List.mem_map.mp present
-  have fits : ∀ i ∈ [424, 416, 408, 400, 392, 384], i + 8 ≤ 432 := by decide +kernel
+  have fits : ∀ i ∈ [392, 384, 376, 368, 360, 352], i + 8 ≤ 400 := by decide +kernel
   exact permits_write c.stackWrite off 8 (fits off bounded)
 
 private theorem input_grants {base : Val} {a : Authority} {s : Cpu} (c : Invocation base a s) :
@@ -61,18 +61,18 @@ private theorem input_grants {base : Val} {a : Authority} {s : Cpu} (c : Invocat
     change Crypto.Poly1305.X86_64.DataPermitted a
       ⟨true, (reserved s).base + BitVec.ofNat 64 56 + BitVec.ofNat 64 (8 * i), 8⟩
     rw [BitVec.add_assoc, ← BitVec.ofNat_add]
-    exact permits_write c.stackWrite _ _ (by change _ ≤ 432; omega)
+    exact permits_write c.stackWrite _ _ (by change _ ≤ 400; omega)
 
 structure PreparedInvocation (base : Val) (a : Authority) (s : Cpu) : Prop where
   copy : Copied copyIn (openFrame s) (loadPoint s) 12
   view : CallerWords base s (loadPoint s)
   work : Resources base a (loadPoint s)
-  coefficient : values (loadPoint s) 10 = coefficient.raw.val
+  coefficient : values (loadPoint s) 9 = coefficient.raw.val
   savedValid : (savedRegion s).Valid
   inputValid : (destination copyIn (openFrame s)).Valid
   inputSeparate : (destination copyIn (openFrame s)).Disjoint (savedRegion s)
   coordinates : (⟨values (loadPoint s) 0, values (loadPoint s) 1, values (loadPoint s) 2⟩ : Point Nat) =
-    pointAt s (s.regs.get .rsi)
+    pointAt s (s.regs.get .rdi)
 
 theorem prepare_invocation {base : Val} {a : Authority} {s : Cpu} (c : Invocation base a s) :
     LinkedReplay (family base) a s
@@ -81,13 +81,13 @@ theorem prepare_invocation {base : Val} {a : Authority} {s : Cpu} (c : Invocatio
   have opened := open_frame_effect s c.live
   have saved : (savedRegion s).Valid := by
     rw [saved_slice]
-    exact regionSlice_valid _ _ _ c.frameValid (by change _ ≤ 440; decide)
+    exact regionSlice_valid _ _ _ c.frameValid (by change _ ≤ 408; decide)
   have inputValid : (source copyIn (openFrame s)).Valid := by rw [input_source s c.live]; exact c.input.valid
   have locals : (destination copyIn (openFrame s)).Valid := by
     rw [input_destination s c.live]
-    exact regionSlice_valid _ _ _ c.stackWrite.valid (by change _ ≤ 432; decide)
-  have localInside := regionSlice_inside (reserved s) 56 96 c.stackWrite.valid (by change _ ≤ 432; decide)
-  have saveInside := regionSlice_inside (frameSpan s) 384 56 c.frameValid (by change _ ≤ 440; decide)
+    exact regionSlice_valid _ _ _ c.stackWrite.valid (by change _ ≤ 400; decide)
+  have localInside := regionSlice_inside (reserved s) 56 96 c.stackWrite.valid (by change _ ≤ 400; decide)
+  have saveInside := regionSlice_inside (frameSpan s) 352 56 c.frameValid (by change _ ≤ 408; decide)
   have apart : (destination copyIn (openFrame s)).Disjoint (source copyIn (openFrame s)) := by
     rw [input_destination s c.live, input_source s c.live]
     exact disjoint_subsets c.frameInput (fun p h => stack_in_frame s c.frameValid p (localInside p h)) (fun _ h => h)
@@ -98,7 +98,7 @@ theorem prepare_invocation {base : Val} {a : Authority} {s : Cpu} (c : Invocatio
     rw [input_destination s c.live, saved_slice]
     have sliceEq : regionSlice (reserved s) 56 96 = regionSlice (frameSpan s) 56 96 := rfl
     rw [sliceEq]
-    exact regionSlices_disjoint _ _ _ _ _ c.frameValid (by decide) (by change _ ≤ 440; decide)
+    exact regionSlices_disjoint _ _ _ _ _ c.frameValid (by decide) (by change _ ≤ 408; decide)
   have copy : Copied copyIn (openFrame s) (loadPoint s) 12 := by
     unfold loadPoint
     rw [← input_copy_shape]
@@ -130,12 +130,12 @@ theorem prepare_invocation {base : Val} {a : Authority} {s : Cpu} (c : Invocatio
     exact c.inverseWord
   have curve : (loadPoint s).regs.get .r14 = (tableAt base).base + 272#64 := by
     rw [copy.registers .r14 (by decide), opened.coefficient, c.pc]
-    change base + 0xc48#64 = base + 0xb38#64 + 272#64
+    change base + 0xbf8#64 = base + 0xae8#64 + 272#64
     bv_omega
   have view : CallerWords base s (loadPoint s) :=
     ⟨(copy.registers .rsp (by decide)).trans opened.stack, (copy.registers .rbx (by decide)).trans opened.output,
-      (copy.registers .r15 (by decide)).trans (opened.pool.trans (congrArg (· + 0xb38#64) c.pc)), curve⟩
-  have coefValue : values (loadPoint s) 10 = coefficient.raw.val := by
+      (copy.registers .r15 (by decide)).trans (opened.pool.trans (congrArg (· + 0xae8#64) c.pc)), curve⟩
+  have coefValue : values (loadPoint s) 9 = coefficient.raw.val := by
     unfold values argumentAddress
     rw [if_pos (by decide), curve]
     exact (congrArg Crypto.P256.ModAdd.Words.value coef).trans c.coefficientWord

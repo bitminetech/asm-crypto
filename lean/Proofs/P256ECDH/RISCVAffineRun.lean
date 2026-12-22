@@ -2,8 +2,7 @@ import Proofs.P256ECDH.RISCVAffineResources
 import Proofs.P256PointAffine.RISCVTraceBound
 
 namespace Crypto.P256.ECDH.RISCV64
-
-open Crypto.P256.PublicKey (orderWords valid)
+open Crypto.P256.PublicKey (valid)
 
 open Crypto.RISCV64 (CPU Addr Access)
 open Crypto.RISCV64.Linked (Replay)
@@ -97,7 +96,7 @@ theorem affine_ready {base : Addr} {s t out : CPU} {p : PointMul.Point}
     (result.outside q a b).trans (congrArg (fun m => m.cells q) unchanged)
   refine ⟨returned, sp.trans (mul_return_stack c yes mul), ptr, atX, atY, ?_, ?_⟩
   · intro q outside
-    have frFit : 608 + 384 ≤ (frame s).bytes := by change 992 ≤ 1392; decide
+    have frFit : 592 + 400 ≤ (frame s).bytes := by change 992 ≤ 1392; decide
     have dstFit : 1216 + 64 ≤ (frame s).bytes := by change 1280 ≤ 1392; decide
     have same := outMemory q
       (fun hit => outside (regionSlice_inside _ _ _ c.memoryRead.valid frFit _ (fr ▸ hit)))
@@ -106,7 +105,7 @@ theorem affine_ready {base : Addr} {s t out : CPU} {p : PointMul.Point}
   · intro q spill
     obtain ⟨mulFr, _, _, mulDst⟩ := mulCallRegions c yes
     have f := outMemory q
-      (fun hit => spills_disjoint c 608 384 (by decide) q ⟨fr ▸ hit, spill⟩)
+      (fun hit => spills_disjoint c 592 400 (by decide) q ⟨fr ▸ hit, spill⟩)
       (fun hit => spills_disjoint c 1216 64 (by decide) q ⟨dst ▸ hit, spill⟩)
     have m := mul.outside q
       (fun hit => spills_disjoint c 0 992 (by decide) q ⟨mulFr ▸ hit, spill⟩)

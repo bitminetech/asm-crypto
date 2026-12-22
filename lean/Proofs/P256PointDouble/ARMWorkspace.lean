@@ -14,16 +14,16 @@ open Crypto.HMACSHA256.ARM64 (writeWords_outside)
 set_option maxRecDepth 16000
 set_option maxHeartbeats 7500000
 
-def workspace (s : State) : Region := ⟨s.sp, 320⟩
+def workspace (s : State) : Region := ⟨s.sp, 288⟩
 
 private theorem local_destination (s : State) (i : CallIndex) :
     slotRegion s (operation i).dst = regionSlice (workspace s) (32 * (operation i).dst.val) 32 ∧
       32 * (operation i).dst.val + 32 ≤ (workspace s).bytes := by
   have shape : ∀ j : CallIndex,
-      (operation j).dst.val ≠ 10 ∧
+      (operation j).dst.val ≠ 9 ∧
       (BitVec.ofNat 12 (32 * (operation j).dst.val)).zeroExtend 64 =
         BitVec.ofNat 64 (32 * (operation j).dst.val) ∧
-      32 * (operation j).dst.val + 32 ≤ 320 := by decide +kernel
+      32 * (operation j).dst.val + 32 ≤ 288 := by decide +kernel
   have v := shape i
   exact ⟨by simp [slotRegion, argumentAddress, workspace, regionSlice, v.1, v.2.1], v.2.2⟩
 
@@ -46,7 +46,7 @@ theorem call_sequence_outside {base : BitVec 64} {indices : List CallIndex} {s t
   induction run with
   | nil => rfl
   | cons geometry _ _ effect _ ih =>
-    have area : workspace _ = workspace _ := congrArg (fun sp => Region.mk sp 320) effect.stack
+    have area : workspace _ = workspace _ := congrArg (fun sp => Region.mk sp 288) effect.stack
     have current := call_outside stack geometry effect p outside
     exact (ih (area.symm ▸ stack) (area.symm ▸ outside)).trans current
 

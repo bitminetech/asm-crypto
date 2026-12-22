@@ -27,10 +27,10 @@ def fieldEntered (call : FieldCall) (s : State) : State :=
 structure EnteredCall (base : BitVec 64) (call : FieldCall) (s t : State) : Prop where
   entry : t.pc = base + childOffset call.operation
   link : t.readReg64 .lr = base + BitVec.ofNat 64 (call.first + 20)
-  output : t.readReg64 .x0 = argumentAt s call.output
-  lhs : t.readReg64 .x1 = argumentAt s call.lhs
-  rhs : t.readReg64 .x2 = argumentAt s call.rhs
-  pool : t.readReg64 .x3 = s.readReg64 .x28
+  output : t.readReg64 .x3 = argumentAt s call.output
+  lhs : t.readReg64 .x0 = argumentAt s call.lhs
+  rhs : t.readReg64 .x1 = argumentAt s call.rhs
+  pool : t.readReg64 .x2 = s.readReg64 .x28
   parentOutput : t.readReg64 .x19 = s.readReg64 .x19
   parentInput : t.readReg64 .x20 = s.readReg64 .x20
   parentPool : t.readReg64 .x28 = s.readReg64 .x28
@@ -56,8 +56,8 @@ theorem field_entered_effect {base : BitVec 64} (call : FieldCall) (s : State)
   have argsPC : args.pc = base + BitVec.ofNat 64 (call.first + 16) := by
     rw [effect.pc, start, BitVec.add_assoc, BitVec.ofNat_add]
   have same (r : BitVec 5) (other : r ≠ 30#5) := branch_fields args call.delta r other
-  refine ⟨?_, ?_, (same 0 (by decide)).trans effect.output, (same 1 (by decide)).trans effect.lhs,
-    (same 2 (by decide)).trans effect.rhs, (same 3 (by decide)).trans effect.pool,
+  refine ⟨?_, ?_, (same 3 (by decide)).trans effect.output, (same 0 (by decide)).trans effect.lhs,
+    (same 1 (by decide)).trans effect.rhs, (same 2 (by decide)).trans effect.pool,
     (same 19 (by decide)).trans effect.parentOutput, (same 20 (by decide)).trans effect.parentInput,
     (same 28 (by decide)).trans effect.parentPool, effect.stack, effect.memory, effect.status⟩
   · change args.pc + call.delta = _
@@ -77,9 +77,9 @@ def enteredEvents (call : FieldCall) (s : State) : List InstructionObservation :
 def fieldEvents (call : FieldCall) (s : State) : List InstructionObservation :=
   enteredEvents call s ++ decodedEvents (fieldCode call.operation) (fieldEntered call s)
 
-theorem field_events_length (call : FieldCall) (s : State) : (fieldEvents call s).length ≤ 223 := by
+theorem field_events_length (call : FieldCall) (s : State) : (fieldEvents call s).length ≤ 229 := by
   have args : (fieldArgs call).length = 4 := rfl
-  have body : (fieldCode call.operation).length ≤ 218 := by cases call.operation <;> decide +kernel
+  have body : (fieldCode call.operation).length ≤ 224 := by cases call.operation <;> decide +kernel
   simp only [fieldEvents, enteredEvents, List.length_append, List.length_singleton,
     Crypto.HMACSHA256.ARM64.decodedEvents_length, args]
   omega
@@ -131,11 +131,11 @@ theorem field_call_replay {base : BitVec 64} (call : FieldCall) (s : State)
       CompletedFieldCall base call s (fieldRun call.operation (fieldEntered call s)) value := by
   let entered := fieldEntered call s
   have view := field_entered_effect call s selected start
-  have grantLeft : (fieldRead entered .x1).value < (fieldRead entered .x3).value := by
+  have grantLeft : (fieldRead entered .x0).value < (fieldRead entered .x2).value := by
     unfold fieldRead
     rw [view.memory, view.lhs, view.pool]
     exact left
-  have grantRight : (fieldRead entered .x2).value < (fieldRead entered .x3).value := by
+  have grantRight : (fieldRead entered .x1).value < (fieldRead entered .x2).value := by
     unfold fieldRead
     rw [view.memory, view.rhs, view.pool]
     exact right

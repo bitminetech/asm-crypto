@@ -24,9 +24,9 @@ def pointedEvents (s : CPU) := observations saveCode s ++ observations enterPoin
 def copiedEvents (s : CPU) := pointedEvents s ++ observations copyInput (pointedCPU s)
 
 structure Pointers (base : Addr) (s out : CPU) : Prop where
-  output : out.reg 9#5 = s.reg 10#5
+  output : out.reg 9#5 = s.reg 12#5
   scalar : out.reg 18#5 = s.reg 11#5
-  point : out.reg 12#5 = s.reg 12#5
+  point : out.reg 10#5 = s.reg 10#5
   pool : out.reg 27#5 = (tableAt base).base
 
 theorem point_pointers {base : Addr} {s : CPU} (c : Invocation base s) :
@@ -68,7 +68,7 @@ theorem copy_initial {base : Addr} {s : CPU} (c : Invocation base s) :
   obtain ⟨prior, pc, ready, _⟩ := point_pointers c
   let t := pointedCPU s
   have src : source copyInputLayout t = input s := by
-    change (⟨t.reg 12#5 + 0#64, 96⟩ : Region) = ⟨s.reg 12#5, 96⟩
+    change (⟨t.reg 10#5 + 0#64, 96⟩ : Region) = ⟨s.reg 10#5, 96⟩
     rw [ready.point, BitVec.add_zero]
   have dst : destination copyInputLayout t = regionSlice (frame s) (592 + 192) 96 := by
     exact congrArg (fun p => (⟨p, 96⟩ : Region)) (local_base prior.stack 192).symm

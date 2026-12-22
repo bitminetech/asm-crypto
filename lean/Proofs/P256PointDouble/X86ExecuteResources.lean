@@ -2,13 +2,14 @@ import Proofs.P256PointDouble.X86ResourceStep
 
 namespace Crypto.P256.PointDouble.X86_64
 
+open EthLib.Cryptography.Secp256r1 (Montgomery)
+
 open X86
 open Crypto.Baseline (Authority)
 open Crypto.X86_64.Linked (LinkedReplay)
 open Crypto.P256.ModMul (referenceValue)
 open Crypto.P256.PointLoad.ARM64 (FieldOp)
 open Crypto.ChaCha20.X86_64 (execute)
-open EthLib.Cryptography.Secp256r1 (Montgomery)
 
 set_option maxRecDepth 18000
 set_option maxHeartbeats 9500000
@@ -68,9 +69,9 @@ theorem derive_arithmetic_grants {base : Val} {rights : Authority} (indices : Li
 theorem derive_point_grants {base : Val} {rights : Authority} (s : Cpu) (p : Point Montgomery)
     (pc : s.rip = base + 140#64) (live : s.ms = none) (work : Resources base rights s)
     (x : values s 0 = p.x.raw.val) (y : values s 1 = p.y.raw.val) (z : values s 2 = p.z.raw.val)
-    (b : values s 10 = coefficient.raw.val) :
+    (b : values s 9 = coefficient.raw.val) :
     ArithmeticGrants base rights (List.finRange 34) s := by
-  have control : follows (List.finRange 34) 140 1127 = true := by decide +kernel
+  have control : follows (List.finRange 34) 140 1006 = true := by decide +kernel
   have operations : (List.finRange 34).map operation = schedule := by decide +kernel
   have ready : readsInitialized inputs ((List.finRange 34).map operation) = true := by
     rw [operations]

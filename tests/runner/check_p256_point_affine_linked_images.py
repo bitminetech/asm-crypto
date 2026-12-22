@@ -10,7 +10,9 @@ from tempfile import TemporaryDirectory
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from check_arm64_artifacts import archive_object, require
+from check_arm64_artifacts import require
+from check_p256_point_affine_callers import SITES as CALLERS, check as check_callers
+from p256_profile_images import packages
 from check_bls_fp6_neg_linked_images import region, relink
 from check_kzg_fr_mul_linked_images import elf_executable_bytes
 from check_modular_add_linked_images import TARGETS, source_bytes
@@ -23,8 +25,8 @@ ENTRY = "crypto_p256_point_affine"
 EXPORT = "crypto_p256_ecdh"
 MODELS = {
     ENTRY: "P256PointAffineImage",
-    "crypto_p256_mod_mul": "P256ModMulImage",
-    "crypto_p256_mod_pow": "P256ModPowImage",
+    "crypto_p256_mod_mul": "Ed25519ScalarMulImage",
+    "crypto_p256_mod_pow": "Secp256k1ModPowImage",
 }
 
 
@@ -58,16 +60,20 @@ def inspect(path, platform, isa, nm, expected, layout, table_bytes):
     for symbol, image in expected.items():
         entries[symbol], code = region(platform, path, isa, symbol, len(image), nm)
         require(code == image, f"{path}: {symbol} differs from the Lean image")
+        if isa == "riscv64":
+            tail = elf_executable_bytes(path, entries[symbol] + len(image), 2)
+            require(tail.hex() == "1300", f"{path}: {symbol} fetch suffix differs")
     base = entries[ENTRY]
+    require(check_callers(path, platform, isa, base) == 4, "missing P-256 affine callers")
     call_sites, call_kinds, literal_sites = layout
     calls = [decode_call(isa, expected[ENTRY], offset) for offset in call_sites]
     require(calls == [entries[f"crypto_p256_mod_{kind}"] - base for kind in call_kinds],
             f"{path}: P-256 point affine call targets differ")
-    registers = {"x86_64": (b"\x4c\x8d\x3d", b"\x48\x8d\x15"),
-                 "arm64": (28, 2), "riscv64": (27, 12)}[isa]
+    registers = {"x86_64": (b"\x4c\x8d\x3d", b"\x48\x8d\x35"),
+                 "arm64": (21, 1), "riscv64": (21, 11)}[isa]
     power_base = entries["crypto_p256_mod_pow"]
     power_code = expected["crypto_p256_mod_pow"]
-    power_calls = {"arm64": (112, 148), "x86_64": (121, 164), "riscv64": (94, 130)}[isa]
+    power_calls = {"arm64": (112, 172), "x86_64": (121, 204), "riscv64": (94, 146)}[isa]
     require(all(power_base + decode_call(isa, power_code, site) == entries["crypto_p256_mod_mul"]
                 for site in power_calls), f"{path}: the linked power calls differ")
     addresses = []
@@ -83,6 +89,8 @@ def inspect(path, platform, isa, nm, expected, layout, table_bytes):
         require(data == table, f"{path}: P-256 point affine literals differ")
     return {
         "entry": base,
+        "callers": CALLERS[isa],
+        **({"fetch_suffix": dict.fromkeys(MODELS, "1300")} if isa == "riscv64" else {}),
         "code_sha256": {symbol: sha256(image) for symbol, image in expected.items()},
         "calls": calls,
         "constants": [address - base for address in addresses],
@@ -90,18 +98,18 @@ def inspect(path, platform, isa, nm, expected, layout, table_bytes):
     }
 
 
-def check(build, nm, root):
+def check(build, nm, root, *, all_profiles=False):
     results = {}
     modulus, _ = constants(root)
     exponent = (int.from_bytes(modulus[:32], "little") - 2).to_bytes(32, "little")
-    kinds = ["pow", "mul", "mul", "mul", "mul"]
+    kinds = ["pow", "mul", "mul", "mul"]
     image_source = (root / "lean/Models/P256PointAffineImage.lean").read_text()
     with TemporaryDirectory() as directory:
         for isa, (namespace, _) in TARGETS.items():
             expected = {}
             for symbol, model in MODELS.items():
                 source = (root / f"lean/Models/{model}.lean").read_text()
-                if model == "P256ModPowImage":
+                if model == "Secp256k1ModPowImage":
                     source = re.sub(r"^def (?:multiplierOffset|callSites) .*\n", "", source, flags=re.M)
                 expected[symbol] = source_bytes(source, namespace)
             image = image_source.split(f"namespace Crypto.P256.PointAffineImage.{namespace}\n", 1)[1]
@@ -111,16 +119,11 @@ def check(build, nm, root):
             require(len(sites) == len(kinds) and len(literals) == 2,
                     f"{isa}: P-256 point affine instruction counts differ")
             layout = sites, kinds, literals
-            for platform in (("linux",) if isa == "riscv64" else ("linux", "macos", "windows")):
-                target = f"{platform}-{isa}"
-                path = build / target
-                library = path / "libasm-crypto.a"
-                archive, store = library.read_bytes(), (path / "p256.o").read_bytes()
-                require(archive_object(archive, "p256.o") == store, f"{target}: p256.o differs from the archive")
+            for platform, target, library, archive, store, runner in packages(build, isa, all_profiles):
                 export = "_" + EXPORT if platform == "macos" else EXPORT
                 probe = Path(directory) / target
                 relink(isa, platform, library, probe, export, "ld.lld", "lld-link", "ld64.lld")
-                tables = modulus[:72], exponent
+                tables = modulus, exponent
                 evidence = {
                     "archive_sha256": sha256(archive),
                     "object_sha256": sha256(store),
@@ -128,7 +131,6 @@ def check(build, nm, root):
                     "relink": inspect(probe, platform, isa, nm, expected, layout, tables),
                 }
                 if platform != "macos":
-                    runner = path / ("runner.exe" if platform == "windows" else "runner")
                     evidence["runner"] = {
                         **inspect(runner, platform, isa, nm, expected, layout, tables),
                         "executable_sha256": sha256(runner.read_bytes()),
@@ -141,5 +143,6 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--build", type=Path, default=ROOT / "build")
     parser.add_argument("--nm", default="llvm-nm")
+    parser.add_argument("--all-profiles", action="store_true", help="include accelerated archives and runners")
     options = parser.parse_args()
-    print(json.dumps(check(options.build, options.nm, ROOT), indent=2, sort_keys=True))
+    print(json.dumps(check(options.build, options.nm, ROOT, all_profiles=options.all_profiles), indent=2, sort_keys=True))
