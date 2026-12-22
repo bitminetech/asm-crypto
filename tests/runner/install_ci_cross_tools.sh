@@ -17,3 +17,6 @@ if [[ -d build ]]; then
     unzip -q -o "${RUNNER_TEMP:-/tmp}/ucwhl"/unicorn-2.1.4-*.whl -d build/uc
   fi
 fi
+if [[ -n "${GITHUB_PATH:-}" ]]; then
+  echo /usr/lib/llvm-18/bin >> "$GITHUB_PATH"
+fi
