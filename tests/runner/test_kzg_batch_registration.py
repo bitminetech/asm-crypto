@@ -9,7 +9,7 @@ import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import hmac_equal as runner
-from kzg_batch_evidence import check_logs
+from kzg_batch_evidence import FAMILIES, check_logs
 
 
 class BlobBatchRegistration(unittest.TestCase):
@@ -21,10 +21,11 @@ class BlobBatchRegistration(unittest.TestCase):
         self.assertIs(runner.MODULAR_PROOFS[proof.name], proof)
         self.assertEqual(len(proof.claims), 13)
         self.assertEqual(len(proof.theorems), 4)
-        self.assertEqual(proof.functions, ("crypto_kzg_verify_blob_kzg_proof_batch",))
+        self.assertEqual(proof.functions, ("crypto_" + proof.name.replace("-", "_"),))
+        runner.source_digest(runner.ROOT, runner.ROOT / proof.documentation, proof)
         statement = runner.expected_statement(proof)
-        self.assertIn("EthLib.Cryptography.Kzg.verifyBlobKzgProofBatch", statement)
-        self.assertIn("import Proofs.KzgVerifyBlobKzgProofBatchEqual", statement)
+        self.assertIn("EthLib.Cryptography.Kzg." + FAMILIES[proof.stem][0], statement)
+        self.assertIn(f"import Proofs.{proof.stem}Equal", statement)
         for target, claim in proof.claims.items():
             name = claim["theorems"][proof.functions[0]]
             self.assertEqual(".ADX." in name, "x86_64-sha" in target)
@@ -36,13 +37,24 @@ class BlobBatchRegistration(unittest.TestCase):
         ci = (workflows / "ci.yml").read_text()
         trusted = (workflows / "arm64-equal-pin.yml").read_text()
         needs, = (row for row in ci.splitlines() if "needs: [supporting-proofs," in row)
-        self.assertEqual(needs.count(family + "-proofs"), 1)
-        job = ci.split(f"  {family}-proofs:\n", 1)[1].split("\n\n", 1)[0]
+        shared = FAMILIES[self.proof.stem][2] != "blob"
+        job_name = "kzg-cell-wrappers" if shared else family
+        self.assertEqual(needs.count(job_name + "-proofs"), 1)
+        job = ci.split(f"  {job_name}-proofs:\n", 1)[1].split("\n\n", 1)[0]
         self.assertNotIn("select-lean-replay", job)
-        self.assertIn(f"check_{family.replace('-', '_')}_supporting_proofs.sh", job)
+        script = "check_kzg_cell_wrappers_equal.sh" if shared else "check_kzg_verify_blob_kzg_proof_batch_supporting_proofs.sh"
+        self.assertIn(script, job)
+        if shared:
+            source = (runner.ROOT / "tests/runner" / script).read_text()
+            self.assertEqual(source.count("lake env leanchecker --fresh "), 1)
+            self.assertIn("ulimit -s unlimited", source)
+            umbrella = (runner.ROOT / "lean/Proofs/KzgCellBatchAll.lean").read_text()
+            for arch in ("ARM", "X86", "RISCV"):
+                self.assertIn(f"import Proofs.{self.proof.stem}.{arch}Equal", umbrella)
+            self.assertNotIn("KzgVerifyBlobKzgProofBatch", umbrella)
         self.assertIn(f"hmac_equal.py check --{family} ", job)
         self.assertIn(f"{prefix}_EXPECTED_MANIFEST_SHA256", job)
-        self.assertIn(f"--modular-equal-receipt {family} proof-downloads/{family}-proof-checks/"
+        self.assertIn(f"--modular-equal-receipt {family} proof-downloads/{job_name}-proof-checks/"
                       f"checked-equal-{family}.json", ci)
         self.assertEqual(trusted.count(f"hmac_equal.py verify --{family} "), 1)
         self.assertEqual(trusted.count(f"name: {family}-equal-checked"), 1)
@@ -50,7 +62,7 @@ class BlobBatchRegistration(unittest.TestCase):
 
     def test_scope(self):
         original = json.loads((runner.ROOT / "lean/verification-scope.json").read_text())
-        key = "kzg_verify_blob_kzg_proof_batch_equal"
+        key = self.proof.name.replace("-", "_") + "_equal"
         record = original[key]
         with tempfile.TemporaryDirectory() as path:
             root = Path(path)
@@ -88,6 +100,14 @@ class BlobBatchRegistration(unittest.TestCase):
             check_logs(None, self.proof, [f"SAIL CLAIM PASS {rv}"])
         with self.assertRaisesRegex(ValueError, "axiom set"):
             check_logs(None, self.proof, [f"SAIL CLAIM PASS {rv}", f"AXIOMS PASS {rv}: [unknown]"])
+
+
+class CellBatchRegistration(BlobBatchRegistration):
+    proof = runner.KZG_VERIFY_CELL_KZG_PROOF_BATCH
+
+
+class RecoveryRegistration(BlobBatchRegistration):
+    proof = runner.KZG_RECOVER_CELLS_AND_KZG_PROOFS
 
 
 if __name__ == "__main__":

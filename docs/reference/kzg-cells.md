@@ -263,15 +263,19 @@ reduces the core verifier to its four weighted sums and final pairing.
 The [scratch proof](../../lean/Proofs/KzgVerifyCellKzgProofBatch/Capacity.lean)
 covers counts for which the required byte size exceeds a 64-bit word.
 
-The [supporting checks](../../tests/runner/check_kzg_batch_supporting_proofs.sh)
-compare the linked code with the Lean images and test both compact and padded
-lists. On all three ISAs the [native proofs](../../lean/Proofs/KzgBatchImages/)
-follow the decoded short-buffer path from entry through return. They show
-that status 1 agrees with the reference, the stack pointer is restored
-and only the wrapper frame is written. Separate proofs cover the list-length
-comparisons and their branches to status 15. Both checks have two-run trace
-proofs. The loops, calls and full scheduled executions remain open. This
-function has no registered `equal` claim.
+The [`equal` claim](../../tests/runner/lean/ExpectedKzgVerifyCellKzgProofBatchStandard.lean)
+covers ARM64, x86-64 with and without ADX, and RISC-V.
+The [verification scope](../../lean/verification-scope.json) records the
+target profiles, bounds, callees and loader requirements.
+The proof follows list validation, the challenge, interpolation, weighted point operations and the final pairing. The admission conditions include resources for the challenge and the saved stack words and return permissions at validation exits.
+
+The two runs agree on the setup, input bytes, lengths, capacity, layout,
+stack pointer and return address. Previous output, scratch payload and
+uninitialised stack bytes may differ. The caller controls input preparation,
+invocation timing and subsequent disclosure of the results. The timing
+claim covers modeled instruction observations.
+The [runner](../../tests/runner/check_kzg_cell_wrappers_equal.sh)
+checks the linked code, ABI vectors, theorem types, axioms and fresh kernel replay.
 
 ## Function `crypto_kzg_recover_cells_and_kzg_proofs`
 
@@ -329,7 +333,7 @@ crypto_kzg_recover_cells_and_kzg_proofs(settings, cell_indices, cells, scratch, 
 
 ### Limits
 
-- Stack: 2448 bytes on x86-64 (return address included), 2560 bytes on ARM64, 2720 bytes on RISC-V, callees included. These bounds include the FK20 call and the wrapper frames of 96, 96 and 128 bytes respectively.
+- Stack: 2456 bytes on x86-64 (2448 below the entry stack pointer plus the 8-byte return address), 2560 bytes on ARM64, 2720 bytes on RISC-V, callees included. These bounds include the FK20 call and the wrapper frames of 96, 96 and 128 bytes respectively.
 
 ### ABI
 
@@ -355,15 +359,19 @@ too few or too many cells. The [reference proof](../../lean/Proofs/KzgRecoverCel
 shows that recovery from accepted cells yields exactly 4096 coefficients and
 passes them to the FK20 specification.
 
-The [supporting checks](../../tests/runner/check_kzg_batch_supporting_proofs.sh)
-compare the linked code with the Lean images and test both compact and padded
-lists. On all three ISAs the [native proofs](../../lean/Proofs/KzgBatchImages/)
-follow the decoded short-buffer path from entry through return. They show
-that status 1 agrees with the reference, the stack pointer is restored
-and only the wrapper frame is written. Separate proofs cover the list-length
-comparisons and their branches to status 15. Both checks have two-run trace
-proofs. The loops, calls and full scheduled executions remain open. This
-function has no registered `equal` claim.
+The [`equal` claim](../../tests/runner/lean/ExpectedKzgRecoverCellsAndKzgProofsStandard.lean)
+covers ARM64, x86-64 with and without ADX, and RISC-V.
+The [verification scope](../../lean/verification-scope.json) records the
+target profiles, bounds, callees and loader requirements.
+The proof follows validation, polynomial reconstruction, the FK20 call and both output writes. The caller supplies the delegated FK20 session and the access and return permissions required at each reachable call site.
+
+The two runs agree on the setup, input bytes, lengths, capacity, layout,
+stack pointer and return address. Previous output, scratch payload and
+uninitialised stack bytes may differ. The caller controls input preparation,
+invocation timing and subsequent disclosure of the results. The timing
+claim covers modeled instruction observations.
+The [runner](../../tests/runner/check_kzg_cell_wrappers_equal.sh)
+checks the linked code, ABI vectors, theorem types, axioms and fresh kernel replay.
 
 ## Function `crypto_kzg_compute_verify_cell_kzg_proof_batch_challenge`
 

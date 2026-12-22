@@ -4111,6 +4111,32 @@ KZG_VERIFY_BLOB_KZG_PROOF_BATCH = KzgBatchProof(
 )
 MODULAR_PROOFS[KZG_VERIFY_BLOB_KZG_PROOF_BATCH.name] = KZG_VERIFY_BLOB_KZG_PROOF_BATCH
 
+def check_kzg_verify_cell_kzg_proof_batch_artifacts(build, nm, root):
+    from check_kzg_batch_linked_images import check
+    return check(root=root, build=build, stem="KzgVerifyCellKzgProofBatch")
+
+
+KZG_VERIFY_CELL_KZG_PROOF_BATCH = KzgBatchProof(
+    "kzg-verify-cell-kzg-proof-batch", "Kzg.VerifyCellKzgProofBatch", "docs/reference/kzg-cells.md",
+    ("crypto_kzg_verify_cell_kzg_proof_batch",), check_kzg_verify_cell_kzg_proof_batch_artifacts,
+    KECCAK.targets, module="KzgVerifyCellKzgProofBatchEqual", review_name="kzg-verify-cell-kzg-proof-batch",
+    result_functions=KZG_CELL_INDICES.result_functions,
+)
+MODULAR_PROOFS[KZG_VERIFY_CELL_KZG_PROOF_BATCH.name] = KZG_VERIFY_CELL_KZG_PROOF_BATCH
+
+def check_kzg_recover_cells_and_kzg_proofs_artifacts(build, nm, root):
+    from check_kzg_batch_linked_images import check
+    return check(root=root, build=build, stem="KzgRecoverCellsAndKzgProofs")
+
+
+KZG_RECOVER_CELLS_AND_KZG_PROOFS = KzgBatchProof(
+    "kzg-recover-cells-and-kzg-proofs", "Kzg.RecoverCellsAndKzgProofs", "docs/reference/kzg-cells.md",
+    ("crypto_kzg_recover_cells_and_kzg_proofs",), check_kzg_recover_cells_and_kzg_proofs_artifacts,
+    KECCAK.targets, module="KzgRecoverCellsAndKzgProofsEqual", review_name="kzg-recover-cells-and-kzg-proofs",
+    result_functions=KZG_CELL_INDICES.result_functions,
+)
+MODULAR_PROOFS[KZG_RECOVER_CELLS_AND_KZG_PROOFS.name] = KZG_RECOVER_CELLS_AND_KZG_PROOFS
+
 
 def check_kzg_verify_kzg_proof_artifacts(build, nm, root):
     from check_kzg_verify_kzg_proof_linked_images import check
