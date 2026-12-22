@@ -12,7 +12,7 @@ open Crypto.Poly1305.X86_64 (execute_append)
 open Crypto.X86_64 (Event)
 open Crypto.ARM64.Imported (DataAccess)
 
-open Crypto.BlsG1Add.X86_64 hiding Invocation layout scopeAt fill_rights
+open Crypto.BlsG1Add.Standard.X86_64 hiding Invocation scopeAt fill_rights
 
 private theorem pool_target {base : Val} {s : Cpu} (pc : s.rip = base+417#64)
     (live : s.ms = none) : (poolReady s).regs.get .rcx = (pool base).base := by

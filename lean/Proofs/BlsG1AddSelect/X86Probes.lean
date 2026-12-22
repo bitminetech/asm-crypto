@@ -1,5 +1,5 @@
 import Proofs.BlsG1AddSelect.X86Entry
-import Proofs.BlsG1Add.X86ProbePlan
+import Proofs.BlsG1Add.X86StandardProbePlan
 
 set_option autoImplicit false
 set_option maxHeartbeats 5600000
@@ -16,7 +16,7 @@ open Crypto.ARM64.Imported (caller_region_contains_offset)
 open Crypto.BlsG1Double (pointRegion)
 open Crypto.BlsFp12Conjugate (slice slice_valid)
 open Crypto.BlsG1Add (x86SelectInstructions)
-open Crypto.BlsG1Add.X86_64 hiding Invocation layout scopeAt family selector_replay SelectorPointers ProbesDone
+open Crypto.BlsG1Add.Standard.X86_64 hiding Invocation scopeAt family selector_replay SelectorPointers ProbesDone
   probe_path run_probes selector_pointers entry_path
 
 structure SelectorPointers (l : Layout) (entry : Val) (s : Cpu) : Prop where

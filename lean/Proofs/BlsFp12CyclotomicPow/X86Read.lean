@@ -14,4 +14,7 @@ theorem read64_agree (m n : Mem) (p : Val)
   intro i
   simp only [byteView, Arm64.Memory.ofFn, bytes]
 
+theorem byteView_cells {m n : Mem} {p : Val} (same : m.read p = n.read p) :
+    (byteView m).cells p = (byteView n).cells p := by simp only [byteView, Arm64.Memory.ofFn, same]
+
 end Crypto.BlsFp12CyclotomicPow.X86_64

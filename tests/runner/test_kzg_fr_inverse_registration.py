@@ -94,13 +94,19 @@ class KzgFrInverseRegistrationTests(unittest.TestCase):
             with self.subTest(proof=selection.name):
                 proof = replace(selection, check_artifacts=lambda *_: {})
                 support = {"fresh": True}
+                stem = "KzgFrCanonical" if selection is KZG_FR_CANONICAL else proof.module
                 expected = [
-                    [f"Proofs.{proof.module}.{module}", next(name for name in proof.theorems
+                    [f"Proofs.{stem}.{module}", next(name for name in proof.theorems
                                                            if isa in name.split("."))]
                     for isa, module in zip(("ARM64", "X86_64", "RISCV64"), modules, strict=True)
                 ]
 
                 def simulate(command, **kwargs):
+                    if "--run" in command:
+                        module = ROOT / "lean" / (command[-2].replace(".", "/") + ".lean")
+                        self.assertTrue(module.is_file(), module)
+                    elif isinstance(command[-1], Path):
+                        self.assertTrue(command[-1].is_file(), command[-1])
                     return CompletedProcess(command, 0, stdout=str(command[-1]) + "\n")
 
                 def inspect(_root, _build, output, _proof):

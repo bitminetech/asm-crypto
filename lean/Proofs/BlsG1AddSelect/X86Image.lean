@@ -1,4 +1,4 @@
-import Proofs.BlsG1Add.X86Fragments
+import Proofs.BlsG1Add.X86StandardFragments
 
 set_option autoImplicit false
 set_option maxRecDepth 42000
@@ -15,10 +15,11 @@ open Crypto.Poly1305.X86_64 (execute_live_before)
 open Crypto.HMACSHA256.X86_64 (PermittedAccesses)
 open Crypto.Keccak256 (byteLength)
 open Crypto.BlsG1Add (x86SelectInstructions)
-open Crypto.BlsG1Add.X86_64 (checkSelector selector selector_local_form selectDecodeAt select_decode_eq wrapperEvents)
-open Crypto.BlsG1Double.X86_64 (wrapper_observes)
+open Crypto.BlsG1Add.X86_64 (selector)
+open Crypto.BlsG1Add.Standard.X86_64 (checkSelector selector_local_form selectDecodeAt select_decode_eq wrapperEvents)
+open Crypto.BlsG1Double.Standard.X86_64 (wrapper_observes)
 
-private abbrev original := Crypto.BlsG1Add.X86_64.family 0#64
+private abbrev original := Crypto.BlsG1Add.Standard.X86_64.family 0#64
 
 /-- The local selector's contract needs only its own image. -/
 def family (base : Val) : Family Unit where

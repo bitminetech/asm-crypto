@@ -1,3 +1,4 @@
+import Proofs.BlsFp12CyclotomicPow.ARMZeroSeedMemory
 import Proofs.BlsFp12CyclotomicPow.X86Seed
 import Proofs.BlsFp12CyclotomicPow.X86Copy
 import Proofs.BlsFp12CyclotomicPow.X86EntryReplay

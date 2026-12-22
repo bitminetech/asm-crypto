@@ -1,6 +1,6 @@
 import Proofs.BlsG1AddSelect.X86Serial
 import Proofs.BlsG1AddSelect.X86FillTrace
-import Proofs.BlsG1Add.X86SerialTrace
+import Proofs.BlsG1Add.X86StandardSerialTrace
 
 set_option autoImplicit false
 set_option maxRecDepth 23000
@@ -10,7 +10,7 @@ namespace Crypto.BlsG1AddSelect.X86_64
 
 open X86
 open Crypto.X86_64 (Event)
-open Crypto.BlsG1Add.X86_64 hiding Invocation layout scopeAt SelectorPointers selection_rights SamePublic Ready
+open Crypto.BlsG1Add.Standard.X86_64 hiding Invocation scopeAt SelectorPointers selection_rights SamePublic Ready
   materialize_public fill_rights
 
 private theorem probe_phase_public {l m : Layout} {s t : Cpu} {sp sp' : Val} (pc : s.rip = t.rip)

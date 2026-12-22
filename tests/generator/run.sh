@@ -15,7 +15,7 @@ case "$out/" in
   "$root"/*) echo "run.sh: $out is inside the repo; vectors are stored outside it" >&2; exit 2 ;;
 esac
 
-docker build -q -t asm-crypto-build -f "$root/platform/linux/Dockerfile" "$root/platform/linux" >/dev/null
+docker build --progress=plain -t asm-crypto-build -f "$root/platform/linux/Dockerfile" "$root/platform/linux" >/dev/null
 docker run --rm -v "$root:/src:ro" -v "$out:/out" asm-crypto-build sh -eu -c '
     commit=6e2c8bc4ecdc6e71dbe7a368f360d8d453ce435d    # bitcoin-core/secp256k1 v0.8.0
     secp=/out/sources/secp256k1

@@ -9630,7 +9630,7 @@ def bls_fp12_mul_checks():
                  "wrong-mul-image") + tuple(
         f"wrong-crypto_bls_{parent}-{site}-{field}"
         for parent, offsets in (("fp12_cyclotomic_pow", (630,)),
-                                ("final_exponentiation", (84, 147, 285, 398, 448, 472)),
+                                ("final_exponentiation", (102, 165, 287, 388, 434, 458)),
                                 ("pairing_check", (865,)))
         for site in offsets for field in ("target", "argument"))
     return {
@@ -12883,7 +12883,9 @@ def fresh_kzg_shift_vals_replay(root, build, selected_statement, support, *, rep
 
 def fresh_kzg_scalar_replay(root, build, selected_statement, reported, proof, native_evidence=None):
     """Re-elaborate the selected statement and replay each audited root."""
-    stem = "KzgBitReversal" if proof.name == "kzg-bit-reversal" else proof.module
+    # Canonicalization and bit reversal use an Equal umbrella for the build.
+    # Their vector, audit and per-ISA files live under the base name.
+    stem = proof.module.removesuffix("Equal")
     if reported.get("replay_origin") is not None:
         raise ValueError("KZG scalar proofs require fresh replay")
     suite = ROOT / "tests/runner/lean"

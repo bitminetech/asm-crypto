@@ -4,7 +4,7 @@
 # 20261104), QEMU user mode for the Linux ISAs that are not native, and the
 # C libraries that the test runner links against for each Linux ISA.
 # It builds the library for every target, and runs the Linux tests.
-FROM debian:trixie-slim@sha256:a72b4433de1cf7d6bae0c4cee74d0547f58601a643b3375f070c51600d63b6b2
+FROM mirror.gcr.io/library/debian:trixie-slim@sha256:a72b4433de1cf7d6bae0c4cee74d0547f58601a643b3375f070c51600d63b6b2
 
 ARG TARGETARCH
 
@@ -23,7 +23,7 @@ RUN set -eu; \
       amd64) f=LLVM-23.1.5-Linux-X64.tar.zst;   s=c3107384835f788768f614db610e87fba7077f125ca950eb02a78bab0a308065 ;; \
       *) echo "unsupported build host $TARGETARCH"; exit 1 ;; \
     esac; \
-    curl -fsSL -o /tmp/llvm.tar.zst "https://github.com/llvm/llvm-project/releases/download/llvmorg-23.1.5/$f"; \
+    curl -fsSL --retry 3 --retry-all-errors --retry-delay 15 -o /tmp/llvm.tar.zst "https://github.com/llvm/llvm-project/releases/download/llvmorg-23.1.5/$f"; \
     echo "$s  /tmp/llvm.tar.zst" | sha256sum -c -
 
 # The archive uses a 1 GiB zstd window, so zstd needs --long=30.

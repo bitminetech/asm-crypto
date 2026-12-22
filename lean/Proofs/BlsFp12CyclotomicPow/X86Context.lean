@@ -1,3 +1,4 @@
+import Proofs.BlsFp12CyclotomicPow.X86Read
 import Proofs.BlsFp12CyclotomicPow.ARMValues
 import Proofs.BlsFp12CyclotomicPow.X86Return
 
@@ -49,9 +50,6 @@ theorem Context.placed {base : Val} {now : Cpu} (c : Invocation base) (ctx : Con
   have same := ctx.outside p (fun hit => c.stackCode i p ⟨hit, textByte⟩)
     (fun hit => c.resultCode i p ⟨hit, textByte⟩)
   exact (congrArg UInt8.ofBitVec same).trans (c.placed.image i j inside)
-
-theorem byteView_cells {m n : Mem} {p : Val} (same : m.read p = n.read p) :
-    (byteView m).cells p = (byteView n).cells p := by simp only [byteView, Arm64.Memory.ofFn, same]
 
 theorem inputProtected {base : Val} {now : Cpu} (c : Invocation base) (ctx : Context c.cpu now) :
     ∀ p, (baseRegion c.cpu).Contains p → (byteView now.mem).cells p = (byteView c.cpu.mem).cells p := by

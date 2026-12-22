@@ -1,6 +1,6 @@
 import Proofs.BlsG1AddSelect.RISCVEntry
-import Proofs.BlsG1Add.RISCVSelectorTrace
-import Proofs.BlsG1Add.RISCVOutput
+import Proofs.BlsG1Add.RISCVStandardSelectorTrace
+import Proofs.BlsG1Add.RISCVStandardOutput
 import Proofs.AES128CTR.RISCV64RegisterFrame
 
 set_option autoImplicit false
@@ -13,7 +13,7 @@ open Crypto.RISCV64 (CPU Reg Addr Access)
 open Crypto.AES128CTR.RISCV64 (Op decodeChunk observations)
 open Crypto.Poly1305.RISCV64 (execute)
 open Crypto.BlsG1Add (riscvSelectInstructions select_matches_reference map_select project polynomial)
-open Crypto.BlsG1Add.RISCV64 hiding Invocation layout scopeAt Path Ready SelectorResult loop_path selector_ret_path
+open Crypto.BlsG1Add.Standard.RISCV64 hiding Invocation layout scopeAt Path Ready SelectorResult loop_path selector_ret_path
   prepare_selector firstPoint secondPoint selector_value
 open Crypto.BlsG1Double (pointRegion pointValue coordinates readPoint decode)
 open Crypto.BlsFp6Mul (fromFp)

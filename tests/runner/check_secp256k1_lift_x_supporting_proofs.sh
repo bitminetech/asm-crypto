@@ -1,6 +1,8 @@
 #!/bin/sh
 # Rebuild the statements for all ISAs and check the linked artifacts and Linux vectors.
 set -eu
+# The main thread replays the shared x86 LiftX run_power dependency.
+ulimit -s 524288
 cd "$(dirname "$0")/../.."
 output=build/verification
 mkdir -p "$output"
@@ -13,7 +15,10 @@ lake env lean --tstack=400000 tests/runner/lean/CheckSecp256k1LiftX.lean > "$pre
 module=Proofs.Secp256k1LiftX
 python3 -I tests/runner/replay_audited_proofs.py "$module" "$prefix-axioms.log" \
   --isa-module ARM64 "$module" --isa-module RISCV64 "$module" --isa-module X86_64 "$module" \
-  --lean-thread-stack-kb 400000 > "$prefix-kernel.log" 2>&1
+  --lean-thread-stack-kb 400000 > "$prefix-kernel.log" 2>&1 || {
+    cat "$prefix-kernel.log" >&2
+    exit 1
+  }
 python3 -I tests/runner/check_secp256k1_projective_linked_images.py --op lift_x > "$prefix-artifacts.json"
 python3 -I tests/runner/test_secp256k1_lift_x_callers.py > "$prefix-mutations.log"
 sh tests/runner/check_secp256k1_lift_x_native.sh

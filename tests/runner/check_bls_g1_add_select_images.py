@@ -15,7 +15,7 @@ from check_arm64_artifacts import require
 
 ROOT = Path(__file__).resolve().parents[2]
 # Relative to selector entry in the checked Lean image, including the pool slice.
-ONE_DELTA = {"arm64": 54176 - 57824, "x86_64": 66784 + 56 - 70384, "riscv64": -3552}
+ONE_DELTA = {"arm64": 54336 - 57984, "x86_64": 66784 + 56 - 70384, "riscv64": -3552}
 
 
 def selected(path, os_name, isa, nm):

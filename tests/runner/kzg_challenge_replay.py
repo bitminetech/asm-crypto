@@ -23,7 +23,10 @@ def replay(root, suite, audit, output, stem="KzgChallenge"):
         result = subprocess.run(
             ["lake", "env", "lean", "--trust=0", "--tstack=400000", "--run", suite / "ReplayEqual.lean",
              f"Proofs.{stem}.{module}", claim], cwd=root, stdout=subprocess.PIPE,
-            stderr=subprocess.STDOUT, text=True, check=True)
+            stderr=subprocess.STDOUT, text=True)
+        if result.returncode:
+            sys.stderr.write(result.stdout)
+            result.check_returncode()
         if result.stdout.splitlines() != [
             "Replaying 1 audited declarations and their dependencies in a fresh kernel", f"KERNEL PASS {claim}"
         ]:

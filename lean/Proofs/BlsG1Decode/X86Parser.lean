@@ -1,7 +1,7 @@
 import Proofs.BlsG1Decode.X86Launch
 import Proofs.BlsG1Uncompress.X86CallerAll
 import Proofs.BlsG1InSubgroup.X86FieldNumeric
-import Proofs.BlsFp12CyclotomicPow.X86Context
+import Proofs.BlsFp12CyclotomicPow.X86Read
 
 set_option maxRecDepth 22000
 set_option maxHeartbeats 7500000

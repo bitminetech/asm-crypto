@@ -1,5 +1,5 @@
 import Proofs.BlsG1AddSelect.X86Probes
-import Proofs.BlsG1Add.X86Materialize
+import Proofs.BlsG1Add.X86StandardMaterialize
 
 set_option autoImplicit false
 set_option maxRecDepth 22000
@@ -23,7 +23,7 @@ open Crypto.ARM64.Imported (read8_of_cell)
 open Crypto.ARM64.Imported (caller_region_contains_offset)
 open Crypto.BlsG1Add.ARM64 (storeWords storeWords_append stores_outside infinityWord)
 open Crypto.BlsG1Add (x86SelectInstructions)
-open Crypto.BlsG1Add.X86_64 hiding Invocation layout scopeAt family selector_replay fill_rights Materialized materialize_path infinity_inside infinity_valid
+open Crypto.BlsG1Add.Standard.X86_64 hiding Invocation scopeAt family selector_replay fill_rights Materialized materialize_path infinity_inside infinity_valid
 
 theorem fill_rights {base : Val} (c : Invocation base) :
     FillRights c.authority (pool base).base (layout c.cpu).work := by
