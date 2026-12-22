@@ -22,8 +22,8 @@ class ModularMulRegistrationTests(unittest.TestCase):
         ):
             with self.subTest(leaf=leaf):
                 targets = scope[key]["targets"]
-                self.assertEqual(len(targets), 13 if proof is SECP256K1_MOD_MUL else 7)
-                image = "Ed25519ScalarMulImage" if proof is SECP256K1_MOD_MUL else "P256ModMulImage"
+                self.assertEqual(len(targets), 13)
+                image = "Ed25519ScalarMulImage"
                 self.assertEqual(scope[key]["image"], f"lean/Models/{image}.lean")
                 self.assertEqual(proof.claims, {
                     target: {"profile": entry["abi"] + (" accelerated" if target.endswith("-sha") else ""), "theorems": entry["theorems"]}
