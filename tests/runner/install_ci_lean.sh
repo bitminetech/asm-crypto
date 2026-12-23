@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
-# Free unused preinstalled runner SDKs so 28G swap + Lake builds never exhaust /.
+# Free unused preinstalled runner SDKs so 48G swap + Lake builds never exhaust /.
 set -euo pipefail
 sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /usr/local/share/boost /opt/hostedtoolcache/CodeQL || true
-sudo fallocate -l 28G /swapfile2
+sudo fallocate -l 48G /swapfile2
 sudo chmod 600 /swapfile2
 sudo mkswap /swapfile2
 sudo swapon /swapfile2

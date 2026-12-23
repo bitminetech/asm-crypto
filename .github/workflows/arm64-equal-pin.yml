@@ -39,7 +39,7 @@ jobs:
       matrix:
         shard: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]
     env:
-      LEAN_NUM_THREADS: "2"
+      LEAN_NUM_THREADS: "1"
       VERIFIED_REPLAY_INDEX: trusted-replay-index.json
       VERIFIED_REPLAY_DIR: verified-replays
     steps:
@@ -53,10 +53,12 @@ jobs:
         id: candidate
         env:
           GH_TOKEN: ${{ github.token }}
+          SHARD_INDEX: ${{ matrix.shard }}
         run: |
           python3 -I - <<'PYTHON'
           import json
           import os
+          import re
           import runpy
           import subprocess
           from pathlib import Path
@@ -97,10 +99,19 @@ jobs:
               if "build" not in jobs:
                   raise SystemExit("Partial replay reuse needs the successful producer build")
               successful = sorted(jobs)
+          pin_text = Path("trusted/.github/workflows/arm64-equal-pin.yml").read_text()
+          shard_idx = int(os.environ["SHARD_INDEX"])
+          shard_arts = {"supporting-proof-checks"}
+          for block in re.split(r"\n      - name: ", pin_text.split("  publish-verified-lean-replays:", 1)[0])[1:]:
+              m_sh = re.search(r"matrix\.shard\s*==\s*(\d+)", block)
+              if m_sh and int(m_sh.group(1)) == shard_idx:
+                  shard_arts.update(re.findall(r"proof-downloads/([A-Za-z0-9._-]+)", block))
+          artifact_pattern = "{" + ",".join(sorted(shard_arts)) + "}"
           with open(os.environ["GITHUB_OUTPUT"], "a") as output:
               output.write("sha=" + sha + "\nrun_id=" + str(run_id) + "\n")
               output.write("partial=" + str(partial).lower() + "\n")
               output.write("successful_jobs=" + json.dumps(successful) + "\n")
+              output.write("artifact_pattern=" + artifact_pattern + "\n")
           PYTHON
       - name: Check out candidate without running its code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
@@ -108,10 +119,12 @@ jobs:
           ref: ${{ steps.candidate.outputs.sha }}
           path: candidate
           persist-credentials: false
+      - name: Pace per-shard artifact download
+        run: sleep "$(( ${{ matrix.shard }} * 4 ))"
       - name: Download that run's proof job evidence
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
         with:
-          pattern: '{*-proof-checks,modular-add-proofs,modular-sub-proofs}'
+          pattern: ${{ steps.candidate.outputs.artifact_pattern }}
           path: proof-downloads
           github-token: ${{ github.token }}
           run-id: ${{ steps.candidate.outputs.run_id }}
@@ -123,7 +136,9 @@ jobs:
           github-token: ${{ github.token }}
           run-id: ${{ steps.candidate.outputs.run_id }}
       - name: Restore Linux runner permissions after artifact extraction
-        run: chmod +x build/linux-x86_64/runner{,-sha} build/linux-arm64/runner{,-sha} build/linux-riscv64/runner
+        run: |
+          chmod +x build/linux-x86_64/runner{,-sha} build/linux-arm64/runner{,-sha} build/linux-riscv64/runner
+          ln -sfn "$PWD/build" candidate/build
       - name: Authenticate the earlier Lean check index
         env:
           GH_TOKEN: ${{ github.token }}
@@ -147,7 +162,8 @@ jobs:
         run: python3 -I trusted/tests/runner/legacy_sha256_replay.py vectors current-vectors
       - name: Install the pinned Lean toolchain once for this shard
         run: |
-          sudo fallocate -l 24G /swapfile2
+          sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /usr/local/share/boost /opt/hostedtoolcache/CodeQL || true
+          sudo fallocate -l 48G /swapfile2
           sudo chmod 600 /swapfile2
           sudo mkswap /swapfile2
           sudo swapon /swapfile2
@@ -158,7 +174,6 @@ jobs:
           rm "$RUNNER_TEMP/pinned-lean.tar.zst"
           echo "$RUNNER_TEMP/pinned-lean/bin" >> "$GITHUB_PATH"
       - name: Install cross tools for native verification
-        if: matrix.shard >= 4
         run: |
           sudo apt-get update
           sudo apt-get install -y clang-18 llvm-18 lld-18 qemu-user gcc-aarch64-linux-gnu gcc-riscv64-linux-gnu libc6-dev-arm64-cross libc6-dev-riscv64-cross
@@ -292,7 +307,7 @@ jobs:
             contains(fromJSON(steps.candidate.outputs.successful_jobs), 'hkdf-extract-equal-proofs')))
         env:
           SOURCE_DATE_EPOCH: "0"
-          LEAN_NUM_THREADS: "2"
+          LEAN_NUM_THREADS: "1"
           EXPECTED_MANIFEST_B64: ${{ vars.HKDF_EXTRACT_EQUAL_EXPECTED_MANIFEST_B64 }}
           EXPECTED_MANIFEST_SHA256: ${{ vars.HKDF_EXTRACT_EQUAL_EXPECTED_MANIFEST_SHA256 }}
         run: |
@@ -302,11 +317,12 @@ jobs:
           python3 -I trusted/tests/runner/hmac_equal.py prepare --hkdf-extract --candidate candidate > "$RUNNER_TEMP/hkdf-extract-actual.json"
           cmp "$RUNNER_TEMP/hkdf-extract-expected.json" "$RUNNER_TEMP/hkdf-extract-actual.json"
           docker build -t asm-crypto-hkdf-replay -f trusted/platform/linux/Dockerfile trusted/platform/linux
+          rm -rf candidate/build
           sudo -n docker run --rm --network none --user "$(id -u):$(id -g)" \
-            --env SOURCE_DATE_EPOCH=0 --env LEAN_NUM_THREADS=2 \
+            --env SOURCE_DATE_EPOCH=0 --env LEAN_NUM_THREADS=1 \
             --volume "$PWD/candidate:/src" asm-crypto-hkdf-replay sh platform/build-all.sh
           docker run --rm asm-crypto-hkdf-replay tar -C /opt -cf - llvm | tar -C "$RUNNER_TEMP" -xf -
-          export PATH="$RUNNER_TEMP/llvm/bin:$RUNNER_TEMP/pinned-lean/bin:$PATH"
+          export PATH="/usr/lib/llvm-18/bin:$RUNNER_TEMP/llvm/bin:$RUNNER_TEMP/pinned-lean/bin:$PATH"
           python3 -I trusted/tests/runner/hmac_equal.py verify --hkdf-extract \
             --candidate candidate --build candidate/build --vectors current-vectors \
             --native-docker asm-crypto-hkdf-replay \
@@ -314,6 +330,7 @@ jobs:
             --trusted-manifest "$RUNNER_TEMP/hkdf-extract-expected.json" \
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256" \
             --output checked/checked-equal-hkdf-extract.json
+          rm -rf candidate/build && ln -sfn "$PWD/build" candidate/build
       - name: Publish HKDF-extract technical receipt
         if: >-
           matrix.shard == 3 &&
@@ -334,7 +351,7 @@ jobs:
             contains(fromJSON(steps.candidate.outputs.successful_jobs), 'hkdf-expand-equal-proofs')))
         env:
           SOURCE_DATE_EPOCH: "0"
-          LEAN_NUM_THREADS: "2"
+          LEAN_NUM_THREADS: "1"
           EXPECTED_MANIFEST_B64: ${{ vars.HKDF_EXPAND_EQUAL_EXPECTED_MANIFEST_B64 }}
           EXPECTED_MANIFEST_SHA256: ${{ vars.HKDF_EXPAND_EQUAL_EXPECTED_MANIFEST_SHA256 }}
         run: |
@@ -344,11 +361,12 @@ jobs:
           python3 -I trusted/tests/runner/hmac_equal.py prepare --hkdf-expand --candidate candidate > "$RUNNER_TEMP/hkdf-expand-actual.json"
           cmp "$RUNNER_TEMP/hkdf-expand-expected.json" "$RUNNER_TEMP/hkdf-expand-actual.json"
           docker build -t asm-crypto-hkdf-replay -f trusted/platform/linux/Dockerfile trusted/platform/linux
+          rm -rf candidate/build
           sudo -n docker run --rm --network none --user "$(id -u):$(id -g)" \
-            --env SOURCE_DATE_EPOCH=0 --env LEAN_NUM_THREADS=2 \
+            --env SOURCE_DATE_EPOCH=0 --env LEAN_NUM_THREADS=1 \
             --volume "$PWD/candidate:/src" asm-crypto-hkdf-replay sh platform/build-all.sh
           docker run --rm asm-crypto-hkdf-replay tar -C /opt -cf - llvm | tar -C "$RUNNER_TEMP" -xf -
-          export PATH="$RUNNER_TEMP/llvm/bin:$RUNNER_TEMP/pinned-lean/bin:$PATH"
+          export PATH="/usr/lib/llvm-18/bin:$RUNNER_TEMP/llvm/bin:$RUNNER_TEMP/pinned-lean/bin:$PATH"
           python3 -I trusted/tests/runner/hmac_equal.py verify --hkdf-expand \
             --candidate candidate --build candidate/build --vectors current-vectors \
             --native-docker asm-crypto-hkdf-replay \
@@ -356,6 +374,7 @@ jobs:
             --trusted-manifest "$RUNNER_TEMP/hkdf-expand-expected.json" \
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256" \
             --output checked/checked-equal-hkdf-expand.json
+          rm -rf candidate/build && ln -sfn "$PWD/build" candidate/build
       - name: Publish HKDF-expand technical receipt
         if: >-
           matrix.shard == 3 &&
@@ -376,7 +395,7 @@ jobs:
             contains(fromJSON(steps.candidate.outputs.successful_jobs), 'aes128-sbox-equal-proofs')))
         env:
           SOURCE_DATE_EPOCH: "0"
-          LEAN_NUM_THREADS: "2"
+          LEAN_NUM_THREADS: "1"
           EXPECTED_MANIFEST_B64: ${{ vars.AES128_SBOX_EQUAL_EXPECTED_MANIFEST_B64 }}
           EXPECTED_MANIFEST_SHA256: ${{ vars.AES128_SBOX_EQUAL_EXPECTED_MANIFEST_SHA256 }}
         run: |
@@ -386,11 +405,12 @@ jobs:
           python3 -I trusted/tests/runner/hmac_equal.py prepare --aes128-sbox --candidate candidate > "$RUNNER_TEMP/aes128-sbox-actual.json"
           cmp "$RUNNER_TEMP/aes128-sbox-expected.json" "$RUNNER_TEMP/aes128-sbox-actual.json"
           docker build -t asm-crypto-aes-sbox-replay -f trusted/platform/linux/Dockerfile trusted/platform/linux
+          rm -rf candidate/build
           sudo -n docker run --rm --network none --user "$(id -u):$(id -g)" \
-            --env SOURCE_DATE_EPOCH=0 --env LEAN_NUM_THREADS=2 \
+            --env SOURCE_DATE_EPOCH=0 --env LEAN_NUM_THREADS=1 \
             --volume "$PWD/candidate:/src" asm-crypto-aes-sbox-replay sh platform/build-all.sh
           docker run --rm asm-crypto-aes-sbox-replay tar -C /opt -cf - llvm | tar -C "$RUNNER_TEMP" -xf -
-          export PATH="$RUNNER_TEMP/llvm/bin:$RUNNER_TEMP/pinned-lean/bin:$PATH"
+          export PATH="/usr/lib/llvm-18/bin:$RUNNER_TEMP/llvm/bin:$RUNNER_TEMP/pinned-lean/bin:$PATH"
           python3 -I trusted/tests/runner/hmac_equal.py verify --aes128-sbox \
             --candidate candidate --build candidate/build --vectors current-vectors \
             --native-docker asm-crypto-aes-sbox-replay \
@@ -398,6 +418,7 @@ jobs:
             --trusted-manifest "$RUNNER_TEMP/aes128-sbox-expected.json" \
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256" \
             --output checked/checked-equal-aes128-sbox.json
+          rm -rf candidate/build && ln -sfn "$PWD/build" candidate/build
       - name: Publish AES S-box technical receipt
         if: >-
           matrix.shard == 2 &&
@@ -441,7 +462,7 @@ jobs:
           (steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'chacha-proofs'))
         env:
           SOURCE_DATE_EPOCH: "0"
-          LEAN_NUM_THREADS: "2"
+          LEAN_NUM_THREADS: "1"
           EXPECTED_MANIFEST_B64: ${{ vars.CHACHA20_XOR_EXPECTED_MANIFEST_B64 }}
           EXPECTED_MANIFEST_SHA256: ${{ vars.CHACHA20_XOR_EXPECTED_MANIFEST_SHA256 }}
         run: |
@@ -472,7 +493,7 @@ jobs:
           (steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'aead-encrypt-proofs'))
         env:
           SOURCE_DATE_EPOCH: "0"
-          LEAN_NUM_THREADS: "2"
+          LEAN_NUM_THREADS: "1"
           EXPECTED_MANIFEST_B64: ${{ vars.AEAD_ENCRYPT_EXPECTED_MANIFEST_B64 }}
           EXPECTED_MANIFEST_SHA256: ${{ vars.AEAD_ENCRYPT_EXPECTED_MANIFEST_SHA256 }}
         run: |
@@ -503,7 +524,7 @@ jobs:
           (steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'aead-decrypt-proofs'))
         env:
           SOURCE_DATE_EPOCH: "0"
-          LEAN_NUM_THREADS: "2"
+          LEAN_NUM_THREADS: "1"
           EXPECTED_MANIFEST_B64: ${{ vars.AEAD_DECRYPT_EXPECTED_MANIFEST_B64 }}
           EXPECTED_MANIFEST_SHA256: ${{ vars.AEAD_DECRYPT_EXPECTED_MANIFEST_SHA256 }}
         run: |
@@ -534,7 +555,7 @@ jobs:
           (steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'poly1305-proofs'))
         env:
           SOURCE_DATE_EPOCH: "0"
-          LEAN_NUM_THREADS: "2"
+          LEAN_NUM_THREADS: "1"
           EXPECTED_MANIFEST_B64: ${{ vars.POLY1305_EXPECTED_MANIFEST_B64 }}
           EXPECTED_MANIFEST_SHA256: ${{ vars.POLY1305_EXPECTED_MANIFEST_SHA256 }}
         run: |
@@ -784,7 +805,7 @@ jobs:
           if ! command -v llvm-nm || ! command -v llvm-objdump || ! command -v ld64.lld || ! command -v ld.lld || ! command -v lld-link; then
             sudo apt-get update && sudo apt-get install -y llvm-18 lld-18
           fi
-          export PATH="$RUNNER_TEMP/pinned-lean/bin:$PATH"
+          export PATH="/usr/lib/llvm-18/bin:$RUNNER_TEMP/pinned-lean/bin:$PATH"
           ulimit -s 524288
           python3 -I trusted/tests/runner/read_equal_manifest.py "$RUNNER_TEMP/kzg-cell-indices-expected.json"
           python3 -I trusted/tests/runner/hmac_equal.py verify --kzg-cell-indices \
@@ -1191,7 +1212,7 @@ jobs:
           if ! command -v llvm-nm || ! command -v llvm-objdump || ! command -v ld64.lld; then
             sudo apt-get update && sudo apt-get install -y llvm-18 lld-18
           fi
-          export PATH="$RUNNER_TEMP/pinned-lean/bin:$PATH"
+          export PATH="/usr/lib/llvm-18/bin:$RUNNER_TEMP/pinned-lean/bin:$PATH"
           ulimit -s 262144
           python3 -I trusted/tests/runner/read_equal_manifest.py "$RUNNER_TEMP/ed25519-public-key-expected.json"
           python3 -I trusted/tests/runner/hmac_equal.py verify --ed25519-public-key \
@@ -1221,7 +1242,7 @@ jobs:
           if ! command -v llvm-nm || ! command -v llvm-objdump || ! command -v ld64.lld; then
             sudo apt-get update && sudo apt-get install -y llvm-18 lld-18
           fi
-          export PATH="$RUNNER_TEMP/pinned-lean/bin:$PATH"
+          export PATH="/usr/lib/llvm-18/bin:$RUNNER_TEMP/pinned-lean/bin:$PATH"
           ulimit -s 262144
           python3 -I trusted/tests/runner/read_equal_manifest.py "$RUNNER_TEMP/ed25519-hash-expected.json"
           python3 -I trusted/tests/runner/hmac_equal.py verify --ed25519-hash \
@@ -1251,7 +1272,7 @@ jobs:
           if ! command -v llvm-nm || ! command -v llvm-objdump || ! command -v ld64.lld; then
             sudo apt-get update && sudo apt-get install -y llvm-18 lld-18
           fi
-          export PATH="$RUNNER_TEMP/pinned-lean/bin:$PATH"
+          export PATH="/usr/lib/llvm-18/bin:$RUNNER_TEMP/pinned-lean/bin:$PATH"
           ulimit -s 262144
           python3 -I trusted/tests/runner/read_equal_manifest.py "$RUNNER_TEMP/ed25519-sign-expected.json"
           python3 -I trusted/tests/runner/hmac_equal.py verify --ed25519-sign \
@@ -1279,7 +1300,7 @@ jobs:
           if ! command -v llvm-nm || ! command -v llvm-objdump || ! command -v ld64.lld; then
             sudo apt-get update && sudo apt-get install -y llvm-18 lld-18
           fi
-          export PATH="$RUNNER_TEMP/pinned-lean/bin:$PATH"
+          export PATH="/usr/lib/llvm-18/bin:$RUNNER_TEMP/pinned-lean/bin:$PATH"
           ulimit -s 262144
           python3 -I trusted/tests/runner/read_equal_manifest.py "$RUNNER_TEMP/ed25519-expand-expected.json"
           python3 -I trusted/tests/runner/hmac_equal.py verify --ed25519-expand \
@@ -1305,7 +1326,7 @@ jobs:
         run: |
           export PATH="/usr/lib/llvm-18/bin:$PATH"
           sudo apt-get update && sudo apt-get install -y clang-18 llvm-18 lld-18 qemu-user gcc-aarch64-linux-gnu gcc-riscv64-linux-gnu libc6-dev-arm64-cross libc6-dev-riscv64-cross
-          export PATH="$RUNNER_TEMP/pinned-lean/bin:$PATH"
+          export PATH="/usr/lib/llvm-18/bin:$RUNNER_TEMP/pinned-lean/bin:$PATH"
           export SOURCE_DATE_EPOCH=0 LEAN_NUM_THREADS=2
           ulimit -s 262144
           python3 -I trusted/tests/runner/read_equal_manifest.py "$RUNNER_TEMP/sha256-equal-expected.json"
@@ -1334,7 +1355,7 @@ jobs:
           if ! command -v llvm-nm || ! command -v llvm-objdump || ! command -v ld64.lld; then
             sudo apt-get update && sudo apt-get install -y llvm-18 lld-18
           fi
-          export PATH="$RUNNER_TEMP/pinned-lean/bin:$PATH"
+          export PATH="/usr/lib/llvm-18/bin:$RUNNER_TEMP/pinned-lean/bin:$PATH"
           ulimit -s 262144
           python3 -I trusted/tests/runner/read_equal_manifest.py "$RUNNER_TEMP/sha512-one-shot-expected.json"
           python3 -I trusted/tests/runner/hmac_equal.py verify --sha512-one-shot \
@@ -1419,7 +1440,7 @@ jobs:
           if ! command -v llvm-nm || ! command -v llvm-objdump || ! command -v ld64.lld; then
             sudo apt-get update && sudo apt-get install -y llvm-18 lld-18
           fi
-          export PATH="$RUNNER_TEMP/pinned-lean/bin:$PATH"
+          export PATH="/usr/lib/llvm-18/bin:$RUNNER_TEMP/pinned-lean/bin:$PATH"
           ulimit -s 262144
           python3 -I trusted/tests/runner/read_equal_manifest.py "$RUNNER_TEMP/sha512-update-expected.json"
           python3 -I trusted/tests/runner/hmac_equal.py verify --sha512-update \
@@ -1658,7 +1679,7 @@ jobs:
           (steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'bls-g1-add-affine-proofs'))
         env:
           SOURCE_DATE_EPOCH: "0"
-          LEAN_NUM_THREADS: "2"
+          LEAN_NUM_THREADS: "1"
           EXPECTED_MANIFEST_B64: ${{ vars.BLS_G1_ADD_AFFINE_EXPECTED_MANIFEST_B64 }}
           EXPECTED_MANIFEST_SHA256: ${{ vars.BLS_G1_ADD_AFFINE_EXPECTED_MANIFEST_SHA256 }}
         run: |
@@ -1668,7 +1689,7 @@ jobs:
           sudo apt-get install -y clang-18 llvm-18 lld-18 qemu-user
           python3 -I trusted/tests/runner/check_bls_g1_add_affine_vectors.py --build build --inputs proof-downloads/bls-g1-add-affine-proof-checks/bls-g1-add-affine-inputs.txt > "$RUNNER_TEMP/bls-g1-add-affine-direct.log"
           cmp "$RUNNER_TEMP/bls-g1-add-affine-direct.log" proof-downloads/bls-g1-add-affine-proof-checks/bls-g1-add-affine-direct.log
-          export PATH="$RUNNER_TEMP/pinned-lean/bin:$PATH"
+          export PATH="/usr/lib/llvm-18/bin:$RUNNER_TEMP/pinned-lean/bin:$PATH"
           python3 -I trusted/tests/runner/read_equal_manifest.py "$RUNNER_TEMP/bls-g1-add-affine-expected.json"
           python3 -I trusted/tests/runner/hmac_equal.py verify --bls-g1-add-affine \
             --candidate candidate --evidence proof-downloads/bls-g1-add-affine-proof-checks --build build \
@@ -2554,7 +2575,7 @@ jobs:
           (steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'bls-g2-double-proofs'))
         env:
           SOURCE_DATE_EPOCH: "0"
-          LEAN_NUM_THREADS: "2"
+          LEAN_NUM_THREADS: "1"
           BLS_VECTORS: current-vectors
           EXPECTED_MANIFEST_B64: ${{ vars.BLS_G2_DOUBLE_EXPECTED_MANIFEST_B64 }}
           EXPECTED_MANIFEST_SHA256: ${{ vars.BLS_G2_DOUBLE_EXPECTED_MANIFEST_SHA256 }}
@@ -3065,7 +3086,7 @@ jobs:
           (steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'p256-ecdh-proofs'))
         env:
           SOURCE_DATE_EPOCH: "0"
-          LEAN_NUM_THREADS: "2"
+          LEAN_NUM_THREADS: "1"
           EXPECTED_MANIFEST_B64: ${{ vars.P256_ECDH_EXPECTED_MANIFEST_B64 }}
           EXPECTED_MANIFEST_SHA256: ${{ vars.P256_ECDH_EXPECTED_MANIFEST_SHA256 }}
         run: |
@@ -3075,7 +3096,7 @@ jobs:
           sudo apt-get install -y clang-18 llvm-18 lld-18 qemu-user
           python3 -I trusted/tests/runner/check_p256_ecdh_vectors.py --build build --inputs proof-downloads/p256-ecdh-proof-checks/p256-ecdh-inputs.txt > "$RUNNER_TEMP/p256-ecdh-direct.log"
           cmp "$RUNNER_TEMP/p256-ecdh-direct.log" proof-downloads/p256-ecdh-proof-checks/p256-ecdh-direct.log
-          export PATH="$RUNNER_TEMP/pinned-lean/bin:$PATH"
+          export PATH="/usr/lib/llvm-18/bin:$RUNNER_TEMP/pinned-lean/bin:$PATH"
           python3 -I trusted/tests/runner/read_equal_manifest.py "$RUNNER_TEMP/p256-ecdh-expected.json"
           python3 -I trusted/tests/runner/hmac_equal.py verify --p256-ecdh \
             --candidate candidate --evidence proof-downloads/p256-ecdh-proof-checks --build build \
@@ -3096,7 +3117,7 @@ jobs:
           (steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'p256-point-load-proofs'))
         env:
           SOURCE_DATE_EPOCH: "0"
-          LEAN_NUM_THREADS: "2"
+          LEAN_NUM_THREADS: "1"
           EXPECTED_MANIFEST_B64: ${{ vars.P256_POINT_LOAD_EXPECTED_MANIFEST_B64 }}
           EXPECTED_MANIFEST_SHA256: ${{ vars.P256_POINT_LOAD_EXPECTED_MANIFEST_SHA256 }}
         run: |
@@ -3106,7 +3127,7 @@ jobs:
           sudo apt-get install -y clang-18 llvm-18 lld-18 qemu-user
           python3 -I trusted/tests/runner/check_p256_point_load_vectors.py --build build --inputs proof-downloads/p256-point-load-proof-checks/p256-point-load-inputs.txt > "$RUNNER_TEMP/p256-point-load-direct.log"
           cmp "$RUNNER_TEMP/p256-point-load-direct.log" proof-downloads/p256-point-load-proof-checks/p256-point-load-direct.log
-          export PATH="$RUNNER_TEMP/pinned-lean/bin:$PATH"
+          export PATH="/usr/lib/llvm-18/bin:$RUNNER_TEMP/pinned-lean/bin:$PATH"
           python3 -I trusted/tests/runner/read_equal_manifest.py "$RUNNER_TEMP/p256-point-load-expected.json"
           python3 -I trusted/tests/runner/hmac_equal.py verify --p256-point-load \
             --candidate candidate --evidence proof-downloads/p256-point-load-proof-checks --build build \
@@ -3624,7 +3645,7 @@ jobs:
           (steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'poly1305-init-proofs'))
         env:
           SOURCE_DATE_EPOCH: "0"
-          LEAN_NUM_THREADS: "2"
+          LEAN_NUM_THREADS: "1"
           EXPECTED_MANIFEST_B64: ${{ vars.POLY1305_INIT_EXPECTED_MANIFEST_B64 }}
           EXPECTED_MANIFEST_SHA256: ${{ vars.POLY1305_INIT_EXPECTED_MANIFEST_SHA256 }}
         run: |
@@ -3655,7 +3676,7 @@ jobs:
           (steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'poly1305-emit-proofs'))
         env:
           SOURCE_DATE_EPOCH: "0"
-          LEAN_NUM_THREADS: "2"
+          LEAN_NUM_THREADS: "1"
           EXPECTED_MANIFEST_B64: ${{ vars.POLY1305_EMIT_EXPECTED_MANIFEST_B64 }}
           EXPECTED_MANIFEST_SHA256: ${{ vars.POLY1305_EMIT_EXPECTED_MANIFEST_SHA256 }}
         run: |
@@ -3686,7 +3707,7 @@ jobs:
           (steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'poly1305-blocks-proofs'))
         env:
           SOURCE_DATE_EPOCH: "0"
-          LEAN_NUM_THREADS: "2"
+          LEAN_NUM_THREADS: "1"
           EXPECTED_MANIFEST_B64: ${{ vars.POLY1305_BLOCKS_EXPECTED_MANIFEST_B64 }}
           EXPECTED_MANIFEST_SHA256: ${{ vars.POLY1305_BLOCKS_EXPECTED_MANIFEST_SHA256 }}
         run: |
@@ -3717,7 +3738,7 @@ jobs:
           (steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'chacha20-block-proofs'))
         env:
           SOURCE_DATE_EPOCH: "0"
-          LEAN_NUM_THREADS: "2"
+          LEAN_NUM_THREADS: "1"
           EXPECTED_MANIFEST_B64: ${{ vars.CHACHA20_BLOCK_EXPECTED_MANIFEST_B64 }}
           EXPECTED_MANIFEST_SHA256: ${{ vars.CHACHA20_BLOCK_EXPECTED_MANIFEST_SHA256 }}
         run: |
@@ -3774,7 +3795,7 @@ jobs:
           (steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'bls-fp2-square-proofs'))
         env:
           SOURCE_DATE_EPOCH: "0"
-          LEAN_NUM_THREADS: "2"
+          LEAN_NUM_THREADS: "1"
           EXPECTED_MANIFEST_B64: ${{ vars.BLS_FP2_SQUARE_EXPECTED_MANIFEST_B64 }}
           EXPECTED_MANIFEST_SHA256: ${{ vars.BLS_FP2_SQUARE_EXPECTED_MANIFEST_SHA256 }}
         run: |
@@ -3784,7 +3805,7 @@ jobs:
           sudo apt-get install -y clang-18 llvm-18 lld-18 qemu-user
           python3 -I trusted/tests/runner/check_bls_fp2_square_standard_vectors.py --build build > "$RUNNER_TEMP/bls-fp2-square-direct.log"
           cmp "$RUNNER_TEMP/bls-fp2-square-direct.log" proof-downloads/bls-fp2-square-proof-checks/bls-fp2-square-direct.log
-          export PATH="$RUNNER_TEMP/pinned-lean/bin:$PATH"
+          export PATH="/usr/lib/llvm-18/bin:$RUNNER_TEMP/pinned-lean/bin:$PATH"
           python3 -I trusted/tests/runner/read_equal_manifest.py "$RUNNER_TEMP/bls-fp2-square-expected.json"
           python3 -I trusted/tests/runner/hmac_equal.py verify --bls-fp2-square \
             --candidate candidate --evidence proof-downloads/bls-fp2-square-proof-checks --build build \
@@ -3963,7 +3984,7 @@ jobs:
           (steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'bls-fp2-inverse-proofs'))
         env:
           SOURCE_DATE_EPOCH: "0"
-          LEAN_NUM_THREADS: "2"
+          LEAN_NUM_THREADS: "1"
           EXPECTED_MANIFEST_B64: ${{ vars.BLS_FP2_INVERSE_EXPECTED_MANIFEST_B64 }}
           EXPECTED_MANIFEST_SHA256: ${{ vars.BLS_FP2_INVERSE_EXPECTED_MANIFEST_SHA256 }}
         run: |
@@ -3973,7 +3994,7 @@ jobs:
           sudo apt-get install -y clang-18 llvm-18 lld-18 qemu-user
           python3 -I trusted/tests/runner/check_bls_fp2_inverse_vectors.py --build build > "$RUNNER_TEMP/bls-fp2-inverse-direct.log"
           cmp "$RUNNER_TEMP/bls-fp2-inverse-direct.log" proof-downloads/bls-fp2-inverse-proof-checks/bls-fp2-inverse-direct.log
-          export PATH="$RUNNER_TEMP/pinned-lean/bin:$PATH"
+          export PATH="/usr/lib/llvm-18/bin:$RUNNER_TEMP/pinned-lean/bin:$PATH"
           python3 -I trusted/tests/runner/read_equal_manifest.py "$RUNNER_TEMP/bls-fp2-inverse-expected.json"
           python3 -I trusted/tests/runner/hmac_equal.py verify --bls-fp2-inverse \
             --candidate candidate --evidence proof-downloads/bls-fp2-inverse-proof-checks --build build \
@@ -3994,7 +4015,7 @@ jobs:
           (steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'bls-g1-affine-proofs'))
         env:
           SOURCE_DATE_EPOCH: "0"
-          LEAN_NUM_THREADS: "2"
+          LEAN_NUM_THREADS: "1"
           BLS_VECTORS: current-vectors
           EXPECTED_MANIFEST_B64: ${{ vars.BLS_G1_AFFINE_EXPECTED_MANIFEST_B64 }}
           EXPECTED_MANIFEST_SHA256: ${{ vars.BLS_G1_AFFINE_EXPECTED_MANIFEST_SHA256 }}
@@ -4050,7 +4071,7 @@ jobs:
           (steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'bls-g2-compress-proofs'))
         env:
           SOURCE_DATE_EPOCH: "0"
-          LEAN_NUM_THREADS: "2"
+          LEAN_NUM_THREADS: "1"
           BLS_VECTORS: current-vectors
           EXPECTED_MANIFEST_B64: ${{ vars.BLS_G2_COMPRESS_EXPECTED_MANIFEST_B64 }}
           EXPECTED_MANIFEST_SHA256: ${{ vars.BLS_G2_COMPRESS_EXPECTED_MANIFEST_SHA256 }}
@@ -4080,7 +4101,7 @@ jobs:
           (steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'bls-g2-affine-proofs'))
         env:
           SOURCE_DATE_EPOCH: "0"
-          LEAN_NUM_THREADS: "2"
+          LEAN_NUM_THREADS: "1"
           BLS_VECTORS: current-vectors
           EXPECTED_MANIFEST_B64: ${{ vars.BLS_G2_AFFINE_EXPECTED_MANIFEST_B64 }}
           EXPECTED_MANIFEST_SHA256: ${{ vars.BLS_G2_AFFINE_EXPECTED_MANIFEST_SHA256 }}
@@ -4110,7 +4131,7 @@ jobs:
           (steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'bls-psi2-proofs'))
         env:
           SOURCE_DATE_EPOCH: "0"
-          LEAN_NUM_THREADS: "2"
+          LEAN_NUM_THREADS: "1"
           BLS_VECTORS: current-vectors
           EXPECTED_MANIFEST_B64: ${{ vars.BLS_PSI2_EXPECTED_MANIFEST_B64 }}
           EXPECTED_MANIFEST_SHA256: ${{ vars.BLS_PSI2_EXPECTED_MANIFEST_SHA256 }}
@@ -4140,7 +4161,7 @@ jobs:
           (steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'bls-psi-proofs'))
         env:
           SOURCE_DATE_EPOCH: "0"
-          LEAN_NUM_THREADS: "2"
+          LEAN_NUM_THREADS: "1"
           BLS_VECTORS: current-vectors
           EXPECTED_MANIFEST_B64: ${{ vars.BLS_PSI_EXPECTED_MANIFEST_B64 }}
           EXPECTED_MANIFEST_SHA256: ${{ vars.BLS_PSI_EXPECTED_MANIFEST_SHA256 }}
@@ -4170,7 +4191,7 @@ jobs:
           (steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'bls-fp6-inverse-proofs'))
         env:
           SOURCE_DATE_EPOCH: "0"
-          LEAN_NUM_THREADS: "2"
+          LEAN_NUM_THREADS: "1"
           EXPECTED_MANIFEST_B64: ${{ vars.BLS_FP6_INVERSE_EXPECTED_MANIFEST_B64 }}
           EXPECTED_MANIFEST_SHA256: ${{ vars.BLS_FP6_INVERSE_EXPECTED_MANIFEST_SHA256 }}
         run: |
@@ -4180,7 +4201,7 @@ jobs:
           sudo apt-get install -y clang-18 llvm-18 lld-18 qemu-user
           python3 -I trusted/tests/runner/check_bls_fp6_inverse_vectors.py --build build --inputs proof-downloads/bls-fp6-inverse-proof-checks/bls-fp6-inverse-inputs.txt > "$RUNNER_TEMP/bls-fp6-inverse-direct.log"
           cmp "$RUNNER_TEMP/bls-fp6-inverse-direct.log" proof-downloads/bls-fp6-inverse-proof-checks/bls-fp6-inverse-direct.log
-          export PATH="$RUNNER_TEMP/pinned-lean/bin:$PATH"
+          export PATH="/usr/lib/llvm-18/bin:$RUNNER_TEMP/pinned-lean/bin:$PATH"
           python3 -I trusted/tests/runner/read_equal_manifest.py "$RUNNER_TEMP/bls-fp6-inverse-expected.json"
           python3 -I trusted/tests/runner/hmac_equal.py verify --bls-fp6-inverse \
             --candidate candidate --evidence proof-downloads/bls-fp6-inverse-proof-checks --build build \
@@ -4201,7 +4222,7 @@ jobs:
           (steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'bls-fp12-inverse-proofs'))
         env:
           SOURCE_DATE_EPOCH: "0"
-          LEAN_NUM_THREADS: "2"
+          LEAN_NUM_THREADS: "1"
           EXPECTED_MANIFEST_B64: ${{ vars.BLS_FP12_INVERSE_EXPECTED_MANIFEST_B64 }}
           EXPECTED_MANIFEST_SHA256: ${{ vars.BLS_FP12_INVERSE_EXPECTED_MANIFEST_SHA256 }}
         run: |
@@ -4211,7 +4232,7 @@ jobs:
           sudo apt-get install -y clang-18 llvm-18 lld-18 qemu-user
           python3 -I trusted/tests/runner/check_bls_fp12_inverse_vectors.py --build build --inputs proof-downloads/bls-fp12-inverse-proof-checks/bls-fp12-inverse-inputs.txt > "$RUNNER_TEMP/bls-fp12-inverse-direct.log"
           cmp "$RUNNER_TEMP/bls-fp12-inverse-direct.log" proof-downloads/bls-fp12-inverse-proof-checks/bls-fp12-inverse-direct.log
-          export PATH="$RUNNER_TEMP/pinned-lean/bin:$PATH"
+          export PATH="/usr/lib/llvm-18/bin:$RUNNER_TEMP/pinned-lean/bin:$PATH"
           python3 -I trusted/tests/runner/read_equal_manifest.py "$RUNNER_TEMP/bls-fp12-inverse-expected.json"
           python3 -I trusted/tests/runner/hmac_equal.py verify --bls-fp12-inverse \
             --candidate candidate --evidence proof-downloads/bls-fp12-inverse-proof-checks --build build \
@@ -4232,7 +4253,7 @@ jobs:
           (steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'bls-fp2-sqrt-proofs'))
         env:
           SOURCE_DATE_EPOCH: "0"
-          LEAN_NUM_THREADS: "2"
+          LEAN_NUM_THREADS: "1"
           EXPECTED_MANIFEST_B64: ${{ vars.BLS_FP2_SQRT_EXPECTED_MANIFEST_B64 }}
           EXPECTED_MANIFEST_SHA256: ${{ vars.BLS_FP2_SQRT_EXPECTED_MANIFEST_SHA256 }}
         run: |
@@ -4242,7 +4263,7 @@ jobs:
           sudo apt-get install -y clang-18 llvm-18 lld-18 qemu-user
           python3 -I trusted/tests/runner/check_bls_fp2_sqrt_vectors.py --build build --inputs proof-downloads/bls-fp2-sqrt-proof-checks/bls-fp2-sqrt-inputs.txt > "$RUNNER_TEMP/bls-fp2-sqrt-direct.log"
           cmp "$RUNNER_TEMP/bls-fp2-sqrt-direct.log" proof-downloads/bls-fp2-sqrt-proof-checks/bls-fp2-sqrt-direct.log
-          export PATH="$RUNNER_TEMP/pinned-lean/bin:$PATH"
+          export PATH="/usr/lib/llvm-18/bin:$RUNNER_TEMP/pinned-lean/bin:$PATH"
           python3 -I trusted/tests/runner/read_equal_manifest.py "$RUNNER_TEMP/bls-fp2-sqrt-expected.json"
           python3 -I trusted/tests/runner/hmac_equal.py verify --bls-fp2-sqrt \
             --candidate candidate --evidence proof-downloads/bls-fp2-sqrt-proof-checks --build build \
@@ -4503,7 +4524,7 @@ jobs:
           (steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'bls-fp6-mul-proofs'))
         env:
           SOURCE_DATE_EPOCH: "0"
-          LEAN_NUM_THREADS: "2"
+          LEAN_NUM_THREADS: "1"
           EXPECTED_MANIFEST_B64: ${{ vars.BLS_FP6_MUL_EXPECTED_MANIFEST_B64 }}
           EXPECTED_MANIFEST_SHA256: ${{ vars.BLS_FP6_MUL_EXPECTED_MANIFEST_SHA256 }}
         run: |
@@ -4513,7 +4534,7 @@ jobs:
           sudo apt-get install -y clang-18 llvm-18 lld-18 qemu-user
           python3 -I trusted/tests/runner/check_bls_fp6_mul_vectors.py --build build --inputs proof-downloads/bls-fp6-mul-proof-checks/bls-fp6-mul-inputs.txt > "$RUNNER_TEMP/bls-fp6-mul-direct.log"
           cmp "$RUNNER_TEMP/bls-fp6-mul-direct.log" proof-downloads/bls-fp6-mul-proof-checks/bls-fp6-mul-direct.log
-          export PATH="$RUNNER_TEMP/pinned-lean/bin:$PATH"
+          export PATH="/usr/lib/llvm-18/bin:$RUNNER_TEMP/pinned-lean/bin:$PATH"
           python3 -I trusted/tests/runner/read_equal_manifest.py "$RUNNER_TEMP/bls-fp6-mul-expected.json"
           python3 -I trusted/tests/runner/hmac_equal.py verify --bls-fp6-mul \
             --candidate candidate --evidence proof-downloads/bls-fp6-mul-proof-checks --build build \
@@ -4535,7 +4556,7 @@ jobs:
           (steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'bls-fp12-mul-proofs'))
         env:
           SOURCE_DATE_EPOCH: "0"
-          LEAN_NUM_THREADS: "2"
+          LEAN_NUM_THREADS: "1"
           EXPECTED_MANIFEST_B64: ${{ vars.BLS_FP12_MUL_EXPECTED_MANIFEST_B64 }}
           EXPECTED_MANIFEST_SHA256: ${{ vars.BLS_FP12_MUL_EXPECTED_MANIFEST_SHA256 }}
         run: |
@@ -4545,7 +4566,7 @@ jobs:
           sudo apt-get install -y clang-18 llvm-18 lld-18 qemu-user
           python3 -I trusted/tests/runner/check_bls_fp12_mul_vectors.py --build build --inputs proof-downloads/bls-fp12-mul-proof-checks/bls-fp12-mul-inputs.txt > "$RUNNER_TEMP/bls-fp12-mul-direct.log"
           cmp "$RUNNER_TEMP/bls-fp12-mul-direct.log" proof-downloads/bls-fp12-mul-proof-checks/bls-fp12-mul-direct.log
-          export PATH="$RUNNER_TEMP/pinned-lean/bin:$PATH"
+          export PATH="/usr/lib/llvm-18/bin:$RUNNER_TEMP/pinned-lean/bin:$PATH"
           python3 -I trusted/tests/runner/read_equal_manifest.py "$RUNNER_TEMP/bls-fp12-mul-expected.json"
           python3 -I trusted/tests/runner/hmac_equal.py verify --bls-fp12-mul \
             --candidate candidate --evidence proof-downloads/bls-fp12-mul-proof-checks --build build \
@@ -4567,7 +4588,7 @@ jobs:
           (steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'bls-fp12-square-proofs'))
         env:
           SOURCE_DATE_EPOCH: "0"
-          LEAN_NUM_THREADS: "2"
+          LEAN_NUM_THREADS: "1"
           EXPECTED_MANIFEST_B64: ${{ vars.BLS_FP12_SQUARE_EXPECTED_MANIFEST_B64 }}
           EXPECTED_MANIFEST_SHA256: ${{ vars.BLS_FP12_SQUARE_EXPECTED_MANIFEST_SHA256 }}
         run: |
@@ -4577,7 +4598,7 @@ jobs:
           sudo apt-get install -y clang-18 llvm-18 lld-18 qemu-user
           python3 -I trusted/tests/runner/check_bls_fp12_square_vectors.py --build build --inputs proof-downloads/bls-fp12-square-proof-checks/bls-fp12-square-inputs.txt > "$RUNNER_TEMP/bls-fp12-square-direct.log"
           cmp "$RUNNER_TEMP/bls-fp12-square-direct.log" proof-downloads/bls-fp12-square-proof-checks/bls-fp12-square-direct.log
-          export PATH="$RUNNER_TEMP/pinned-lean/bin:$PATH"
+          export PATH="/usr/lib/llvm-18/bin:$RUNNER_TEMP/pinned-lean/bin:$PATH"
           python3 -I trusted/tests/runner/read_equal_manifest.py "$RUNNER_TEMP/bls-fp12-square-expected.json"
           python3 -I trusted/tests/runner/hmac_equal.py verify --bls-fp12-square \
             --candidate candidate --evidence proof-downloads/bls-fp12-square-proof-checks --build build \
@@ -4599,7 +4620,7 @@ jobs:
           (steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'bls-fp12-mul-line-proofs'))
         env:
           SOURCE_DATE_EPOCH: "0"
-          LEAN_NUM_THREADS: "2"
+          LEAN_NUM_THREADS: "1"
           EXPECTED_MANIFEST_B64: ${{ vars.BLS_FP12_MUL_LINE_EXPECTED_MANIFEST_B64 }}
           EXPECTED_MANIFEST_SHA256: ${{ vars.BLS_FP12_MUL_LINE_EXPECTED_MANIFEST_SHA256 }}
         run: |
@@ -4609,7 +4630,7 @@ jobs:
           sudo apt-get install -y clang-18 llvm-18 lld-18 qemu-user
           python3 -I trusted/tests/runner/check_bls_fp12_mul_line_vectors.py --build build --inputs proof-downloads/bls-fp12-mul-line-proof-checks/bls-fp12-mul-line-inputs.txt > "$RUNNER_TEMP/bls-fp12-mul-line-direct.log"
           cmp "$RUNNER_TEMP/bls-fp12-mul-line-direct.log" proof-downloads/bls-fp12-mul-line-proof-checks/bls-fp12-mul-line-direct.log
-          export PATH="$RUNNER_TEMP/pinned-lean/bin:$PATH"
+          export PATH="/usr/lib/llvm-18/bin:$RUNNER_TEMP/pinned-lean/bin:$PATH"
           python3 -I trusted/tests/runner/read_equal_manifest.py "$RUNNER_TEMP/bls-fp12-mul-line-expected.json"
           python3 -I trusted/tests/runner/hmac_equal.py verify --bls-fp12-mul-line \
             --candidate candidate --evidence proof-downloads/bls-fp12-mul-line-proof-checks --build build \
@@ -4631,7 +4652,7 @@ jobs:
           (steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'bls-fp12-cyclotomic-square-proofs'))
         env:
           SOURCE_DATE_EPOCH: "0"
-          LEAN_NUM_THREADS: "2"
+          LEAN_NUM_THREADS: "1"
           EXPECTED_MANIFEST_B64: ${{ vars.BLS_FP12_CYCLOTOMIC_SQUARE_EXPECTED_MANIFEST_B64 }}
           EXPECTED_MANIFEST_SHA256: ${{ vars.BLS_FP12_CYCLOTOMIC_SQUARE_EXPECTED_MANIFEST_SHA256 }}
         run: |
@@ -4641,7 +4662,7 @@ jobs:
           sudo apt-get install -y clang-18 llvm-18 lld-18 qemu-user
           python3 -I trusted/tests/runner/check_bls_fp12_cyclotomic_square_vectors.py --build build --inputs proof-downloads/bls-fp12-cyclotomic-square-proof-checks/bls-fp12-cyclotomic-square-inputs.txt > "$RUNNER_TEMP/bls-fp12-cyclotomic-square-direct.log"
           cmp "$RUNNER_TEMP/bls-fp12-cyclotomic-square-direct.log" proof-downloads/bls-fp12-cyclotomic-square-proof-checks/bls-fp12-cyclotomic-square-direct.log
-          export PATH="$RUNNER_TEMP/pinned-lean/bin:$PATH"
+          export PATH="/usr/lib/llvm-18/bin:$RUNNER_TEMP/pinned-lean/bin:$PATH"
           python3 -I trusted/tests/runner/read_equal_manifest.py "$RUNNER_TEMP/bls-fp12-cyclotomic-square-expected.json"
           python3 -I trusted/tests/runner/hmac_equal.py verify --bls-fp12-cyclotomic-square \
             --candidate candidate --evidence proof-downloads/bls-fp12-cyclotomic-square-proof-checks --build build \
@@ -4663,7 +4684,7 @@ jobs:
           (steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'bls-final-exponentiation-proofs'))
         env:
           SOURCE_DATE_EPOCH: "0"
-          LEAN_NUM_THREADS: "2"
+          LEAN_NUM_THREADS: "1"
           EXPECTED_MANIFEST_B64: ${{ vars.BLS_FINAL_EXPONENTIATION_EXPECTED_MANIFEST_B64 }}
           EXPECTED_MANIFEST_SHA256: ${{ vars.BLS_FINAL_EXPONENTIATION_EXPECTED_MANIFEST_SHA256 }}
         run: |
@@ -4673,7 +4694,7 @@ jobs:
           sudo apt-get install -y clang-18 llvm-18 lld-18 qemu-user
           python3 -I trusted/tests/runner/check_bls_final_exponentiation_vectors.py --build build --inputs proof-downloads/bls-final-exponentiation-proof-checks/bls-final-exponentiation-inputs.txt > "$RUNNER_TEMP/bls-final-exponentiation-direct.log"
           cmp "$RUNNER_TEMP/bls-final-exponentiation-direct.log" proof-downloads/bls-final-exponentiation-proof-checks/bls-final-exponentiation-direct.log
-          export PATH="$RUNNER_TEMP/pinned-lean/bin:$PATH"
+          export PATH="/usr/lib/llvm-18/bin:$RUNNER_TEMP/pinned-lean/bin:$PATH"
           python3 -I trusted/tests/runner/read_equal_manifest.py "$RUNNER_TEMP/bls-final-exponentiation-expected.json"
           python3 -I trusted/tests/runner/hmac_equal.py verify --bls-final-exponentiation \
             --candidate candidate --evidence proof-downloads/bls-final-exponentiation-proof-checks --build build \
@@ -4695,7 +4716,7 @@ jobs:
           (steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'kzg-interpolate-proofs'))
         env:
           SOURCE_DATE_EPOCH: "0"
-          LEAN_NUM_THREADS: "2"
+          LEAN_NUM_THREADS: "1"
           EXPECTED_MANIFEST_B64: ${{ vars.KZG_INTERPOLATE_EXPECTED_MANIFEST_B64 }}
           EXPECTED_MANIFEST_SHA256: ${{ vars.KZG_INTERPOLATE_EXPECTED_MANIFEST_SHA256 }}
         run: |
@@ -4705,7 +4726,7 @@ jobs:
           sudo apt-get install -y clang-18 llvm-18 lld-18 qemu-user
           python3 -I trusted/tests/runner/check_kzg_interpolate_vectors.py --build build --reference-input proof-downloads/kzg-interpolate-proof-checks/kzg-interpolate-inputs.bin > "$RUNNER_TEMP/kzg-interpolate-direct.log"
           cmp "$RUNNER_TEMP/kzg-interpolate-direct.log" proof-downloads/kzg-interpolate-proof-checks/kzg-interpolate-direct.log
-          export PATH="$RUNNER_TEMP/pinned-lean/bin:$PATH"
+          export PATH="/usr/lib/llvm-18/bin:$RUNNER_TEMP/pinned-lean/bin:$PATH"
           python3 -I trusted/tests/runner/read_equal_manifest.py "$RUNNER_TEMP/kzg-interpolate-expected.json"
           python3 -I trusted/tests/runner/hmac_equal.py verify --kzg-interpolate \
             --candidate candidate --evidence proof-downloads/kzg-interpolate-proof-checks --build build \
@@ -4727,7 +4748,7 @@ jobs:
           (steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'kzg-compute-verify-cell-kzg-proof-batch-challenge-proofs'))
         env:
           SOURCE_DATE_EPOCH: "0"
-          LEAN_NUM_THREADS: "2"
+          LEAN_NUM_THREADS: "1"
           EXPECTED_MANIFEST_B64: ${{ vars.KZG_COMPUTE_VERIFY_CELL_KZG_PROOF_BATCH_CHALLENGE_EXPECTED_MANIFEST_B64 }}
           EXPECTED_MANIFEST_SHA256: ${{ vars.KZG_COMPUTE_VERIFY_CELL_KZG_PROOF_BATCH_CHALLENGE_EXPECTED_MANIFEST_SHA256 }}
         run: |
@@ -4737,7 +4758,7 @@ jobs:
           sudo apt-get install -y clang-18 llvm-18 lld-18 qemu-user
           python3 -I trusted/tests/runner/check_kzg_compute_verify_cell_kzg_proof_batch_challenge_vectors.py --build build --reference-input proof-downloads/kzg-compute-verify-cell-kzg-proof-batch-challenge-proof-checks/kzg-compute-verify-cell-kzg-proof-batch-challenge-inputs.bin > "$RUNNER_TEMP/kzg-compute-verify-cell-kzg-proof-batch-challenge-direct.log"
           cmp "$RUNNER_TEMP/kzg-compute-verify-cell-kzg-proof-batch-challenge-direct.log" proof-downloads/kzg-compute-verify-cell-kzg-proof-batch-challenge-proof-checks/kzg-compute-verify-cell-kzg-proof-batch-challenge-direct.log
-          export PATH="$RUNNER_TEMP/pinned-lean/bin:$PATH"
+          export PATH="/usr/lib/llvm-18/bin:$RUNNER_TEMP/pinned-lean/bin:$PATH"
           python3 -I trusted/tests/runner/read_equal_manifest.py "$RUNNER_TEMP/kzg-compute-verify-cell-kzg-proof-batch-challenge-expected.json"
           python3 -I trusted/tests/runner/hmac_equal.py verify --kzg-compute-verify-cell-kzg-proof-batch-challenge \
             --candidate candidate --evidence proof-downloads/kzg-compute-verify-cell-kzg-proof-batch-challenge-proof-checks --build build \
@@ -4759,7 +4780,7 @@ jobs:
           (steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'kzg-compute-challenge-proofs'))
         env:
           SOURCE_DATE_EPOCH: "0"
-          LEAN_NUM_THREADS: "2"
+          LEAN_NUM_THREADS: "1"
           EXPECTED_MANIFEST_B64: ${{ vars.KZG_COMPUTE_CHALLENGE_EXPECTED_MANIFEST_B64 }}
           EXPECTED_MANIFEST_SHA256: ${{ vars.KZG_COMPUTE_CHALLENGE_EXPECTED_MANIFEST_SHA256 }}
         run: |
@@ -4769,7 +4790,7 @@ jobs:
           sudo apt-get install -y clang-18 llvm-18 lld-18 qemu-user
           python3 -I trusted/tests/runner/check_kzg_compute_challenge_vectors.py --build build --reference-input proof-downloads/kzg-compute-challenge-proof-checks/kzg-compute-challenge-inputs.bin > "$RUNNER_TEMP/kzg-compute-challenge-direct.log"
           cmp "$RUNNER_TEMP/kzg-compute-challenge-direct.log" proof-downloads/kzg-compute-challenge-proof-checks/kzg-compute-challenge-direct.log
-          export PATH="$RUNNER_TEMP/pinned-lean/bin:$PATH"
+          export PATH="/usr/lib/llvm-18/bin:$RUNNER_TEMP/pinned-lean/bin:$PATH"
           python3 -I trusted/tests/runner/read_equal_manifest.py "$RUNNER_TEMP/kzg-compute-challenge-expected.json"
           python3 -I trusted/tests/runner/hmac_equal.py verify --kzg-compute-challenge \
             --candidate candidate --evidence proof-downloads/kzg-compute-challenge-proof-checks --build build \
@@ -4791,7 +4812,7 @@ jobs:
           (steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'kzg-compute-blob-kzg-proof-proofs'))
         env:
           SOURCE_DATE_EPOCH: "0"
-          LEAN_NUM_THREADS: "2"
+          LEAN_NUM_THREADS: "1"
           EXPECTED_MANIFEST_B64: ${{ vars.KZG_COMPUTE_BLOB_KZG_PROOF_EXPECTED_MANIFEST_B64 }}
           EXPECTED_MANIFEST_SHA256: ${{ vars.KZG_COMPUTE_BLOB_KZG_PROOF_EXPECTED_MANIFEST_SHA256 }}
         run: |
@@ -4801,7 +4822,7 @@ jobs:
           sudo apt-get install -y clang-18 llvm-18 lld-18 qemu-user
           python3 -I trusted/tests/runner/check_kzg_compute_blob_kzg_proof_vectors.py --build build --reference-input proof-downloads/kzg-compute-blob-kzg-proof-proof-checks/kzg-compute-blob-kzg-proof-inputs.bin > "$RUNNER_TEMP/kzg-compute-blob-kzg-proof-direct.log"
           cmp "$RUNNER_TEMP/kzg-compute-blob-kzg-proof-direct.log" proof-downloads/kzg-compute-blob-kzg-proof-proof-checks/kzg-compute-blob-kzg-proof-direct.log
-          export PATH="$RUNNER_TEMP/pinned-lean/bin:$PATH"
+          export PATH="/usr/lib/llvm-18/bin:$RUNNER_TEMP/pinned-lean/bin:$PATH"
           python3 -I trusted/tests/runner/read_equal_manifest.py "$RUNNER_TEMP/kzg-compute-blob-kzg-proof-expected.json"
           python3 -I trusted/tests/runner/hmac_equal.py verify --kzg-compute-blob-kzg-proof \
             --candidate candidate --evidence proof-downloads/kzg-compute-blob-kzg-proof-proof-checks --build build \
@@ -4823,7 +4844,7 @@ jobs:
           (steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'kzg-compute-kzg-proof-proofs'))
         env:
           SOURCE_DATE_EPOCH: "0"
-          LEAN_NUM_THREADS: "2"
+          LEAN_NUM_THREADS: "1"
           EXPECTED_MANIFEST_B64: ${{ vars.KZG_COMPUTE_KZG_PROOF_EXPECTED_MANIFEST_B64 }}
           EXPECTED_MANIFEST_SHA256: ${{ vars.KZG_COMPUTE_KZG_PROOF_EXPECTED_MANIFEST_SHA256 }}
         run: |
@@ -4833,7 +4854,7 @@ jobs:
           sudo apt-get install -y clang-18 llvm-18 lld-18 qemu-user
           python3 -I trusted/tests/runner/check_kzg_compute_kzg_proof_vectors.py --build build --reference-input proof-downloads/kzg-compute-kzg-proof-proof-checks/kzg-compute-kzg-proof-inputs.bin > "$RUNNER_TEMP/kzg-compute-kzg-proof-direct.log"
           cmp "$RUNNER_TEMP/kzg-compute-kzg-proof-direct.log" proof-downloads/kzg-compute-kzg-proof-proof-checks/kzg-compute-kzg-proof-direct.log
-          export PATH="$RUNNER_TEMP/pinned-lean/bin:$PATH"
+          export PATH="/usr/lib/llvm-18/bin:$RUNNER_TEMP/pinned-lean/bin:$PATH"
           python3 -I trusted/tests/runner/read_equal_manifest.py "$RUNNER_TEMP/kzg-compute-kzg-proof-expected.json"
           python3 -I trusted/tests/runner/hmac_equal.py verify --kzg-compute-kzg-proof \
             --candidate candidate --evidence proof-downloads/kzg-compute-kzg-proof-proof-checks --build build \
@@ -4855,7 +4876,7 @@ jobs:
           (steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'kzg-blob-to-kzg-commitment-proofs'))
         env:
           SOURCE_DATE_EPOCH: "0"
-          LEAN_NUM_THREADS: "2"
+          LEAN_NUM_THREADS: "1"
           EXPECTED_MANIFEST_B64: ${{ vars.KZG_BLOB_TO_KZG_COMMITMENT_EXPECTED_MANIFEST_B64 }}
           EXPECTED_MANIFEST_SHA256: ${{ vars.KZG_BLOB_TO_KZG_COMMITMENT_EXPECTED_MANIFEST_SHA256 }}
         run: |
@@ -4865,7 +4886,7 @@ jobs:
           sudo apt-get install -y clang-18 llvm-18 lld-18 qemu-user
           python3 -I trusted/tests/runner/check_kzg_blob_to_kzg_commitment_vectors.py --build build --reference-input proof-downloads/kzg-blob-to-kzg-commitment-proof-checks/kzg-blob-to-kzg-commitment-inputs.bin > "$RUNNER_TEMP/kzg-blob-to-kzg-commitment-direct.log"
           cmp "$RUNNER_TEMP/kzg-blob-to-kzg-commitment-direct.log" proof-downloads/kzg-blob-to-kzg-commitment-proof-checks/kzg-blob-to-kzg-commitment-direct.log
-          export PATH="$RUNNER_TEMP/pinned-lean/bin:$PATH"
+          export PATH="/usr/lib/llvm-18/bin:$RUNNER_TEMP/pinned-lean/bin:$PATH"
           python3 -I trusted/tests/runner/read_equal_manifest.py "$RUNNER_TEMP/kzg-blob-to-kzg-commitment-expected.json"
           python3 -I trusted/tests/runner/hmac_equal.py verify --kzg-blob-to-kzg-commitment \
             --candidate candidate --evidence proof-downloads/kzg-blob-to-kzg-commitment-proof-checks --build build \
@@ -4887,7 +4908,7 @@ jobs:
           (steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'kzg-compute-cells-and-kzg-proofs-proofs'))
         env:
           SOURCE_DATE_EPOCH: "0"
-          LEAN_NUM_THREADS: "2"
+          LEAN_NUM_THREADS: "1"
           EXPECTED_MANIFEST_B64: ${{ vars.KZG_COMPUTE_CELLS_AND_KZG_PROOFS_EXPECTED_MANIFEST_B64 }}
           EXPECTED_MANIFEST_SHA256: ${{ vars.KZG_COMPUTE_CELLS_AND_KZG_PROOFS_EXPECTED_MANIFEST_SHA256 }}
         run: |
@@ -4897,7 +4918,7 @@ jobs:
           sudo apt-get install -y clang-18 llvm-18 lld-18 qemu-user
           python3 -I trusted/tests/runner/check_kzg_compute_cells_and_kzg_proofs_vectors.py --build build --reference-input proof-downloads/kzg-compute-cells-and-kzg-proofs-proof-checks/kzg-compute-cells-and-kzg-proofs-inputs.bin > "$RUNNER_TEMP/kzg-compute-cells-and-kzg-proofs-direct.log"
           cmp "$RUNNER_TEMP/kzg-compute-cells-and-kzg-proofs-direct.log" proof-downloads/kzg-compute-cells-and-kzg-proofs-proof-checks/kzg-compute-cells-and-kzg-proofs-direct.log
-          export PATH="$RUNNER_TEMP/pinned-lean/bin:$PATH"
+          export PATH="/usr/lib/llvm-18/bin:$RUNNER_TEMP/pinned-lean/bin:$PATH"
           python3 -I trusted/tests/runner/read_equal_manifest.py "$RUNNER_TEMP/kzg-compute-cells-and-kzg-proofs-expected.json"
           python3 -I trusted/tests/runner/hmac_equal.py verify --kzg-compute-cells-and-kzg-proofs \
             --candidate candidate --evidence proof-downloads/kzg-compute-cells-and-kzg-proofs-proof-checks --build build \
@@ -4919,7 +4940,7 @@ jobs:
           (steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'kzg-compute-cells-proofs'))
         env:
           SOURCE_DATE_EPOCH: "0"
-          LEAN_NUM_THREADS: "2"
+          LEAN_NUM_THREADS: "1"
           EXPECTED_MANIFEST_B64: ${{ vars.KZG_COMPUTE_CELLS_EXPECTED_MANIFEST_B64 }}
           EXPECTED_MANIFEST_SHA256: ${{ vars.KZG_COMPUTE_CELLS_EXPECTED_MANIFEST_SHA256 }}
         run: |
@@ -4929,7 +4950,7 @@ jobs:
           sudo apt-get install -y clang-18 llvm-18 lld-18 qemu-user
           python3 -I trusted/tests/runner/check_kzg_compute_cells_vectors.py --build build --reference-input proof-downloads/kzg-compute-cells-proof-checks/kzg-compute-cells-inputs.bin > "$RUNNER_TEMP/kzg-compute-cells-direct.log"
           cmp "$RUNNER_TEMP/kzg-compute-cells-direct.log" proof-downloads/kzg-compute-cells-proof-checks/kzg-compute-cells-direct.log
-          export PATH="$RUNNER_TEMP/pinned-lean/bin:$PATH"
+          export PATH="/usr/lib/llvm-18/bin:$RUNNER_TEMP/pinned-lean/bin:$PATH"
           python3 -I trusted/tests/runner/read_equal_manifest.py "$RUNNER_TEMP/kzg-compute-cells-expected.json"
           python3 -I trusted/tests/runner/hmac_equal.py verify --kzg-compute-cells \
             --candidate candidate --evidence proof-downloads/kzg-compute-cells-proof-checks --build build \
@@ -4951,7 +4972,7 @@ jobs:
           (steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'kzg-extended-cells-proofs'))
         env:
           SOURCE_DATE_EPOCH: "0"
-          LEAN_NUM_THREADS: "2"
+          LEAN_NUM_THREADS: "1"
           EXPECTED_MANIFEST_B64: ${{ vars.KZG_EXTENDED_CELLS_EXPECTED_MANIFEST_B64 }}
           EXPECTED_MANIFEST_SHA256: ${{ vars.KZG_EXTENDED_CELLS_EXPECTED_MANIFEST_SHA256 }}
         run: |
@@ -4961,7 +4982,7 @@ jobs:
           sudo apt-get install -y clang-18 llvm-18 lld-18 qemu-user
           python3 -I trusted/tests/runner/check_kzg_extended_cells_vectors.py --build build --reference-input proof-downloads/kzg-extended-cells-proof-checks/kzg-extended-cells-inputs.bin > "$RUNNER_TEMP/kzg-extended-cells-direct.log"
           cmp "$RUNNER_TEMP/kzg-extended-cells-direct.log" proof-downloads/kzg-extended-cells-proof-checks/kzg-extended-cells-direct.log
-          export PATH="$RUNNER_TEMP/pinned-lean/bin:$PATH"
+          export PATH="/usr/lib/llvm-18/bin:$RUNNER_TEMP/pinned-lean/bin:$PATH"
           python3 -I trusted/tests/runner/read_equal_manifest.py "$RUNNER_TEMP/kzg-extended-cells-expected.json"
           python3 -I trusted/tests/runner/hmac_equal.py verify --kzg-extended-cells \
             --candidate candidate --evidence proof-downloads/kzg-extended-cells-proof-checks --build build \
@@ -4983,7 +5004,7 @@ jobs:
           (steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'kzg-coset-fft-proofs'))
         env:
           SOURCE_DATE_EPOCH: "0"
-          LEAN_NUM_THREADS: "2"
+          LEAN_NUM_THREADS: "1"
           EXPECTED_MANIFEST_B64: ${{ vars.KZG_COSET_FFT_EXPECTED_MANIFEST_B64 }}
           EXPECTED_MANIFEST_SHA256: ${{ vars.KZG_COSET_FFT_EXPECTED_MANIFEST_SHA256 }}
         run: |
@@ -4993,7 +5014,7 @@ jobs:
           sudo apt-get install -y clang-18 llvm-18 lld-18 qemu-user
           python3 -I trusted/tests/runner/check_kzg_coset_fft_vectors.py --build build --reference-input proof-downloads/kzg-coset-fft-proof-checks/kzg-coset-fft-inputs.bin > "$RUNNER_TEMP/kzg-coset-fft-direct.log"
           cmp "$RUNNER_TEMP/kzg-coset-fft-direct.log" proof-downloads/kzg-coset-fft-proof-checks/kzg-coset-fft-direct.log
-          export PATH="$RUNNER_TEMP/pinned-lean/bin:$PATH"
+          export PATH="/usr/lib/llvm-18/bin:$RUNNER_TEMP/pinned-lean/bin:$PATH"
           python3 -I trusted/tests/runner/read_equal_manifest.py "$RUNNER_TEMP/kzg-coset-fft-expected.json"
           python3 -I trusted/tests/runner/hmac_equal.py verify --kzg-coset-fft \
             --candidate candidate --evidence proof-downloads/kzg-coset-fft-proof-checks --build build \
@@ -5015,7 +5036,7 @@ jobs:
           (steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'kzg-eval-to-coeff-proofs'))
         env:
           SOURCE_DATE_EPOCH: "0"
-          LEAN_NUM_THREADS: "2"
+          LEAN_NUM_THREADS: "1"
           EXPECTED_MANIFEST_B64: ${{ vars.KZG_EVAL_TO_COEFF_EXPECTED_MANIFEST_B64 }}
           EXPECTED_MANIFEST_SHA256: ${{ vars.KZG_EVAL_TO_COEFF_EXPECTED_MANIFEST_SHA256 }}
         run: |
@@ -5025,7 +5046,7 @@ jobs:
           sudo apt-get install -y clang-18 llvm-18 lld-18 qemu-user
           python3 -I trusted/tests/runner/check_kzg_eval_to_coeff_vectors.py --build build --reference-input proof-downloads/kzg-eval-to-coeff-proof-checks/kzg-eval-to-coeff-inputs.bin > "$RUNNER_TEMP/kzg-eval-to-coeff-direct.log"
           cmp "$RUNNER_TEMP/kzg-eval-to-coeff-direct.log" proof-downloads/kzg-eval-to-coeff-proof-checks/kzg-eval-to-coeff-direct.log
-          export PATH="$RUNNER_TEMP/pinned-lean/bin:$PATH"
+          export PATH="/usr/lib/llvm-18/bin:$RUNNER_TEMP/pinned-lean/bin:$PATH"
           python3 -I trusted/tests/runner/read_equal_manifest.py "$RUNNER_TEMP/kzg-eval-to-coeff-expected.json"
           python3 -I trusted/tests/runner/hmac_equal.py verify --kzg-eval-to-coeff \
             --candidate candidate --evidence proof-downloads/kzg-eval-to-coeff-proof-checks --build build \
@@ -5047,7 +5068,7 @@ jobs:
           (steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'kzg-g1-lincomb-proofs'))
         env:
           SOURCE_DATE_EPOCH: "0"
-          LEAN_NUM_THREADS: "2"
+          LEAN_NUM_THREADS: "1"
           EXPECTED_MANIFEST_B64: ${{ vars.KZG_G1_LINCOMB_EXPECTED_MANIFEST_B64 }}
           EXPECTED_MANIFEST_SHA256: ${{ vars.KZG_G1_LINCOMB_EXPECTED_MANIFEST_SHA256 }}
         run: |
@@ -5057,7 +5078,7 @@ jobs:
           sudo apt-get install -y clang-18 llvm-18 lld-18 qemu-user
           python3 -I trusted/tests/runner/check_kzg_g1_lincomb_vectors.py --build build --reference-input proof-downloads/kzg-g1-lincomb-proof-checks/kzg-g1-lincomb-inputs.bin > "$RUNNER_TEMP/kzg-g1-lincomb-direct.log"
           cmp "$RUNNER_TEMP/kzg-g1-lincomb-direct.log" proof-downloads/kzg-g1-lincomb-proof-checks/kzg-g1-lincomb-direct.log
-          export PATH="$RUNNER_TEMP/pinned-lean/bin:$PATH"
+          export PATH="/usr/lib/llvm-18/bin:$RUNNER_TEMP/pinned-lean/bin:$PATH"
           python3 -I trusted/tests/runner/read_equal_manifest.py "$RUNNER_TEMP/kzg-g1-lincomb-expected.json"
           python3 -I trusted/tests/runner/hmac_equal.py verify --kzg-g1-lincomb \
             --candidate candidate --evidence proof-downloads/kzg-g1-lincomb-proof-checks --build build \
@@ -5079,7 +5100,7 @@ jobs:
           (steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'kzg-g1-fft-proofs'))
         env:
           SOURCE_DATE_EPOCH: "0"
-          LEAN_NUM_THREADS: "2"
+          LEAN_NUM_THREADS: "1"
           EXPECTED_MANIFEST_B64: ${{ vars.KZG_G1_FFT_EXPECTED_MANIFEST_B64 }}
           EXPECTED_MANIFEST_SHA256: ${{ vars.KZG_G1_FFT_EXPECTED_MANIFEST_SHA256 }}
         run: |
@@ -5089,7 +5110,7 @@ jobs:
           sudo apt-get install -y clang-18 llvm-18 lld-18 qemu-user
           python3 -I trusted/tests/runner/check_kzg_g1_fft_vectors.py --build build --reference-input proof-downloads/kzg-g1-fft-proof-checks/kzg-g1-fft-inputs.bin > "$RUNNER_TEMP/kzg-g1-fft-direct.log"
           cmp "$RUNNER_TEMP/kzg-g1-fft-direct.log" proof-downloads/kzg-g1-fft-proof-checks/kzg-g1-fft-direct.log
-          export PATH="$RUNNER_TEMP/pinned-lean/bin:$PATH"
+          export PATH="/usr/lib/llvm-18/bin:$RUNNER_TEMP/pinned-lean/bin:$PATH"
           python3 -I trusted/tests/runner/read_equal_manifest.py "$RUNNER_TEMP/kzg-g1-fft-expected.json"
           python3 -I trusted/tests/runner/hmac_equal.py verify --kzg-g1-fft \
             --candidate candidate --evidence proof-downloads/kzg-g1-fft-proof-checks --build build \
@@ -5111,7 +5132,7 @@ jobs:
           (steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'kzg-fft-proofs'))
         env:
           SOURCE_DATE_EPOCH: "0"
-          LEAN_NUM_THREADS: "2"
+          LEAN_NUM_THREADS: "1"
           EXPECTED_MANIFEST_B64: ${{ vars.KZG_FFT_EXPECTED_MANIFEST_B64 }}
           EXPECTED_MANIFEST_SHA256: ${{ vars.KZG_FFT_EXPECTED_MANIFEST_SHA256 }}
         run: |
@@ -5121,7 +5142,7 @@ jobs:
           sudo apt-get install -y clang-18 llvm-18 lld-18 qemu-user
           python3 -I trusted/tests/runner/check_kzg_fft_vectors.py --build build --reference-input proof-downloads/kzg-fft-proof-checks/kzg-fft-inputs.bin > "$RUNNER_TEMP/kzg-fft-direct.log"
           cmp "$RUNNER_TEMP/kzg-fft-direct.log" proof-downloads/kzg-fft-proof-checks/kzg-fft-direct.log
-          export PATH="$RUNNER_TEMP/pinned-lean/bin:$PATH"
+          export PATH="/usr/lib/llvm-18/bin:$RUNNER_TEMP/pinned-lean/bin:$PATH"
           python3 -I trusted/tests/runner/read_equal_manifest.py "$RUNNER_TEMP/kzg-fft-expected.json"
           python3 -I trusted/tests/runner/hmac_equal.py verify --kzg-fft \
             --candidate candidate --evidence proof-downloads/kzg-fft-proof-checks --build build \
@@ -5143,7 +5164,7 @@ jobs:
           (steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'kzg-fk20-proofs'))
         env:
           SOURCE_DATE_EPOCH: "0"
-          LEAN_NUM_THREADS: "2"
+          LEAN_NUM_THREADS: "1"
           EXPECTED_MANIFEST_B64: ${{ vars.KZG_FK20_EXPECTED_MANIFEST_B64 }}
           EXPECTED_MANIFEST_SHA256: ${{ vars.KZG_FK20_EXPECTED_MANIFEST_SHA256 }}
         run: |
@@ -5153,7 +5174,7 @@ jobs:
           sudo apt-get install -y clang-18 llvm-18 lld-18 qemu-user
           python3 -I trusted/tests/runner/check_kzg_fk20_vectors.py --build build --reference-input proof-downloads/kzg-fk20-proof-checks/kzg-fk20-inputs.bin > "$RUNNER_TEMP/kzg-fk20-direct.log"
           cmp "$RUNNER_TEMP/kzg-fk20-direct.log" proof-downloads/kzg-fk20-proof-checks/kzg-fk20-direct.log
-          export PATH="$RUNNER_TEMP/pinned-lean/bin:$PATH"
+          export PATH="/usr/lib/llvm-18/bin:$RUNNER_TEMP/pinned-lean/bin:$PATH"
           python3 -I trusted/tests/runner/read_equal_manifest.py "$RUNNER_TEMP/kzg-fk20-expected.json"
           python3 -I trusted/tests/runner/hmac_equal.py verify --kzg-fk20 \
             --candidate candidate --evidence proof-downloads/kzg-fk20-proof-checks --build build \
@@ -5175,7 +5196,7 @@ jobs:
           (steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'kzg-proof-impl-proofs'))
         env:
           SOURCE_DATE_EPOCH: "0"
-          LEAN_NUM_THREADS: "2"
+          LEAN_NUM_THREADS: "1"
           EXPECTED_MANIFEST_B64: ${{ vars.KZG_PROOF_IMPL_EXPECTED_MANIFEST_B64 }}
           EXPECTED_MANIFEST_SHA256: ${{ vars.KZG_PROOF_IMPL_EXPECTED_MANIFEST_SHA256 }}
         run: |
@@ -5185,7 +5206,7 @@ jobs:
           sudo apt-get install -y clang-18 llvm-18 lld-18 qemu-user
           python3 -I trusted/tests/runner/check_kzg_proof_impl_vectors.py --build build --reference-input proof-downloads/kzg-proof-impl-proof-checks/kzg-proof-impl-inputs.bin > "$RUNNER_TEMP/kzg-proof-impl-direct.log"
           cmp "$RUNNER_TEMP/kzg-proof-impl-direct.log" proof-downloads/kzg-proof-impl-proof-checks/kzg-proof-impl-direct.log
-          export PATH="$RUNNER_TEMP/pinned-lean/bin:$PATH"
+          export PATH="/usr/lib/llvm-18/bin:$RUNNER_TEMP/pinned-lean/bin:$PATH"
           python3 -I trusted/tests/runner/read_equal_manifest.py "$RUNNER_TEMP/kzg-proof-impl-expected.json"
           python3 -I trusted/tests/runner/hmac_equal.py verify --kzg-proof-impl \
             --candidate candidate --evidence proof-downloads/kzg-proof-impl-proof-checks --build build \
@@ -5207,7 +5228,7 @@ jobs:
           (steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'kzg-evaluate-proofs'))
         env:
           SOURCE_DATE_EPOCH: "0"
-          LEAN_NUM_THREADS: "2"
+          LEAN_NUM_THREADS: "1"
           EXPECTED_MANIFEST_B64: ${{ vars.KZG_EVALUATE_EXPECTED_MANIFEST_B64 }}
           EXPECTED_MANIFEST_SHA256: ${{ vars.KZG_EVALUATE_EXPECTED_MANIFEST_SHA256 }}
         run: |
@@ -5217,7 +5238,7 @@ jobs:
           sudo apt-get install -y clang-18 llvm-18 lld-18 qemu-user
           python3 -I trusted/tests/runner/check_kzg_evaluate_vectors.py --build build --reference-input proof-downloads/kzg-evaluate-proof-checks/kzg-evaluate-inputs.bin > "$RUNNER_TEMP/kzg-evaluate-direct.log"
           cmp "$RUNNER_TEMP/kzg-evaluate-direct.log" proof-downloads/kzg-evaluate-proof-checks/kzg-evaluate-direct.log
-          export PATH="$RUNNER_TEMP/pinned-lean/bin:$PATH"
+          export PATH="/usr/lib/llvm-18/bin:$RUNNER_TEMP/pinned-lean/bin:$PATH"
           python3 -I trusted/tests/runner/read_equal_manifest.py "$RUNNER_TEMP/kzg-evaluate-expected.json"
           python3 -I trusted/tests/runner/hmac_equal.py verify --kzg-evaluate \
             --candidate candidate --evidence proof-downloads/kzg-evaluate-proof-checks --build build \
@@ -5239,7 +5260,7 @@ jobs:
           (steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'kzg-quotient-in-domain-proofs'))
         env:
           SOURCE_DATE_EPOCH: "0"
-          LEAN_NUM_THREADS: "2"
+          LEAN_NUM_THREADS: "1"
           EXPECTED_MANIFEST_B64: ${{ vars.KZG_QUOTIENT_IN_DOMAIN_EXPECTED_MANIFEST_B64 }}
           EXPECTED_MANIFEST_SHA256: ${{ vars.KZG_QUOTIENT_IN_DOMAIN_EXPECTED_MANIFEST_SHA256 }}
         run: |
@@ -5249,7 +5270,7 @@ jobs:
           sudo apt-get install -y clang-18 llvm-18 lld-18 qemu-user
           python3 -I trusted/tests/runner/check_kzg_quotient_in_domain_vectors.py --build build --reference-input proof-downloads/kzg-quotient-in-domain-proof-checks/kzg-quotient-in-domain-inputs.bin > "$RUNNER_TEMP/kzg-quotient-in-domain-direct.log"
           cmp "$RUNNER_TEMP/kzg-quotient-in-domain-direct.log" proof-downloads/kzg-quotient-in-domain-proof-checks/kzg-quotient-in-domain-direct.log
-          export PATH="$RUNNER_TEMP/pinned-lean/bin:$PATH"
+          export PATH="/usr/lib/llvm-18/bin:$RUNNER_TEMP/pinned-lean/bin:$PATH"
           python3 -I trusted/tests/runner/read_equal_manifest.py "$RUNNER_TEMP/kzg-quotient-in-domain-expected.json"
           python3 -I trusted/tests/runner/hmac_equal.py verify --kzg-quotient-in-domain \
             --candidate candidate --evidence proof-downloads/kzg-quotient-in-domain-proof-checks --build build \
@@ -5271,7 +5292,7 @@ jobs:
           (steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'kzg-batch-inverse-proofs'))
         env:
           SOURCE_DATE_EPOCH: "0"
-          LEAN_NUM_THREADS: "2"
+          LEAN_NUM_THREADS: "1"
           EXPECTED_MANIFEST_B64: ${{ vars.KZG_BATCH_INVERSE_EXPECTED_MANIFEST_B64 }}
           EXPECTED_MANIFEST_SHA256: ${{ vars.KZG_BATCH_INVERSE_EXPECTED_MANIFEST_SHA256 }}
         run: |
@@ -5281,7 +5302,7 @@ jobs:
           sudo apt-get install -y clang-18 llvm-18 lld-18 qemu-user
           python3 -I trusted/tests/runner/check_kzg_batch_inverse_vectors.py --build build --reference-input proof-downloads/kzg-batch-inverse-proof-checks/kzg-batch-inverse-inputs.bin > "$RUNNER_TEMP/kzg-batch-inverse-direct.log"
           cmp "$RUNNER_TEMP/kzg-batch-inverse-direct.log" proof-downloads/kzg-batch-inverse-proof-checks/kzg-batch-inverse-direct.log
-          export PATH="$RUNNER_TEMP/pinned-lean/bin:$PATH"
+          export PATH="/usr/lib/llvm-18/bin:$RUNNER_TEMP/pinned-lean/bin:$PATH"
           python3 -I trusted/tests/runner/read_equal_manifest.py "$RUNNER_TEMP/kzg-batch-inverse-expected.json"
           python3 -I trusted/tests/runner/hmac_equal.py verify --kzg-batch-inverse \
             --candidate candidate --evidence proof-downloads/kzg-batch-inverse-proof-checks --build build \
@@ -5303,7 +5324,7 @@ jobs:
           (steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'bls-key-cache-fill-proofs'))
         env:
           SOURCE_DATE_EPOCH: "0"
-          LEAN_NUM_THREADS: "2"
+          LEAN_NUM_THREADS: "1"
           EXPECTED_MANIFEST_B64: ${{ vars.BLS_KEY_CACHE_FILL_EXPECTED_MANIFEST_B64 }}
           EXPECTED_MANIFEST_SHA256: ${{ vars.BLS_KEY_CACHE_FILL_EXPECTED_MANIFEST_SHA256 }}
         run: |
@@ -5313,7 +5334,7 @@ jobs:
           sudo apt-get install -y clang-18 llvm-18 lld-18 qemu-user
           python3 -I trusted/tests/runner/check_bls_key_cache_fill_vectors.py --build build --reference-input proof-downloads/bls-key-cache-fill-proof-checks/bls-key-cache-fill-inputs.bin > "$RUNNER_TEMP/bls-key-cache-fill-direct.log"
           cmp "$RUNNER_TEMP/bls-key-cache-fill-direct.log" proof-downloads/bls-key-cache-fill-proof-checks/bls-key-cache-fill-direct.log
-          export PATH="$RUNNER_TEMP/pinned-lean/bin:$PATH"
+          export PATH="/usr/lib/llvm-18/bin:$RUNNER_TEMP/pinned-lean/bin:$PATH"
           python3 -I trusted/tests/runner/read_equal_manifest.py "$RUNNER_TEMP/bls-key-cache-fill-expected.json"
           python3 -I trusted/tests/runner/hmac_equal.py verify --bls-key-cache-fill \
             --candidate candidate --evidence proof-downloads/bls-key-cache-fill-proof-checks --build build \
@@ -5335,7 +5356,7 @@ jobs:
           (steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'bls-eth-aggregate-pubkeys-proofs'))
         env:
           SOURCE_DATE_EPOCH: "0"
-          LEAN_NUM_THREADS: "2"
+          LEAN_NUM_THREADS: "1"
           EXPECTED_MANIFEST_B64: ${{ vars.BLS_ETH_AGGREGATE_PUBKEYS_EXPECTED_MANIFEST_B64 }}
           EXPECTED_MANIFEST_SHA256: ${{ vars.BLS_ETH_AGGREGATE_PUBKEYS_EXPECTED_MANIFEST_SHA256 }}
         run: |
@@ -5345,7 +5366,7 @@ jobs:
           sudo apt-get install -y clang-18 llvm-18 lld-18 qemu-user
           python3 -I trusted/tests/runner/check_bls_eth_aggregate_pubkeys_vectors.py --build build --reference-input proof-downloads/bls-eth-aggregate-pubkeys-proof-checks/bls-eth-aggregate-pubkeys-inputs.bin > "$RUNNER_TEMP/bls-eth-aggregate-pubkeys-direct.log"
           cmp "$RUNNER_TEMP/bls-eth-aggregate-pubkeys-direct.log" proof-downloads/bls-eth-aggregate-pubkeys-proof-checks/bls-eth-aggregate-pubkeys-direct.log
-          export PATH="$RUNNER_TEMP/pinned-lean/bin:$PATH"
+          export PATH="/usr/lib/llvm-18/bin:$RUNNER_TEMP/pinned-lean/bin:$PATH"
           python3 -I trusted/tests/runner/read_equal_manifest.py "$RUNNER_TEMP/bls-eth-aggregate-pubkeys-expected.json"
           python3 -I trusted/tests/runner/hmac_equal.py verify --bls-eth-aggregate-pubkeys \
             --candidate candidate --evidence proof-downloads/bls-eth-aggregate-pubkeys-proof-checks --build build \
@@ -5367,7 +5388,7 @@ jobs:
           (steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'bls-aggregate-keys-proofs'))
         env:
           SOURCE_DATE_EPOCH: "0"
-          LEAN_NUM_THREADS: "2"
+          LEAN_NUM_THREADS: "1"
           EXPECTED_MANIFEST_B64: ${{ vars.BLS_AGGREGATE_KEYS_EXPECTED_MANIFEST_B64 }}
           EXPECTED_MANIFEST_SHA256: ${{ vars.BLS_AGGREGATE_KEYS_EXPECTED_MANIFEST_SHA256 }}
         run: |
@@ -5377,7 +5398,7 @@ jobs:
           sudo apt-get install -y clang-18 llvm-18 lld-18 qemu-user
           python3 -I trusted/tests/runner/check_bls_aggregate_keys_vectors.py --build build --reference-input proof-downloads/bls-aggregate-keys-proof-checks/bls-aggregate-keys-inputs.bin > "$RUNNER_TEMP/bls-aggregate-keys-direct.log"
           cmp "$RUNNER_TEMP/bls-aggregate-keys-direct.log" proof-downloads/bls-aggregate-keys-proof-checks/bls-aggregate-keys-direct.log
-          export PATH="$RUNNER_TEMP/pinned-lean/bin:$PATH"
+          export PATH="/usr/lib/llvm-18/bin:$RUNNER_TEMP/pinned-lean/bin:$PATH"
           python3 -I trusted/tests/runner/read_equal_manifest.py "$RUNNER_TEMP/bls-aggregate-keys-expected.json"
           python3 -I trusted/tests/runner/hmac_equal.py verify --bls-aggregate-keys \
             --candidate candidate --evidence proof-downloads/bls-aggregate-keys-proof-checks --build build \
@@ -5399,7 +5420,7 @@ jobs:
           (steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'bls-sk-to-pk-proofs'))
         env:
           SOURCE_DATE_EPOCH: "0"
-          LEAN_NUM_THREADS: "2"
+          LEAN_NUM_THREADS: "1"
           EXPECTED_MANIFEST_B64: ${{ vars.BLS_SK_TO_PK_EXPECTED_MANIFEST_B64 }}
           EXPECTED_MANIFEST_SHA256: ${{ vars.BLS_SK_TO_PK_EXPECTED_MANIFEST_SHA256 }}
         run: |
@@ -5409,7 +5430,7 @@ jobs:
           sudo apt-get install -y clang-18 llvm-18 lld-18 qemu-user
           python3 -I trusted/tests/runner/check_bls_sk_to_pk_vectors.py --build build --reference-input proof-downloads/bls-sk-to-pk-proof-checks/bls-sk-to-pk-inputs.bin > "$RUNNER_TEMP/bls-sk-to-pk-direct.log"
           cmp "$RUNNER_TEMP/bls-sk-to-pk-direct.log" proof-downloads/bls-sk-to-pk-proof-checks/bls-sk-to-pk-direct.log
-          export PATH="$RUNNER_TEMP/pinned-lean/bin:$PATH"
+          export PATH="/usr/lib/llvm-18/bin:$RUNNER_TEMP/pinned-lean/bin:$PATH"
           python3 -I trusted/tests/runner/read_equal_manifest.py "$RUNNER_TEMP/bls-sk-to-pk-expected.json"
           python3 -I trusted/tests/runner/hmac_equal.py verify --bls-sk-to-pk \
             --candidate candidate --evidence proof-downloads/bls-sk-to-pk-proof-checks --build build \
@@ -5431,7 +5452,7 @@ jobs:
           (steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'bls-iso-map-g2-proofs'))
         env:
           SOURCE_DATE_EPOCH: "0"
-          LEAN_NUM_THREADS: "2"
+          LEAN_NUM_THREADS: "1"
           EXPECTED_MANIFEST_B64: ${{ vars.BLS_ISO_MAP_G2_EXPECTED_MANIFEST_B64 }}
           EXPECTED_MANIFEST_SHA256: ${{ vars.BLS_ISO_MAP_G2_EXPECTED_MANIFEST_SHA256 }}
         run: |
@@ -5441,7 +5462,7 @@ jobs:
           sudo apt-get install -y clang-18 llvm-18 lld-18 qemu-user
           python3 -I trusted/tests/runner/check_bls_iso_map_g2_vectors.py --build build --inputs proof-downloads/bls-iso-map-g2-proof-checks/bls-iso-map-g2-inputs.txt > "$RUNNER_TEMP/bls-iso-map-g2-direct.log"
           cmp "$RUNNER_TEMP/bls-iso-map-g2-direct.log" proof-downloads/bls-iso-map-g2-proof-checks/bls-iso-map-g2-direct.log
-          export PATH="$RUNNER_TEMP/pinned-lean/bin:$PATH"
+          export PATH="/usr/lib/llvm-18/bin:$RUNNER_TEMP/pinned-lean/bin:$PATH"
           python3 -I trusted/tests/runner/read_equal_manifest.py "$RUNNER_TEMP/bls-iso-map-g2-expected.json"
           python3 -I trusted/tests/runner/hmac_equal.py verify --bls-iso-map-g2 \
             --candidate candidate --evidence proof-downloads/bls-iso-map-g2-proof-checks --build build \
@@ -5463,7 +5484,7 @@ jobs:
           (steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'bls-swu-g-proofs'))
         env:
           SOURCE_DATE_EPOCH: "0"
-          LEAN_NUM_THREADS: "2"
+          LEAN_NUM_THREADS: "1"
           EXPECTED_MANIFEST_B64: ${{ vars.BLS_SWU_G_EXPECTED_MANIFEST_B64 }}
           EXPECTED_MANIFEST_SHA256: ${{ vars.BLS_SWU_G_EXPECTED_MANIFEST_SHA256 }}
         run: |
@@ -5473,7 +5494,7 @@ jobs:
           sudo apt-get install -y clang-18 llvm-18 lld-18 qemu-user
           python3 -I trusted/tests/runner/check_bls_swu_g_vectors.py --build build --inputs proof-downloads/bls-swu-g-proof-checks/bls-swu-g-inputs.txt > "$RUNNER_TEMP/bls-swu-g-direct.log"
           cmp "$RUNNER_TEMP/bls-swu-g-direct.log" proof-downloads/bls-swu-g-proof-checks/bls-swu-g-direct.log
-          export PATH="$RUNNER_TEMP/pinned-lean/bin:$PATH"
+          export PATH="/usr/lib/llvm-18/bin:$RUNNER_TEMP/pinned-lean/bin:$PATH"
           python3 -I trusted/tests/runner/read_equal_manifest.py "$RUNNER_TEMP/bls-swu-g-expected.json"
           python3 -I trusted/tests/runner/hmac_equal.py verify --bls-swu-g \
             --candidate candidate --evidence proof-downloads/bls-swu-g-proof-checks --build build \
@@ -5495,7 +5516,7 @@ jobs:
           (steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'bls-fp12-cyclotomic-pow-proofs'))
         env:
           SOURCE_DATE_EPOCH: "0"
-          LEAN_NUM_THREADS: "2"
+          LEAN_NUM_THREADS: "1"
           EXPECTED_MANIFEST_B64: ${{ vars.BLS_FP12_CYCLOTOMIC_POW_EXPECTED_MANIFEST_B64 }}
           EXPECTED_MANIFEST_SHA256: ${{ vars.BLS_FP12_CYCLOTOMIC_POW_EXPECTED_MANIFEST_SHA256 }}
         run: |
@@ -5505,7 +5526,7 @@ jobs:
           sudo apt-get install -y clang-18 llvm-18 lld-18 qemu-user
           python3 -I trusted/tests/runner/check_bls_fp12_cyclotomic_pow_vectors.py --build build --inputs proof-downloads/bls-fp12-cyclotomic-pow-proof-checks/bls-fp12-cyclotomic-pow-inputs.txt > "$RUNNER_TEMP/bls-fp12-cyclotomic-pow-direct.log"
           cmp "$RUNNER_TEMP/bls-fp12-cyclotomic-pow-direct.log" proof-downloads/bls-fp12-cyclotomic-pow-proof-checks/bls-fp12-cyclotomic-pow-direct.log
-          export PATH="$RUNNER_TEMP/pinned-lean/bin:$PATH"
+          export PATH="/usr/lib/llvm-18/bin:$RUNNER_TEMP/pinned-lean/bin:$PATH"
           python3 -I trusted/tests/runner/read_equal_manifest.py "$RUNNER_TEMP/bls-fp12-cyclotomic-pow-expected.json"
           python3 -I trusted/tests/runner/hmac_equal.py verify --bls-fp12-cyclotomic-pow \
             --candidate candidate --evidence proof-downloads/bls-fp12-cyclotomic-pow-proof-checks --build build \
@@ -5527,7 +5548,7 @@ jobs:
           (steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'bls-fp12-frobenius-proofs'))
         env:
           SOURCE_DATE_EPOCH: "0"
-          LEAN_NUM_THREADS: "2"
+          LEAN_NUM_THREADS: "1"
           EXPECTED_MANIFEST_B64: ${{ vars.BLS_FP12_FROBENIUS_EXPECTED_MANIFEST_B64 }}
           EXPECTED_MANIFEST_SHA256: ${{ vars.BLS_FP12_FROBENIUS_EXPECTED_MANIFEST_SHA256 }}
         run: |
@@ -5537,7 +5558,7 @@ jobs:
           sudo apt-get install -y clang-18 llvm-18 lld-18 qemu-user
           python3 -I trusted/tests/runner/check_bls_fp12_frobenius_vectors.py --build build --inputs proof-downloads/bls-fp12-frobenius-proof-checks/bls-fp12-frobenius-inputs.txt > "$RUNNER_TEMP/bls-fp12-frobenius-direct.log"
           cmp "$RUNNER_TEMP/bls-fp12-frobenius-direct.log" proof-downloads/bls-fp12-frobenius-proof-checks/bls-fp12-frobenius-direct.log
-          export PATH="$RUNNER_TEMP/pinned-lean/bin:$PATH"
+          export PATH="/usr/lib/llvm-18/bin:$RUNNER_TEMP/pinned-lean/bin:$PATH"
           python3 -I trusted/tests/runner/read_equal_manifest.py "$RUNNER_TEMP/bls-fp12-frobenius-expected.json"
           python3 -I trusted/tests/runner/hmac_equal.py verify --bls-fp12-frobenius \
             --candidate candidate --evidence proof-downloads/bls-fp12-frobenius-proof-checks --build build \
@@ -5566,7 +5587,7 @@ jobs:
           if ! command -v llvm-nm || ! command -v llvm-objdump || ! command -v ld64.lld || ! command -v ld.lld || ! command -v lld-link; then
             sudo apt-get update && sudo apt-get install -y llvm-18 lld-18
           fi
-          export PATH="$RUNNER_TEMP/pinned-lean/bin:$PATH"
+          export PATH="/usr/lib/llvm-18/bin:$RUNNER_TEMP/pinned-lean/bin:$PATH"
           python3 -I trusted/tests/runner/read_equal_manifest.py "$RUNNER_TEMP/kzg-fr-canonical-expected.json"
           python3 -I trusted/tests/runner/hmac_equal.py verify --kzg-fr-canonical \
             --candidate candidate --evidence proof-downloads/kzg-fr-canonical-proof-checks --build build \
@@ -5751,14 +5772,14 @@ jobs:
           ((vars.KZG_SHIFT_VALS_EXPECTED_MANIFEST_B64 != '' || vars.KZG_SHIFT_VALS_EXPECTED_MANIFEST_SHA256 != '') && (steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'kzg-shift-vals-proofs')))
         env:
           SOURCE_DATE_EPOCH: "0"
-          LEAN_NUM_THREADS: "2"
+          LEAN_NUM_THREADS: "1"
           EXPECTED_MANIFEST_B64: ${{ format('{0}{1}', vars.KZG_SHIFT_VALS_EXPECTED_MANIFEST_B64, vars.KZG_SHIFT_VALS_EXPECTED_MANIFEST_B64_SUFFIX) }}
           EXPECTED_MANIFEST_SHA256: ${{ vars.KZG_SHIFT_VALS_EXPECTED_MANIFEST_SHA256 }}
         run: |
           export PATH="/usr/lib/llvm-18/bin:$PATH"
           sudo apt-get update
           sudo apt-get install -y clang-18 llvm-18 lld-18 qemu-user gcc-aarch64-linux-gnu gcc-riscv64-linux-gnu libc6-dev-arm64-cross libc6-dev-riscv64-cross
-          export PATH="$RUNNER_TEMP/pinned-lean/bin:$PATH"
+          export PATH="/usr/lib/llvm-18/bin:$RUNNER_TEMP/pinned-lean/bin:$PATH"
           export PATH="/usr/lib/llvm-18/bin:$PATH"
           ulimit -s 524288
           python3 -I trusted/tests/runner/read_equal_manifest.py "$RUNNER_TEMP/kzg-shift-vals-expected.json"
@@ -5815,7 +5836,7 @@ jobs:
           if ! command -v llvm-nm || ! command -v llvm-objdump || ! command -v ld64.lld || ! command -v ld.lld || ! command -v lld-link; then
             sudo apt-get update && sudo apt-get install -y llvm-18 lld-18
           fi
-          export PATH="$RUNNER_TEMP/pinned-lean/bin:$PATH"
+          export PATH="/usr/lib/llvm-18/bin:$RUNNER_TEMP/pinned-lean/bin:$PATH"
           python3 -I trusted/tests/runner/read_equal_manifest.py "$RUNNER_TEMP/kzg-fr-to-bytes-expected.json"
           python3 -I trusted/tests/runner/hmac_equal.py verify --kzg-fr-to-bytes \
             --candidate candidate --evidence proof-downloads/kzg-fr-to-bytes-proof-checks --build build \
@@ -5843,7 +5864,7 @@ jobs:
           if ! command -v llvm-nm || ! command -v llvm-objdump || ! command -v ld64.lld || ! command -v ld.lld || ! command -v lld-link; then
             sudo apt-get update && sudo apt-get install -y llvm-18 lld-18
           fi
-          export PATH="$RUNNER_TEMP/pinned-lean/bin:$PATH"
+          export PATH="/usr/lib/llvm-18/bin:$RUNNER_TEMP/pinned-lean/bin:$PATH"
           python3 -I trusted/tests/runner/read_equal_manifest.py "$RUNNER_TEMP/kzg-fr-from-bytes-expected.json"
           python3 -I trusted/tests/runner/hmac_equal.py verify --kzg-fr-from-bytes \
             --candidate candidate --evidence proof-downloads/kzg-fr-from-bytes-proof-checks --build build \
@@ -6034,7 +6055,7 @@ jobs:
           chmod +x build/linux-*/runner*
           python3 -I trusted/tests/runner/test_kzg_validate_g1_native.py --build build > "$RUNNER_TEMP/kzg-validate-g1-direct.log"
           cmp "$RUNNER_TEMP/kzg-validate-g1-direct.log" proof-downloads/kzg-validate-g1-proof-checks/kzg-validate-g1-direct.log
-          ln -s "$PWD/build" candidate/build
+          ln -sfn "$PWD/build" candidate/build
           python3 -I trusted/tests/runner/read_equal_manifest.py "$RUNNER_TEMP/kzg-validate-g1-expected.json"
           python3 -I trusted/tests/runner/hmac_equal.py verify --kzg-validate-g1 \
             --candidate candidate --evidence proof-downloads/kzg-validate-g1-proof-checks --build build \
@@ -6114,7 +6135,7 @@ jobs:
           EXPECTED_MANIFEST_B64: ${{ vars.AES128_BITSLICE_EQUAL_EXPECTED_MANIFEST_B64 }}
           EXPECTED_MANIFEST_SHA256: ${{ vars.AES128_BITSLICE_EQUAL_EXPECTED_MANIFEST_SHA256 }}
           SOURCE_DATE_EPOCH: "0"
-          LEAN_NUM_THREADS: "2"
+          LEAN_NUM_THREADS: "1"
         run: |
           ulimit -s 524288
           python3 -I trusted/tests/runner/read_equal_manifest.py "$RUNNER_TEMP/aes128-bitslice-expected.json"
@@ -6144,7 +6165,7 @@ jobs:
           EXPECTED_MANIFEST_B64: ${{ vars.AES128_EXPAND_EQUAL_EXPECTED_MANIFEST_B64 }}
           EXPECTED_MANIFEST_SHA256: ${{ vars.AES128_EXPAND_EQUAL_EXPECTED_MANIFEST_SHA256 }}
           SOURCE_DATE_EPOCH: "0"
-          LEAN_NUM_THREADS: "2"
+          LEAN_NUM_THREADS: "1"
         run: |
           ulimit -s 524288
           python3 -I trusted/tests/runner/read_equal_manifest.py "$RUNNER_TEMP/aes128-expand-expected.json"
@@ -6174,7 +6195,7 @@ jobs:
           EXPECTED_MANIFEST_B64: ${{ vars.AES128_MIX_EQUAL_EXPECTED_MANIFEST_B64 }}
           EXPECTED_MANIFEST_SHA256: ${{ vars.AES128_MIX_EQUAL_EXPECTED_MANIFEST_SHA256 }}
           SOURCE_DATE_EPOCH: "0"
-          LEAN_NUM_THREADS: "2"
+          LEAN_NUM_THREADS: "1"
         run: |
           ulimit -s 524288
           python3 -I trusted/tests/runner/read_equal_manifest.py "$RUNNER_TEMP/aes128-mix-expected.json"
@@ -6204,7 +6225,7 @@ jobs:
           EXPECTED_MANIFEST_B64: ${{ vars.AES128_ENCRYPT4_EQUAL_EXPECTED_MANIFEST_B64 }}
           EXPECTED_MANIFEST_SHA256: ${{ vars.AES128_ENCRYPT4_EQUAL_EXPECTED_MANIFEST_SHA256 }}
           SOURCE_DATE_EPOCH: "0"
-          LEAN_NUM_THREADS: "2"
+          LEAN_NUM_THREADS: "1"
         run: |
           ulimit -s 524288
           python3 -I trusted/tests/runner/read_equal_manifest.py "$RUNNER_TEMP/aes128-encrypt4-expected.json"
@@ -6233,7 +6254,7 @@ jobs:
           EXPECTED_MANIFEST_B64: ${{ vars.BLS_G1_DECODE_EXPECTED_MANIFEST_B64 }}
           EXPECTED_MANIFEST_SHA256: ${{ vars.BLS_G1_DECODE_EXPECTED_MANIFEST_SHA256 }}
           SOURCE_DATE_EPOCH: "0"
-          LEAN_NUM_THREADS: "2"
+          LEAN_NUM_THREADS: "1"
         run: |
           ulimit -s 524288
           python3 -I trusted/tests/runner/read_equal_manifest.py "$RUNNER_TEMP/bls-g1-decode-expected.json"
@@ -6261,7 +6282,7 @@ jobs:
           EXPECTED_MANIFEST_B64: ${{ vars.BLS_G1_IN_SUBGROUP_EXPECTED_MANIFEST_B64 }}
           EXPECTED_MANIFEST_SHA256: ${{ vars.BLS_G1_IN_SUBGROUP_EXPECTED_MANIFEST_SHA256 }}
           SOURCE_DATE_EPOCH: "0"
-          LEAN_NUM_THREADS: "2"
+          LEAN_NUM_THREADS: "1"
         run: |
           ulimit -s 524288
           python3 -I trusted/tests/runner/read_equal_manifest.py "$RUNNER_TEMP/bls-g1-in-subgroup-expected.json"
@@ -6289,7 +6310,7 @@ jobs:
           EXPECTED_MANIFEST_B64: ${{ vars.BLS_G1_MUL_EXPECTED_MANIFEST_B64 }}
           EXPECTED_MANIFEST_SHA256: ${{ vars.BLS_G1_MUL_EXPECTED_MANIFEST_SHA256 }}
           SOURCE_DATE_EPOCH: "0"
-          LEAN_NUM_THREADS: "2"
+          LEAN_NUM_THREADS: "1"
         run: |
           ulimit -s 524288
           python3 -I trusted/tests/runner/read_equal_manifest.py "$RUNNER_TEMP/bls-g1-mul-expected.json"
@@ -6317,7 +6338,7 @@ jobs:
           EXPECTED_MANIFEST_B64: ${{ vars.BLS_G1_UNCOMPRESS_EXPECTED_MANIFEST_B64 }}
           EXPECTED_MANIFEST_SHA256: ${{ vars.BLS_G1_UNCOMPRESS_EXPECTED_MANIFEST_SHA256 }}
           SOURCE_DATE_EPOCH: "0"
-          LEAN_NUM_THREADS: "2"
+          LEAN_NUM_THREADS: "1"
         run: |
           ulimit -s 524288
           python3 -I trusted/tests/runner/read_equal_manifest.py "$RUNNER_TEMP/bls-g1-uncompress-expected.json"
@@ -6345,7 +6366,7 @@ jobs:
           EXPECTED_MANIFEST_B64: ${{ vars.BLS_KEY_VALIDATE_EXPECTED_MANIFEST_B64 }}
           EXPECTED_MANIFEST_SHA256: ${{ vars.BLS_KEY_VALIDATE_EXPECTED_MANIFEST_SHA256 }}
           SOURCE_DATE_EPOCH: "0"
-          LEAN_NUM_THREADS: "2"
+          LEAN_NUM_THREADS: "1"
         run: |
           ulimit -s 524288
           python3 -I trusted/tests/runner/read_equal_manifest.py "$RUNNER_TEMP/bls-key-validate-expected.json"
@@ -6373,7 +6394,7 @@ jobs:
           EXPECTED_MANIFEST_B64: ${{ vars.BLS_KEY_VALIDATE_POINT_EXPECTED_MANIFEST_B64 }}
           EXPECTED_MANIFEST_SHA256: ${{ vars.BLS_KEY_VALIDATE_POINT_EXPECTED_MANIFEST_SHA256 }}
           SOURCE_DATE_EPOCH: "0"
-          LEAN_NUM_THREADS: "2"
+          LEAN_NUM_THREADS: "1"
         run: |
           ulimit -s 524288
           python3 -I trusted/tests/runner/read_equal_manifest.py "$RUNNER_TEMP/bls-key-validate-point-expected.json"
@@ -6402,7 +6423,7 @@ jobs:
           EXPECTED_MANIFEST_B64: ${{ vars.ED25519_POINT_ADD_EXPECTED_MANIFEST_B64 }}
           EXPECTED_MANIFEST_SHA256: ${{ vars.ED25519_POINT_ADD_EXPECTED_MANIFEST_SHA256 }}
           SOURCE_DATE_EPOCH: "0"
-          LEAN_NUM_THREADS: "2"
+          LEAN_NUM_THREADS: "1"
         run: |
           ulimit -s 524288
           python3 -I trusted/tests/runner/read_equal_manifest.py "$RUNNER_TEMP/ed25519-point-add-expected.json"
@@ -6432,7 +6453,7 @@ jobs:
           EXPECTED_MANIFEST_B64: ${{ vars.ED25519_POINT_DECODE_EXPECTED_MANIFEST_B64 }}
           EXPECTED_MANIFEST_SHA256: ${{ vars.ED25519_POINT_DECODE_EXPECTED_MANIFEST_SHA256 }}
           SOURCE_DATE_EPOCH: "0"
-          LEAN_NUM_THREADS: "2"
+          LEAN_NUM_THREADS: "1"
         run: |
           ulimit -s 524288
           python3 -I trusted/tests/runner/read_equal_manifest.py "$RUNNER_TEMP/ed25519-point-decode-expected.json"
@@ -6462,7 +6483,7 @@ jobs:
           EXPECTED_MANIFEST_B64: ${{ vars.ED25519_POINT_DOUBLE_EXPECTED_MANIFEST_B64 }}
           EXPECTED_MANIFEST_SHA256: ${{ vars.ED25519_POINT_DOUBLE_EXPECTED_MANIFEST_SHA256 }}
           SOURCE_DATE_EPOCH: "0"
-          LEAN_NUM_THREADS: "2"
+          LEAN_NUM_THREADS: "1"
         run: |
           ulimit -s 524288
           python3 -I trusted/tests/runner/read_equal_manifest.py "$RUNNER_TEMP/ed25519-point-double-expected.json"
@@ -6492,7 +6513,7 @@ jobs:
           EXPECTED_MANIFEST_B64: ${{ vars.ED25519_POINT_ENCODE_EXPECTED_MANIFEST_B64 }}
           EXPECTED_MANIFEST_SHA256: ${{ vars.ED25519_POINT_ENCODE_EXPECTED_MANIFEST_SHA256 }}
           SOURCE_DATE_EPOCH: "0"
-          LEAN_NUM_THREADS: "2"
+          LEAN_NUM_THREADS: "1"
         run: |
           ulimit -s 524288
           python3 -I trusted/tests/runner/read_equal_manifest.py "$RUNNER_TEMP/ed25519-point-encode-expected.json"
@@ -6522,7 +6543,7 @@ jobs:
           EXPECTED_MANIFEST_B64: ${{ vars.ED25519_POINT_MUL_EXPECTED_MANIFEST_B64 }}
           EXPECTED_MANIFEST_SHA256: ${{ vars.ED25519_POINT_MUL_EXPECTED_MANIFEST_SHA256 }}
           SOURCE_DATE_EPOCH: "0"
-          LEAN_NUM_THREADS: "2"
+          LEAN_NUM_THREADS: "1"
         run: |
           ulimit -s 524288
           python3 -I trusted/tests/runner/read_equal_manifest.py "$RUNNER_TEMP/ed25519-point-mul-expected.json"
@@ -6552,7 +6573,7 @@ jobs:
           EXPECTED_MANIFEST_B64: ${{ vars.ED25519_VERIFY_EXPECTED_MANIFEST_B64 }}
           EXPECTED_MANIFEST_SHA256: ${{ vars.ED25519_VERIFY_EXPECTED_MANIFEST_SHA256 }}
           SOURCE_DATE_EPOCH: "0"
-          LEAN_NUM_THREADS: "2"
+          LEAN_NUM_THREADS: "1"
         run: |
           ulimit -s 524288
           python3 -I trusted/tests/runner/read_equal_manifest.py "$RUNNER_TEMP/ed25519-verify-expected.json"
@@ -6582,7 +6603,7 @@ jobs:
           EXPECTED_MANIFEST_B64: ${{ vars.HMAC_ENTRY_EQUAL_EXPECTED_MANIFEST_B64 }}
           EXPECTED_MANIFEST_SHA256: ${{ vars.HMAC_ENTRY_EQUAL_EXPECTED_MANIFEST_SHA256 }}
           SOURCE_DATE_EPOCH: "0"
-          LEAN_NUM_THREADS: "2"
+          LEAN_NUM_THREADS: "1"
         run: |
           ulimit -s 524288
           python3 -I trusted/tests/runner/read_equal_manifest.py "$RUNNER_TEMP/hmac-entry-expected.json"
@@ -6612,7 +6633,7 @@ jobs:
           EXPECTED_MANIFEST_B64: ${{ vars.HMAC_FINISH_EQUAL_EXPECTED_MANIFEST_B64 }}
           EXPECTED_MANIFEST_SHA256: ${{ vars.HMAC_FINISH_EQUAL_EXPECTED_MANIFEST_SHA256 }}
           SOURCE_DATE_EPOCH: "0"
-          LEAN_NUM_THREADS: "2"
+          LEAN_NUM_THREADS: "1"
         run: |
           ulimit -s 524288
           python3 -I trusted/tests/runner/read_equal_manifest.py "$RUNNER_TEMP/hmac-finish-expected.json"
@@ -6642,7 +6663,7 @@ jobs:
           EXPECTED_MANIFEST_B64: ${{ vars.HMAC_KEY_EQUAL_EXPECTED_MANIFEST_B64 }}
           EXPECTED_MANIFEST_SHA256: ${{ vars.HMAC_KEY_EQUAL_EXPECTED_MANIFEST_SHA256 }}
           SOURCE_DATE_EPOCH: "0"
-          LEAN_NUM_THREADS: "2"
+          LEAN_NUM_THREADS: "1"
         run: |
           ulimit -s 524288
           python3 -I trusted/tests/runner/read_equal_manifest.py "$RUNNER_TEMP/hmac-key-expected.json"
@@ -6672,7 +6693,7 @@ jobs:
           EXPECTED_MANIFEST_B64: ${{ vars.X25519_INVERT_EXPECTED_MANIFEST_B64 }}
           EXPECTED_MANIFEST_SHA256: ${{ vars.X25519_INVERT_EXPECTED_MANIFEST_SHA256 }}
           SOURCE_DATE_EPOCH: "0"
-          LEAN_NUM_THREADS: "2"
+          LEAN_NUM_THREADS: "1"
         run: |
           ulimit -s 524288
           python3 -I trusted/tests/runner/read_equal_manifest.py "$RUNNER_TEMP/x25519-invert-expected.json"

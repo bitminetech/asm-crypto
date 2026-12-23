@@ -13,7 +13,7 @@ permissions:
 
 # The imported Sail decoder and generated proofs can each occupy several GB.
 env:
-  LEAN_NUM_THREADS: "2"
+  LEAN_NUM_THREADS: "1"
   EXPECTED_SOURCE_TABLE_B64: ${{ vars.EQUAL_SOURCE_TABLE_B64 }}
   EXPECTED_SOURCE_TABLE_B64_SUFFIX: ${{ vars.EQUAL_SOURCE_TABLE_B64_SUFFIX }}
   EXPECTED_SOURCE_TABLE_B64_TAIL: ${{ vars.EQUAL_SOURCE_TABLE_B64_TAIL }}
@@ -485,6 +485,278 @@ jobs:
           path: ${{ runner.temp }}/proof-imports/
           if-no-files-found: error
           compression-level: 0
+
+  pairing-dependencies:
+    needs: [g1-dependencies, fp6-dependencies]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 360
+    env: { LEAN_NUM_THREADS: "1" }
+    steps:
+      - *checkout-source
+      - *clean-source
+      - *install-lean
+      - *fetch-curve-mathlib
+      - &restore-dep-g1-dependencies
+        uses: ./.github/actions/restore-lean-dependencies
+        with: { archive: g1-dependencies }
+      - &restore-dep-fp6-dependencies
+        uses: ./.github/actions/restore-lean-dependencies
+        with: { archive: fp6-dependencies }
+      - name: Elaborate pairing-dependencies
+        run: |
+          ulimit -s 524288
+          python3 -I tests/runner/check_lean_dependencies.py
+          lake build +Proofs.BlsG2DoubleEqual:olean +Proofs.BlsG2AddEqual:olean +Proofs.BlsFp12MulStandardEqual:olean +Proofs.BlsFp12SquareEqual:olean +Proofs.BlsFinalExponentiationEqual:olean
+      - *package-dependencies
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with: { name: pairing-dependencies, path: "${{ runner.temp }}/proof-imports/", if-no-files-found: error, compression-level: 0 }
+
+  kzg-fft-dependencies:
+    needs: [g1-dependencies, fp6-dependencies]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 360
+    env: { LEAN_NUM_THREADS: "1" }
+    steps:
+      - *checkout-source
+      - *clean-source
+      - *install-lean
+      - *fetch-curve-mathlib
+      - *restore-dep-g1-dependencies
+      - *restore-dep-fp6-dependencies
+      - name: Elaborate kzg-fft-dependencies
+        run: |
+          ulimit -s 524288
+          python3 -I tests/runner/check_lean_dependencies.py
+          lake build +Proofs.KzgFftEqual:olean +Proofs.KzgG1LincombEqual:olean
+      - *package-dependencies
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with: { name: kzg-fft-dependencies, path: "${{ runner.temp }}/proof-imports/", if-no-files-found: error, compression-level: 0 }
+
+  kzg-poly-dependencies:
+    needs: [kzg-fft-dependencies, pairing-dependencies]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 360
+    env: { LEAN_NUM_THREADS: "1" }
+    steps:
+      - *checkout-source
+      - *clean-source
+      - *install-lean
+      - *fetch-curve-mathlib
+      - &restore-dep-kzg-fft-dependencies
+        uses: ./.github/actions/restore-lean-dependencies
+        with: { archive: kzg-fft-dependencies }
+      - &restore-dep-pairing-dependencies
+        uses: ./.github/actions/restore-lean-dependencies
+        with: { archive: pairing-dependencies }
+      - name: Elaborate kzg-poly-dependencies
+        run: |
+          ulimit -s 524288
+          python3 -I tests/runner/check_lean_dependencies.py
+          lake build +Proofs.KzgEvaluateEqual:olean +Proofs.KzgQuotientInDomainEqual:olean +Proofs.KzgInterpolateEqual:olean +Proofs.KzgProofImplEqual:olean
+      - *package-dependencies
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with: { name: kzg-poly-dependencies, path: "${{ runner.temp }}/proof-imports/", if-no-files-found: error, compression-level: 0 }
+
+  kzg-commit-dependencies:
+    needs: kzg-poly-dependencies
+    runs-on: ubuntu-24.04
+    timeout-minutes: 360
+    env: { LEAN_NUM_THREADS: "1" }
+    steps:
+      - *checkout-source
+      - *clean-source
+      - *install-lean
+      - *fetch-curve-mathlib
+      - &restore-dep-kzg-poly-dependencies
+        uses: ./.github/actions/restore-lean-dependencies
+        with: { archive: kzg-poly-dependencies }
+      - name: Elaborate kzg-commit-dependencies
+        run: |
+          ulimit -s 524288
+          python3 -I tests/runner/check_lean_dependencies.py
+          lake build +Proofs.KzgBlobToKzgCommitmentEqual:olean +Proofs.KzgComputeChallengeEqual:olean +Proofs.KzgComputeCellsEqual:olean
+      - *package-dependencies
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with: { name: kzg-commit-dependencies, path: "${{ runner.temp }}/proof-imports/", if-no-files-found: error, compression-level: 0 }
+
+  kzg-fk20-dependencies:
+    needs: kzg-commit-dependencies
+    runs-on: ubuntu-24.04
+    timeout-minutes: 360
+    env: { LEAN_NUM_THREADS: "1" }
+    steps:
+      - *checkout-source
+      - *clean-source
+      - *install-lean
+      - *fetch-curve-mathlib
+      - &restore-dep-kzg-commit-dependencies
+        uses: ./.github/actions/restore-lean-dependencies
+        with: { archive: kzg-commit-dependencies }
+      - name: Elaborate kzg-fk20-dependencies
+        run: |
+          ulimit -s 524288
+          python3 -I tests/runner/check_lean_dependencies.py
+          lake build +Proofs.KzgFk20Equal:olean +Proofs.KzgComputeCellsAndKzgProofsEqual:olean +Proofs.KzgComputeKzgProofEqual:olean +Proofs.KzgComputeBlobKzgProofEqual:olean
+      - *package-dependencies
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with: { name: kzg-fk20-dependencies, path: "${{ runner.temp }}/proof-imports/", if-no-files-found: error, compression-level: 0 }
+
+  g2-miller-dependencies:
+    needs: [pairing-dependencies, kzg-fft-dependencies]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 360
+    env: { LEAN_NUM_THREADS: "1" }
+    steps:
+      - *checkout-source
+      - *clean-source
+      - *install-lean
+      - *fetch-curve-mathlib
+      - *restore-dep-pairing-dependencies
+      - *restore-dep-kzg-fft-dependencies
+      - name: Elaborate g2-miller-dependencies
+        run: |
+          ulimit -s 524288
+          python3 -I tests/runner/check_lean_dependencies.py
+          lake build +Proofs.BlsMillerLoopEqual:olean +Proofs.BlsPairingCheckEqual:olean +Proofs.BlsG2UncompressEqual:olean
+      - *package-dependencies
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with: { name: g2-miller-dependencies, path: "${{ runner.temp }}/proof-imports/", if-no-files-found: error, compression-level: 0 }
+
+  g2-decode-dependencies:
+    needs: g2-miller-dependencies
+    runs-on: ubuntu-24.04
+    timeout-minutes: 360
+    env: { LEAN_NUM_THREADS: "1" }
+    steps:
+      - *checkout-source
+      - *clean-source
+      - *install-lean
+      - *fetch-curve-mathlib
+      - &restore-dep-g2-miller-dependencies
+        uses: ./.github/actions/restore-lean-dependencies
+        with: { archive: g2-miller-dependencies }
+      - name: Elaborate g2-decode-dependencies
+        run: |
+          ulimit -s 524288
+          python3 -I tests/runner/check_lean_dependencies.py
+          lake build +Proofs.BlsG2DecodeEqual:olean +Proofs.BlsSimpleSwuEqual:olean
+      - *package-dependencies
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with: { name: g2-decode-dependencies, path: "${{ runner.temp }}/proof-imports/", if-no-files-found: error, compression-level: 0 }
+
+  g2-sign-dependencies:
+    needs: g2-decode-dependencies
+    runs-on: ubuntu-24.04
+    timeout-minutes: 360
+    env: { LEAN_NUM_THREADS: "1" }
+    steps:
+      - *checkout-source
+      - *clean-source
+      - *install-lean
+      - *fetch-curve-mathlib
+      - &restore-dep-g2-decode-dependencies
+        uses: ./.github/actions/restore-lean-dependencies
+        with: { archive: g2-decode-dependencies }
+      - name: Elaborate g2-sign-dependencies
+        run: |
+          ulimit -s 524288
+          python3 -I tests/runner/check_lean_dependencies.py
+          lake build +Proofs.BlsHashToG2PointEqual:olean +Proofs.BlsHashToG2Equal:olean +Proofs.BlsSignEqual:olean
+      - *package-dependencies
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with: { name: g2-sign-dependencies, path: "${{ runner.temp }}/proof-imports/", if-no-files-found: error, compression-level: 0 }
+
+  bls-core-verify-dependencies:
+    needs: [g2-sign-dependencies, kzg-fk20-dependencies]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 360
+    env: { LEAN_NUM_THREADS: "1" }
+    steps:
+      - *checkout-source
+      - *clean-source
+      - *install-lean
+      - *fetch-curve-mathlib
+      - &restore-dep-g2-sign-dependencies
+        uses: ./.github/actions/restore-lean-dependencies
+        with: { archive: g2-sign-dependencies }
+      - &restore-dep-kzg-fk20-dependencies
+        uses: ./.github/actions/restore-lean-dependencies
+        with: { archive: kzg-fk20-dependencies }
+      - name: Elaborate bls-core-verify-dependencies
+        run: |
+          ulimit -s 524288
+          python3 -I tests/runner/check_lean_dependencies.py
+          lake build +Proofs.KzgTrustedSetupOfBytesEqual:olean +Proofs.BlsCoreVerifyPointEqual:olean +Proofs.KzgVerifyImplEqual:olean +Proofs.KzgComputeVerifyCellKzgProofBatchChallengeEqual:olean +Proofs.KzgCellExamples:olean
+      - *package-dependencies
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with: { name: bls-core-verify-dependencies, path: "${{ runner.temp }}/proof-imports/", if-no-files-found: error, compression-level: 0 }
+
+  bls-verify-dependencies:
+    needs: bls-core-verify-dependencies
+    runs-on: ubuntu-24.04
+    timeout-minutes: 360
+    env: { LEAN_NUM_THREADS: "1" }
+    steps:
+      - *checkout-source
+      - *clean-source
+      - *install-lean
+      - *fetch-curve-mathlib
+      - &restore-dep-bls-core-verify-dependencies
+        uses: ./.github/actions/restore-lean-dependencies
+        with: { archive: bls-core-verify-dependencies }
+      - name: Elaborate bls-verify-dependencies
+        run: |
+          ulimit -s 524288
+          python3 -I tests/runner/check_lean_dependencies.py
+          lake build +Proofs.BlsCoreVerifyEqual:olean +Proofs.BlsVerifyEqual:olean +Proofs.BlsFastVerifyEqual:olean +Proofs.KzgVerifyKzgProofEqual:olean +Proofs.KzgVerifyBlobKzgProofEqual:olean
+      - *package-dependencies
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with: { name: bls-verify-dependencies, path: "${{ runner.temp }}/proof-imports/", if-no-files-found: error, compression-level: 0 }
+
+  kzg-batch-blob-dependencies:
+    needs: bls-verify-dependencies
+    runs-on: ubuntu-24.04
+    timeout-minutes: 360
+    env: { LEAN_NUM_THREADS: "1" }
+    steps:
+      - *checkout-source
+      - *clean-source
+      - *install-lean
+      - *fetch-curve-mathlib
+      - &restore-dep-bls-verify-dependencies
+        uses: ./.github/actions/restore-lean-dependencies
+        with: { archive: bls-verify-dependencies }
+      - name: Elaborate kzg-batch-blob-dependencies
+        run: |
+          ulimit -s 524288
+          python3 -I tests/runner/check_lean_dependencies.py
+          lake build +Proofs.KzgVerifyBlobKzgProofBatchEqual:olean
+      - *package-dependencies
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with: { name: kzg-batch-blob-dependencies, path: "${{ runner.temp }}/proof-imports/", if-no-files-found: error, compression-level: 0 }
+
+  kzg-batch-cell-dependencies:
+    needs: [bls-verify-dependencies, kzg-batch-blob-dependencies]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 360
+    env: { LEAN_NUM_THREADS: "1" }
+    steps:
+      - *checkout-source
+      - *clean-source
+      - *install-lean
+      - *fetch-curve-mathlib
+      - *restore-dep-bls-verify-dependencies
+      - &restore-dep-kzg-batch-blob-dependencies
+        uses: ./.github/actions/restore-lean-dependencies
+        with: { archive: kzg-batch-blob-dependencies }
+      - name: Elaborate kzg-batch-cell-dependencies
+        run: |
+          ulimit -s 524288
+          python3 -I tests/runner/check_lean_dependencies.py
+          lake build +Proofs.KzgVerifyCellKzgProofBatchEqual:olean
+      - *package-dependencies
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with: { name: kzg-batch-cell-dependencies, path: "${{ runner.temp }}/proof-imports/", if-no-files-found: error, compression-level: 0 }
 
   poly1305-proofs:
     needs: [build, lean-dependencies]
@@ -1376,7 +1648,7 @@ jobs:
           path: build/verification/
 
   bls-g2-add-proofs:
-    needs: [build, field-dependencies]
+    needs: [build, fp6-dependencies]
     runs-on: ubuntu-24.04
     timeout-minutes: 360
     env:
@@ -1388,11 +1660,13 @@ jobs:
       - *download-vectors
       - uses: ./.github/actions/select-lean-replay
         id: replay
-        with:
-          proofs: --bls-g2-add
+        with: { proofs: --bls-g2-add }
       - *install-lean-if-needed
       - *fetch-mathlib-if-needed-sh
-      - *restore-field-if-needed
+      - &restore-dep-fp6-dependencies-cond
+        uses: ./.github/actions/restore-lean-dependencies
+        if: steps.replay.outputs.matched != 'true'
+        with: { archive: fp6-dependencies }
       - name: Check BLS G2 addition axioms, fresh kernel replay and artifacts
         run: |
           export PATH="/usr/lib/llvm-18/bin:$PATH"
@@ -1410,11 +1684,9 @@ jobs:
           python3 -I tests/runner/hmac_equal.py check --bls-g2-add \
             --trusted-manifest "$RUNNER_TEMP/bls-g2-add-expected.json" \
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
-        with:
-          name: bls-g2-add-proof-checks
-          path: build/verification/
+        with: { name: bls-g2-add-proof-checks, path: build/verification/ }
 
   bls-g2-double-proofs:
     needs: [build, field-dependencies]
@@ -3085,7 +3357,7 @@ jobs:
           path: build/verification/
 
   bls-g1-compress-proofs:
-    needs: [build, field-dependencies]
+    needs: [build, fp6-dependencies]
     runs-on: ubuntu-24.04
     timeout-minutes: 360
     env:
@@ -3096,11 +3368,10 @@ jobs:
       - *download-build
       - uses: ./.github/actions/select-lean-replay
         id: replay
-        with:
-          proofs: --bls-g1-compress
+        with: { proofs: --bls-g1-compress }
       - *install-lean-if-needed
       - *fetch-mathlib-if-needed
-      - *restore-field-if-needed
+      - *restore-dep-fp6-dependencies-cond
       - name: Check BLS G1 compression axioms, fresh kernel replay and artifacts
         run: |
           export PATH="/usr/lib/llvm-18/bin:$PATH"
@@ -3117,11 +3388,9 @@ jobs:
           python3 -I tests/runner/hmac_equal.py check --bls-g1-compress \
             --trusted-manifest "$RUNNER_TEMP/bls-g1-compress-expected.json" \
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
-        with:
-          name: bls-g1-compress-proof-checks
-          path: build/verification/
+        with: { name: bls-g1-compress-proof-checks, path: build/verification/ }
 
   bls-g2-compress-proofs:
     needs: [build, fp6-dependencies]
@@ -3841,7 +4110,7 @@ jobs:
     timeout-minutes: 360
     env:
       SOURCE_DATE_EPOCH: "0"
-      LEAN_NUM_THREADS: "2"
+      LEAN_NUM_THREADS: "1"
     steps:
       - *checkout-source
       - *clean-source
@@ -3866,11 +4135,9 @@ jobs:
           python3 -I tests/runner/hmac_equal.py check --bls-fp12-mul-line \
             --trusted-manifest "$RUNNER_TEMP/bls-fp12-mul-line-expected.json" \
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
-        with:
-          name: bls-fp12-mul-line-proof-checks
-          path: build/verification/
+        with: { name: bls-fp12-mul-line-proof-checks, path: build/verification/ }
 
   bls-fp12-cyclotomic-square-proofs:
     needs: [build, fp6-dependencies]
@@ -4014,11 +4281,9 @@ jobs:
           python3 -I tests/runner/hmac_equal.py check --bls-iso-map-g2 \
             --trusted-manifest "$RUNNER_TEMP/bls-iso-map-g2-expected.json" \
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
-        with:
-          name: bls-iso-map-g2-proof-checks
-          path: build/verification/
+        with: { name: bls-iso-map-g2-proof-checks, path: build/verification/ }
 
   bls-swu-g-proofs:
     needs: [build, field-dependencies]
@@ -6661,30 +6926,29 @@ jobs:
   # On a push to main, commit them when they changed. When main has moved on,
   # the push is skipped: the newer run writes the tables then.
   bls-g2-in-subgroup-proofs:
-    needs: [build, lean-dependencies]
+    needs: [build, kzg-poly-dependencies]
     runs-on: ubuntu-24.04
-    timeout-minutes: 240
+    timeout-minutes: 360
     steps:
       - *checkout-source
       - *clean-source
       - *download-build
       - uses: ./.github/actions/select-lean-replay
         id: replay
-        with:
-          proofs: --bls-g2-in-subgroup
+        with: { proofs: --bls-g2-in-subgroup }
       - *install-lean-if-needed
       - &fetch-imported-mathlib-if-needed
         name: Fetch pinned proof dependencies
         if: steps.replay.outputs.matched != 'true'
         run: bash tests/runner/fetch_ci_mathlib.sh
-      - *restore-models-if-needed
+      - &restore-dep-kzg-poly-dependencies-cond
+        uses: ./.github/actions/restore-lean-dependencies
+        if: steps.replay.outputs.matched != 'true'
+        with: { archive: kzg-poly-dependencies }
       - name: Check BLS G2 subgroup membership axioms, fresh kernel replay and artifacts
         run: |
           export PATH="/usr/lib/llvm-18/bin:$PATH"
-          if ! command -v llvm-nm || ! command -v llvm-objdump || ! command -v ld64.lld || ! command -v ld.lld || ! command -v lld-link; then
-            bash tests/runner/install_ci_cross_tools.sh
-          fi
-          echo /usr/lib/llvm-18/bin >> "$GITHUB_PATH"
+          bash tests/runner/install_ci_cross_tools.sh
           if [ -z "${ASM_CRYPTO_REPLAY_DIR:-}" ]; then
             tests/runner/check_bls_g2_in_subgroup_supporting_proofs.sh
           fi
@@ -6697,34 +6961,31 @@ jobs:
           python3 -I tests/runner/hmac_equal.py check --bls-g2-in-subgroup \
             --trusted-manifest "$RUNNER_TEMP/bls-g2-in-subgroup-expected.json" \
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
-        with:
-          name: bls-g2-in-subgroup-proof-checks
-          path: build/verification/
+        with: { name: bls-g2-in-subgroup-proof-checks, path: build/verification/ }
 
   bls-g2-uncompress-proofs:
-    needs: [build, lean-dependencies]
+    needs: [build, kzg-fft-dependencies]
     runs-on: ubuntu-24.04
-    timeout-minutes: 240
+    timeout-minutes: 360
     steps:
       - *checkout-source
       - *clean-source
       - *download-build
       - uses: ./.github/actions/select-lean-replay
         id: replay
-        with:
-          proofs: --bls-g2-uncompress
+        with: { proofs: --bls-g2-uncompress }
       - *install-lean-if-needed
       - *fetch-imported-mathlib-if-needed
-      - *restore-models-if-needed
+      - &restore-dep-kzg-fft-dependencies-cond
+        uses: ./.github/actions/restore-lean-dependencies
+        if: steps.replay.outputs.matched != 'true'
+        with: { archive: kzg-fft-dependencies }
       - name: Check BLS G2 uncompression axioms, fresh kernel replay and artifacts
         run: |
           export PATH="/usr/lib/llvm-18/bin:$PATH"
-          if ! command -v llvm-nm || ! command -v llvm-objdump || ! command -v ld64.lld || ! command -v ld.lld || ! command -v lld-link; then
-            bash tests/runner/install_ci_cross_tools.sh
-          fi
-          echo /usr/lib/llvm-18/bin >> "$GITHUB_PATH"
+          bash tests/runner/install_ci_cross_tools.sh
           if [ -z "${ASM_CRYPTO_REPLAY_DIR:-}" ]; then
             tests/runner/check_bls_g2_uncompress_supporting_proofs.sh
           fi
@@ -6737,34 +6998,31 @@ jobs:
           python3 -I tests/runner/hmac_equal.py check --bls-g2-uncompress \
             --trusted-manifest "$RUNNER_TEMP/bls-g2-uncompress-expected.json" \
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
-        with:
-          name: bls-g2-uncompress-proof-checks
-          path: build/verification/
+        with: { name: bls-g2-uncompress-proof-checks, path: build/verification/ }
 
   bls-g2-decode-proofs:
-    needs: [build, lean-dependencies]
+    needs: [build, g2-decode-dependencies]
     runs-on: ubuntu-24.04
-    timeout-minutes: 240
+    timeout-minutes: 360
     steps:
       - *checkout-source
       - *clean-source
       - *download-build
       - uses: ./.github/actions/select-lean-replay
         id: replay
-        with:
-          proofs: --bls-g2-decode
+        with: { proofs: --bls-g2-decode }
       - *install-lean-if-needed
       - *fetch-imported-mathlib-if-needed
-      - *restore-models-if-needed
+      - &restore-dep-g2-decode-dependencies-cond
+        uses: ./.github/actions/restore-lean-dependencies
+        if: steps.replay.outputs.matched != 'true'
+        with: { archive: g2-decode-dependencies }
       - name: Check BLS G2 decoding axioms, fresh kernel replay and artifacts
         run: |
           export PATH="/usr/lib/llvm-18/bin:$PATH"
-          if ! command -v llvm-nm || ! command -v llvm-objdump || ! command -v ld64.lld || ! command -v ld.lld || ! command -v lld-link; then
-            bash tests/runner/install_ci_cross_tools.sh
-          fi
-          echo /usr/lib/llvm-18/bin >> "$GITHUB_PATH"
+          bash tests/runner/install_ci_cross_tools.sh
           if [ -z "${ASM_CRYPTO_REPLAY_DIR:-}" ]; then
             tests/runner/check_bls_g2_decode_supporting_proofs.sh
           fi
@@ -6777,34 +7035,28 @@ jobs:
           python3 -I tests/runner/hmac_equal.py check --bls-g2-decode \
             --trusted-manifest "$RUNNER_TEMP/bls-g2-decode-expected.json" \
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
-        with:
-          name: bls-g2-decode-proof-checks
-          path: build/verification/
+        with: { name: bls-g2-decode-proof-checks, path: build/verification/ }
 
   bls-clear-cofactor-proofs:
-    needs: [build, lean-dependencies]
+    needs: [build, kzg-poly-dependencies]
     runs-on: ubuntu-24.04
-    timeout-minutes: 240
+    timeout-minutes: 360
     steps:
       - *checkout-source
       - *clean-source
       - *download-build
       - uses: ./.github/actions/select-lean-replay
         id: replay
-        with:
-          proofs: --bls-clear-cofactor
+        with: { proofs: --bls-clear-cofactor }
       - *install-lean-if-needed
       - *fetch-imported-mathlib-if-needed
-      - *restore-models-if-needed
+      - *restore-dep-kzg-poly-dependencies-cond
       - name: Check BLS G2 cofactor clearing axioms, fresh kernel replay and artifacts
         run: |
           export PATH="/usr/lib/llvm-18/bin:$PATH"
-          if ! command -v llvm-nm || ! command -v llvm-objdump || ! command -v ld64.lld || ! command -v ld.lld || ! command -v lld-link; then
-            bash tests/runner/install_ci_cross_tools.sh
-          fi
-          echo /usr/lib/llvm-18/bin >> "$GITHUB_PATH"
+          bash tests/runner/install_ci_cross_tools.sh
           if [ -z "${ASM_CRYPTO_REPLAY_DIR:-}" ]; then
             tests/runner/check_bls_clear_cofactor_supporting_proofs.sh
           fi
@@ -6817,34 +7069,31 @@ jobs:
           python3 -I tests/runner/hmac_equal.py check --bls-clear-cofactor \
             --trusted-manifest "$RUNNER_TEMP/bls-clear-cofactor-expected.json" \
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
-        with:
-          name: bls-clear-cofactor-proof-checks
-          path: build/verification/
+        with: { name: bls-clear-cofactor-proof-checks, path: build/verification/ }
 
   bls-g2-mul-neg-x-proofs:
-    needs: [build, lean-dependencies]
+    needs: [build, pairing-dependencies]
     runs-on: ubuntu-24.04
-    timeout-minutes: 240
+    timeout-minutes: 360
     steps:
       - *checkout-source
       - *clean-source
       - *download-build
       - uses: ./.github/actions/select-lean-replay
         id: replay
-        with:
-          proofs: --bls-g2-mul-neg-x
+        with: { proofs: --bls-g2-mul-neg-x }
       - *install-lean-if-needed
       - *fetch-imported-mathlib-if-needed
-      - *restore-models-if-needed
+      - &restore-dep-pairing-dependencies-cond
+        uses: ./.github/actions/restore-lean-dependencies
+        if: steps.replay.outputs.matched != 'true'
+        with: { archive: pairing-dependencies }
       - name: Check BLS G2 signed-parameter multiplication axioms, fresh kernel replay and artifacts
         run: |
           export PATH="/usr/lib/llvm-18/bin:$PATH"
-          if ! command -v llvm-nm || ! command -v llvm-objdump || ! command -v ld64.lld || ! command -v ld.lld || ! command -v lld-link; then
-            bash tests/runner/install_ci_cross_tools.sh
-          fi
-          echo /usr/lib/llvm-18/bin >> "$GITHUB_PATH"
+          bash tests/runner/install_ci_cross_tools.sh
           if [ -z "${ASM_CRYPTO_REPLAY_DIR:-}" ]; then
             tests/runner/check_bls_g2_mul_neg_x_supporting_proofs.sh
           fi
@@ -6857,34 +7106,31 @@ jobs:
           python3 -I tests/runner/hmac_equal.py check --bls-g2-mul-neg-x \
             --trusted-manifest "$RUNNER_TEMP/bls-g2-mul-neg-x-expected.json" \
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
-        with:
-          name: bls-g2-mul-neg-x-proof-checks
-          path: build/verification/
+        with: { name: bls-g2-mul-neg-x-proof-checks, path: build/verification/ }
 
   bls-g2-mul-proofs:
-    needs: [build, lean-dependencies]
+    needs: [build, g1-dependencies]
     runs-on: ubuntu-24.04
-    timeout-minutes: 240
+    timeout-minutes: 360
     steps:
       - *checkout-source
       - *clean-source
       - *download-build
       - uses: ./.github/actions/select-lean-replay
         id: replay
-        with:
-          proofs: --bls-g2-mul
+        with: { proofs: --bls-g2-mul }
       - *install-lean-if-needed
       - *fetch-imported-mathlib-if-needed
-      - *restore-models-if-needed
+      - &restore-dep-g1-dependencies-cond
+        uses: ./.github/actions/restore-lean-dependencies
+        if: steps.replay.outputs.matched != 'true'
+        with: { archive: g1-dependencies }
       - name: Check BLS G2 scalar multiplication axioms, fresh kernel replay and artifacts
         run: |
           export PATH="/usr/lib/llvm-18/bin:$PATH"
-          if ! command -v llvm-nm || ! command -v llvm-objdump || ! command -v ld64.lld || ! command -v ld.lld || ! command -v lld-link; then
-            bash tests/runner/install_ci_cross_tools.sh
-          fi
-          echo /usr/lib/llvm-18/bin >> "$GITHUB_PATH"
+          bash tests/runner/install_ci_cross_tools.sh
           if [ -z "${ASM_CRYPTO_REPLAY_DIR:-}" ]; then
             tests/runner/check_bls_g2_mul_supporting_proofs.sh
           fi
@@ -6897,34 +7143,28 @@ jobs:
           python3 -I tests/runner/hmac_equal.py check --bls-g2-mul \
             --trusted-manifest "$RUNNER_TEMP/bls-g2-mul-expected.json" \
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
-        with:
-          name: bls-g2-mul-proof-checks
-          path: build/verification/
+        with: { name: bls-g2-mul-proof-checks, path: build/verification/ }
 
   bls-miller-double-proofs:
-    needs: [build, lean-dependencies]
+    needs: [build, fp6-dependencies]
     runs-on: ubuntu-24.04
-    timeout-minutes: 240
+    timeout-minutes: 360
     steps:
       - *checkout-source
       - *clean-source
       - *download-build
       - uses: ./.github/actions/select-lean-replay
         id: replay
-        with:
-          proofs: --bls-miller-double
+        with: { proofs: --bls-miller-double }
       - *install-lean-if-needed
       - *fetch-imported-mathlib-if-needed
-      - *restore-models-if-needed
+      - *restore-dep-fp6-dependencies-cond
       - name: Check BLS Miller doubling axioms, fresh kernel replay and artifacts
         run: |
           export PATH="/usr/lib/llvm-18/bin:$PATH"
-          if ! command -v llvm-nm || ! command -v llvm-objdump || ! command -v ld64.lld || ! command -v ld.lld || ! command -v lld-link; then
-            bash tests/runner/install_ci_cross_tools.sh
-          fi
-          echo /usr/lib/llvm-18/bin >> "$GITHUB_PATH"
+          bash tests/runner/install_ci_cross_tools.sh
           if [ -z "${ASM_CRYPTO_REPLAY_DIR:-}" ]; then
             tests/runner/check_bls_miller_double_supporting_proofs.sh
           fi
@@ -6937,34 +7177,31 @@ jobs:
           python3 -I tests/runner/hmac_equal.py check --bls-miller-double \
             --trusted-manifest "$RUNNER_TEMP/bls-miller-double-expected.json" \
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
-        with:
-          name: bls-miller-double-proof-checks
-          path: build/verification/
+        with: { name: bls-miller-double-proof-checks, path: build/verification/ }
 
   bls-xmd-proofs:
-    needs: [build, lean-dependencies]
+    needs: [build, field-dependencies]
     runs-on: ubuntu-24.04
-    timeout-minutes: 240
+    timeout-minutes: 360
     steps:
       - *checkout-source
       - *clean-source
       - *download-build
       - uses: ./.github/actions/select-lean-replay
         id: replay
-        with:
-          proofs: --bls-xmd
+        with: { proofs: --bls-xmd }
       - *install-lean-if-needed
       - *fetch-imported-mathlib-if-needed
-      - *restore-models-if-needed
+      - &restore-dep-field-dependencies-cond
+        uses: ./.github/actions/restore-lean-dependencies
+        if: steps.replay.outputs.matched != 'true'
+        with: { archive: field-dependencies }
       - name: Check BLS XMD worker axioms, fresh kernel replay and artifacts
         run: |
           export PATH="/usr/lib/llvm-18/bin:$PATH"
-          if ! command -v llvm-nm || ! command -v llvm-objdump || ! command -v ld64.lld || ! command -v ld.lld || ! command -v lld-link; then
-            bash tests/runner/install_ci_cross_tools.sh
-          fi
-          echo /usr/lib/llvm-18/bin >> "$GITHUB_PATH"
+          bash tests/runner/install_ci_cross_tools.sh
           if [ -z "${ASM_CRYPTO_REPLAY_DIR:-}" ]; then
             tests/runner/check_bls_xmd_supporting_proofs.sh
           fi
@@ -6977,34 +7214,28 @@ jobs:
           python3 -I tests/runner/hmac_equal.py check --bls-xmd \
             --trusted-manifest "$RUNNER_TEMP/bls-xmd-expected.json" \
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
-        with:
-          name: bls-xmd-proof-checks
-          path: build/verification/
+        with: { name: bls-xmd-proof-checks, path: build/verification/ }
 
   bls-expand-message-xmd-proofs:
-    needs: [build, lean-dependencies]
+    needs: [build, field-dependencies]
     runs-on: ubuntu-24.04
-    timeout-minutes: 240
+    timeout-minutes: 360
     steps:
       - *checkout-source
       - *clean-source
       - *download-build
       - uses: ./.github/actions/select-lean-replay
         id: replay
-        with:
-          proofs: --bls-expand-message-xmd
+        with: { proofs: --bls-expand-message-xmd }
       - *install-lean-if-needed
       - *fetch-imported-mathlib-if-needed
-      - *restore-models-if-needed
+      - *restore-dep-field-dependencies-cond
       - name: Check BLS checked XMD expansion axioms, fresh kernel replay and artifacts
         run: |
           export PATH="/usr/lib/llvm-18/bin:$PATH"
-          if ! command -v llvm-nm || ! command -v llvm-objdump || ! command -v ld64.lld || ! command -v ld.lld || ! command -v lld-link; then
-            bash tests/runner/install_ci_cross_tools.sh
-          fi
-          echo /usr/lib/llvm-18/bin >> "$GITHUB_PATH"
+          bash tests/runner/install_ci_cross_tools.sh
           if [ -z "${ASM_CRYPTO_REPLAY_DIR:-}" ]; then
             tests/runner/check_bls_expand_message_xmd_supporting_proofs.sh
           fi
@@ -7017,34 +7248,31 @@ jobs:
           python3 -I tests/runner/hmac_equal.py check --bls-expand-message-xmd \
             --trusted-manifest "$RUNNER_TEMP/bls-expand-message-xmd-expected.json" \
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
-        with:
-          name: bls-expand-message-xmd-proof-checks
-          path: build/verification/
+        with: { name: bls-expand-message-xmd-proof-checks, path: build/verification/ }
 
   bls-fast-verify-proofs:
-    needs: [build, lean-dependencies]
+    needs: [build, bls-core-verify-dependencies]
     runs-on: ubuntu-24.04
-    timeout-minutes: 240
+    timeout-minutes: 360
     steps:
       - *checkout-source
       - *clean-source
       - *download-build
       - uses: ./.github/actions/select-lean-replay
         id: replay
-        with:
-          proofs: --bls-fast-verify
+        with: { proofs: --bls-fast-verify }
       - *install-lean-if-needed
       - *fetch-imported-mathlib-if-needed
-      - *restore-models-if-needed
+      - &restore-dep-bls-core-verify-dependencies-cond
+        uses: ./.github/actions/restore-lean-dependencies
+        if: steps.replay.outputs.matched != 'true'
+        with: { archive: bls-core-verify-dependencies }
       - name: Check BLS verification axioms, fresh kernel replay and artifacts
         run: |
           export PATH="/usr/lib/llvm-18/bin:$PATH"
-          if ! command -v llvm-nm || ! command -v llvm-objdump || ! command -v ld64.lld || ! command -v ld.lld || ! command -v lld-link; then
-            bash tests/runner/install_ci_cross_tools.sh
-          fi
-          echo /usr/lib/llvm-18/bin >> "$GITHUB_PATH"
+          bash tests/runner/install_ci_cross_tools.sh
           if [ -z "${ASM_CRYPTO_REPLAY_DIR:-}" ]; then
             tests/runner/check_bls_fast_verify_supporting_proofs.sh
           fi
@@ -7057,34 +7285,28 @@ jobs:
           python3 -I tests/runner/hmac_equal.py check --bls-fast-verify \
             --trusted-manifest "$RUNNER_TEMP/bls-fast-verify-expected.json" \
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
-        with:
-          name: bls-fast-verify-proof-checks
-          path: build/verification/
+        with: { name: bls-fast-verify-proof-checks, path: build/verification/ }
 
   kzg-verify-blob-kzg-proof-proofs:
-    needs: [build, lean-dependencies]
+    needs: [build, bls-core-verify-dependencies]
     runs-on: ubuntu-24.04
-    timeout-minutes: 240
+    timeout-minutes: 360
     steps:
       - *checkout-source
       - *clean-source
       - *download-build
       - uses: ./.github/actions/select-lean-replay
         id: replay
-        with:
-          proofs: --kzg-verify-blob-kzg-proof
+        with: { proofs: --kzg-verify-blob-kzg-proof }
       - *install-lean-if-needed
       - *fetch-imported-mathlib-if-needed
-      - *restore-models-if-needed
+      - *restore-dep-bls-core-verify-dependencies-cond
       - name: Check KZG blob verification axioms, fresh kernel replay and artifacts
         run: |
           export PATH="/usr/lib/llvm-18/bin:$PATH"
-          if ! command -v llvm-nm || ! command -v llvm-objdump || ! command -v ld64.lld || ! command -v ld.lld || ! command -v lld-link; then
-            bash tests/runner/install_ci_cross_tools.sh
-          fi
-          echo /usr/lib/llvm-18/bin >> "$GITHUB_PATH"
+          bash tests/runner/install_ci_cross_tools.sh
           if [ -z "${ASM_CRYPTO_REPLAY_DIR:-}" ]; then
             tests/runner/check_kzg_verify_blob_kzg_proof_supporting_proofs.sh
           fi
@@ -7097,14 +7319,12 @@ jobs:
           python3 -I tests/runner/hmac_equal.py check --kzg-verify-blob-kzg-proof \
             --trusted-manifest "$RUNNER_TEMP/kzg-verify-blob-kzg-proof-expected.json" \
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
-        with:
-          name: kzg-verify-blob-kzg-proof-proof-checks
-          path: build/verification/
+        with: { name: kzg-verify-blob-kzg-proof-proof-checks, path: build/verification/ }
 
   kzg-verify-blob-kzg-proof-batch-proofs:
-    needs: [build, lean-dependencies]
+    needs: [build, kzg-batch-blob-dependencies]
     runs-on: ubuntu-24.04
     timeout-minutes: 360
     steps:
@@ -7113,7 +7333,10 @@ jobs:
       - *download-build
       - *install-lean-if-needed
       - *fetch-imported-mathlib-if-needed
-      - *restore-models-if-needed
+      - &restore-dep-kzg-batch-blob-dependencies-cond
+        uses: ./.github/actions/restore-lean-dependencies
+        if: steps.replay.outputs.matched != 'true'
+        with: { archive: kzg-batch-blob-dependencies }
       - name: Check KZG blob batch verification axioms, fresh kernel replay and artifacts
         run: |
           export PATH="/usr/lib/llvm-18/bin:$PATH"
@@ -7129,14 +7352,12 @@ jobs:
           python3 -I tests/runner/hmac_equal.py check --kzg-verify-blob-kzg-proof-batch \
             --trusted-manifest "$RUNNER_TEMP/kzg-verify-blob-kzg-proof-batch-expected.json" \
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
-        with:
-          name: kzg-verify-blob-kzg-proof-batch-proof-checks
-          path: build/verification/
+        with: { name: kzg-verify-blob-kzg-proof-batch-proof-checks, path: build/verification/ }
 
   kzg-cell-wrappers-proofs:
-    needs: [build, lean-dependencies]
+    needs: [build, kzg-batch-cell-dependencies]
     runs-on: ubuntu-24.04
     timeout-minutes: 360
     steps:
@@ -7145,7 +7366,10 @@ jobs:
       - *download-build
       - *install-lean-if-needed
       - *fetch-imported-mathlib-if-needed
-      - *restore-models-if-needed
+      - &restore-dep-kzg-batch-cell-dependencies-cond
+        uses: ./.github/actions/restore-lean-dependencies
+        if: steps.replay.outputs.matched != 'true'
+        with: { archive: kzg-batch-cell-dependencies }
       - name: Check both KZG cell wrappers, axioms, fresh kernel replay and artifacts
         run: |
           export PATH="/usr/lib/llvm-18/bin:$PATH"
@@ -7170,34 +7394,28 @@ jobs:
           python3 -I tests/runner/hmac_equal.py check --kzg-recover-cells-and-kzg-proofs \
             --trusted-manifest "$RUNNER_TEMP/kzg-recover-cells-and-kzg-proofs-expected.json" \
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
-        with:
-          name: kzg-cell-wrappers-proof-checks
-          path: build/verification/
+        with: { name: kzg-cell-wrappers-proof-checks, path: build/verification/ }
 
   kzg-verify-kzg-proof-proofs:
-    needs: [build, lean-dependencies]
+    needs: [build, bls-core-verify-dependencies]
     runs-on: ubuntu-24.04
-    timeout-minutes: 240
+    timeout-minutes: 360
     steps:
       - *checkout-source
       - *clean-source
       - *download-build
       - uses: ./.github/actions/select-lean-replay
         id: replay
-        with:
-          proofs: --kzg-verify-kzg-proof
+        with: { proofs: --kzg-verify-kzg-proof }
       - *install-lean-if-needed
       - *fetch-imported-mathlib-if-needed
-      - *restore-models-if-needed
+      - *restore-dep-bls-core-verify-dependencies-cond
       - name: Check KZG proof verification axioms, fresh kernel replay and artifacts
         run: |
           export PATH="/usr/lib/llvm-18/bin:$PATH"
-          if ! command -v llvm-nm || ! command -v llvm-objdump || ! command -v ld64.lld || ! command -v ld.lld || ! command -v lld-link; then
-            bash tests/runner/install_ci_cross_tools.sh
-          fi
-          echo /usr/lib/llvm-18/bin >> "$GITHUB_PATH"
+          bash tests/runner/install_ci_cross_tools.sh
           if [ -z "${ASM_CRYPTO_REPLAY_DIR:-}" ]; then
             tests/runner/check_kzg_verify_kzg_proof_supporting_proofs.sh
           fi
@@ -7210,34 +7428,31 @@ jobs:
           python3 -I tests/runner/hmac_equal.py check --kzg-verify-kzg-proof \
             --trusted-manifest "$RUNNER_TEMP/kzg-verify-kzg-proof-expected.json" \
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
-        with:
-          name: kzg-verify-kzg-proof-proof-checks
-          path: build/verification/
+        with: { name: kzg-verify-kzg-proof-proof-checks, path: build/verification/ }
 
   kzg-verify-impl-proofs:
-    needs: [build, lean-dependencies]
+    needs: [build, g2-sign-dependencies]
     runs-on: ubuntu-24.04
-    timeout-minutes: 240
+    timeout-minutes: 360
     steps:
       - *checkout-source
       - *clean-source
       - *download-build
       - uses: ./.github/actions/select-lean-replay
         id: replay
-        with:
-          proofs: --kzg-verify-impl
+        with: { proofs: --kzg-verify-impl }
       - *install-lean-if-needed
       - *fetch-imported-mathlib-if-needed
-      - *restore-models-if-needed
+      - &restore-dep-g2-sign-dependencies-cond
+        uses: ./.github/actions/restore-lean-dependencies
+        if: steps.replay.outputs.matched != 'true'
+        with: { archive: g2-sign-dependencies }
       - name: Check KZG verifier axioms, fresh kernel replay and artifacts
         run: |
           export PATH="/usr/lib/llvm-18/bin:$PATH"
-          if ! command -v llvm-nm || ! command -v llvm-objdump || ! command -v ld64.lld || ! command -v ld.lld || ! command -v lld-link; then
-            bash tests/runner/install_ci_cross_tools.sh
-          fi
-          echo /usr/lib/llvm-18/bin >> "$GITHUB_PATH"
+          bash tests/runner/install_ci_cross_tools.sh
           if [ -z "${ASM_CRYPTO_REPLAY_DIR:-}" ]; then
             tests/runner/check_kzg_verify_impl_supporting_proofs.sh
           fi
@@ -7250,34 +7465,28 @@ jobs:
           python3 -I tests/runner/hmac_equal.py check --kzg-verify-impl \
             --trusted-manifest "$RUNNER_TEMP/kzg-verify-impl-expected.json" \
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
-        with:
-          name: kzg-verify-impl-proof-checks
-          path: build/verification/
+        with: { name: kzg-verify-impl-proof-checks, path: build/verification/ }
 
   kzg-trusted-setup-of-bytes-proofs:
-    needs: [build, lean-dependencies]
+    needs: [build, g2-sign-dependencies]
     runs-on: ubuntu-24.04
-    timeout-minutes: 240
+    timeout-minutes: 360
     steps:
       - *checkout-source
       - *clean-source
       - *download-build
       - uses: ./.github/actions/select-lean-replay
         id: replay
-        with:
-          proofs: --kzg-trusted-setup-of-bytes
+        with: { proofs: --kzg-trusted-setup-of-bytes }
       - *install-lean-if-needed
       - *fetch-imported-mathlib-if-needed
-      - *restore-models-if-needed
+      - *restore-dep-g2-sign-dependencies-cond
       - name: Check KZG trusted setup axioms, fresh kernel replay and artifacts
         run: |
           export PATH="/usr/lib/llvm-18/bin:$PATH"
-          if ! command -v llvm-nm || ! command -v llvm-objdump || ! command -v ld64.lld || ! command -v ld.lld || ! command -v lld-link; then
-            bash tests/runner/install_ci_cross_tools.sh
-          fi
-          echo /usr/lib/llvm-18/bin >> "$GITHUB_PATH"
+          bash tests/runner/install_ci_cross_tools.sh
           if [ -z "${ASM_CRYPTO_REPLAY_DIR:-}" ]; then
             tests/runner/check_kzg_trusted_setup_of_bytes_supporting_proofs.sh
           fi
@@ -7290,34 +7499,31 @@ jobs:
           python3 -I tests/runner/hmac_equal.py check --kzg-trusted-setup-of-bytes \
             --trusted-manifest "$RUNNER_TEMP/kzg-trusted-setup-of-bytes-expected.json" \
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
-        with:
-          name: kzg-trusted-setup-of-bytes-proof-checks
-          path: build/verification/
+        with: { name: kzg-trusted-setup-of-bytes-proof-checks, path: build/verification/ }
 
   bls-eth-fast-aggregate-verify-proofs:
-    needs: [build, lean-dependencies]
+    needs: [build, bls-verify-dependencies]
     runs-on: ubuntu-24.04
-    timeout-minutes: 240
+    timeout-minutes: 360
     steps:
       - *checkout-source
       - *clean-source
       - *download-build
       - uses: ./.github/actions/select-lean-replay
         id: replay
-        with:
-          proofs: --bls-eth-fast-aggregate-verify
+        with: { proofs: --bls-eth-fast-aggregate-verify }
       - *install-lean-if-needed
       - *fetch-imported-mathlib-if-needed
-      - *restore-models-if-needed
+      - &restore-dep-bls-verify-dependencies-cond
+        uses: ./.github/actions/restore-lean-dependencies
+        if: steps.replay.outputs.matched != 'true'
+        with: { archive: bls-verify-dependencies }
       - name: Check BLS verification axioms, fresh kernel replay and artifacts
         run: |
           export PATH="/usr/lib/llvm-18/bin:$PATH"
-          if ! command -v llvm-nm || ! command -v llvm-objdump || ! command -v ld64.lld || ! command -v ld.lld || ! command -v lld-link; then
-            bash tests/runner/install_ci_cross_tools.sh
-          fi
-          echo /usr/lib/llvm-18/bin >> "$GITHUB_PATH"
+          bash tests/runner/install_ci_cross_tools.sh
           if [ -z "${ASM_CRYPTO_REPLAY_DIR:-}" ]; then
             tests/runner/check_bls_eth_fast_aggregate_verify_supporting_proofs.sh
           fi
@@ -7330,34 +7536,28 @@ jobs:
           python3 -I tests/runner/hmac_equal.py check --bls-eth-fast-aggregate-verify \
             --trusted-manifest "$RUNNER_TEMP/bls-eth-fast-aggregate-verify-expected.json" \
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
-        with:
-          name: bls-eth-fast-aggregate-verify-proof-checks
-          path: build/verification/
+        with: { name: bls-eth-fast-aggregate-verify-proof-checks, path: build/verification/ }
 
   bls-fast-aggregate-verify-cached-proofs:
-    needs: [build, lean-dependencies]
+    needs: [build, bls-verify-dependencies]
     runs-on: ubuntu-24.04
-    timeout-minutes: 240
+    timeout-minutes: 360
     steps:
       - *checkout-source
       - *clean-source
       - *download-build
       - uses: ./.github/actions/select-lean-replay
         id: replay
-        with:
-          proofs: --bls-fast-aggregate-verify-cached
+        with: { proofs: --bls-fast-aggregate-verify-cached }
       - *install-lean-if-needed
       - *fetch-imported-mathlib-if-needed
-      - *restore-models-if-needed
+      - *restore-dep-bls-verify-dependencies-cond
       - name: Check BLS verification axioms, fresh kernel replay and artifacts
         run: |
           export PATH="/usr/lib/llvm-18/bin:$PATH"
-          if ! command -v llvm-nm || ! command -v llvm-objdump || ! command -v ld64.lld || ! command -v ld.lld || ! command -v lld-link; then
-            bash tests/runner/install_ci_cross_tools.sh
-          fi
-          echo /usr/lib/llvm-18/bin >> "$GITHUB_PATH"
+          bash tests/runner/install_ci_cross_tools.sh
           if [ -z "${ASM_CRYPTO_REPLAY_DIR:-}" ]; then
             tests/runner/check_bls_fast_aggregate_verify_cached_supporting_proofs.sh
           fi
@@ -7370,34 +7570,28 @@ jobs:
           python3 -I tests/runner/hmac_equal.py check --bls-fast-aggregate-verify-cached \
             --trusted-manifest "$RUNNER_TEMP/bls-fast-aggregate-verify-cached-expected.json" \
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
-        with:
-          name: bls-fast-aggregate-verify-cached-proof-checks
-          path: build/verification/
+        with: { name: bls-fast-aggregate-verify-cached-proof-checks, path: build/verification/ }
 
   bls-fast-aggregate-verify-proofs:
-    needs: [build, lean-dependencies]
+    needs: [build, bls-verify-dependencies]
     runs-on: ubuntu-24.04
-    timeout-minutes: 240
+    timeout-minutes: 360
     steps:
       - *checkout-source
       - *clean-source
       - *download-build
       - uses: ./.github/actions/select-lean-replay
         id: replay
-        with:
-          proofs: --bls-fast-aggregate-verify
+        with: { proofs: --bls-fast-aggregate-verify }
       - *install-lean-if-needed
       - *fetch-imported-mathlib-if-needed
-      - *restore-models-if-needed
+      - *restore-dep-bls-verify-dependencies-cond
       - name: Check BLS verification axioms, fresh kernel replay and artifacts
         run: |
           export PATH="/usr/lib/llvm-18/bin:$PATH"
-          if ! command -v llvm-nm || ! command -v llvm-objdump || ! command -v ld64.lld || ! command -v ld.lld || ! command -v lld-link; then
-            bash tests/runner/install_ci_cross_tools.sh
-          fi
-          echo /usr/lib/llvm-18/bin >> "$GITHUB_PATH"
+          bash tests/runner/install_ci_cross_tools.sh
           if [ -z "${ASM_CRYPTO_REPLAY_DIR:-}" ]; then
             tests/runner/check_bls_fast_aggregate_verify_supporting_proofs.sh
           fi
@@ -7410,34 +7604,28 @@ jobs:
           python3 -I tests/runner/hmac_equal.py check --bls-fast-aggregate-verify \
             --trusted-manifest "$RUNNER_TEMP/bls-fast-aggregate-verify-expected.json" \
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
-        with:
-          name: bls-fast-aggregate-verify-proof-checks
-          path: build/verification/
+        with: { name: bls-fast-aggregate-verify-proof-checks, path: build/verification/ }
 
   bls-verify-proofs:
-    needs: [build, lean-dependencies]
+    needs: [build, bls-core-verify-dependencies]
     runs-on: ubuntu-24.04
-    timeout-minutes: 240
+    timeout-minutes: 360
     steps:
       - *checkout-source
       - *clean-source
       - *download-build
       - uses: ./.github/actions/select-lean-replay
         id: replay
-        with:
-          proofs: --bls-verify
+        with: { proofs: --bls-verify }
       - *install-lean-if-needed
       - *fetch-imported-mathlib-if-needed
-      - *restore-models-if-needed
+      - *restore-dep-bls-core-verify-dependencies-cond
       - name: Check BLS verification axioms, fresh kernel replay and artifacts
         run: |
           export PATH="/usr/lib/llvm-18/bin:$PATH"
-          if ! command -v llvm-nm || ! command -v llvm-objdump || ! command -v ld64.lld || ! command -v ld.lld || ! command -v lld-link; then
-            bash tests/runner/install_ci_cross_tools.sh
-          fi
-          echo /usr/lib/llvm-18/bin >> "$GITHUB_PATH"
+          bash tests/runner/install_ci_cross_tools.sh
           if [ -z "${ASM_CRYPTO_REPLAY_DIR:-}" ]; then
             tests/runner/check_bls_verify_supporting_proofs.sh
           fi
@@ -7450,34 +7638,28 @@ jobs:
           python3 -I tests/runner/hmac_equal.py check --bls-verify \
             --trusted-manifest "$RUNNER_TEMP/bls-verify-expected.json" \
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
-        with:
-          name: bls-verify-proof-checks
-          path: build/verification/
+        with: { name: bls-verify-proof-checks, path: build/verification/ }
 
   bls-core-verify-proofs:
-    needs: [build, lean-dependencies]
+    needs: [build, g2-sign-dependencies]
     runs-on: ubuntu-24.04
-    timeout-minutes: 240
+    timeout-minutes: 360
     steps:
       - *checkout-source
       - *clean-source
       - *download-build
       - uses: ./.github/actions/select-lean-replay
         id: replay
-        with:
-          proofs: --bls-core-verify
+        with: { proofs: --bls-core-verify }
       - *install-lean-if-needed
       - *fetch-imported-mathlib-if-needed
-      - *restore-models-if-needed
+      - *restore-dep-g2-sign-dependencies-cond
       - name: Check BLS core verification axioms, fresh kernel replay and artifacts
         run: |
           export PATH="/usr/lib/llvm-18/bin:$PATH"
-          if ! command -v llvm-nm || ! command -v llvm-objdump || ! command -v ld64.lld || ! command -v ld.lld || ! command -v lld-link; then
-            bash tests/runner/install_ci_cross_tools.sh
-          fi
-          echo /usr/lib/llvm-18/bin >> "$GITHUB_PATH"
+          bash tests/runner/install_ci_cross_tools.sh
           if [ -z "${ASM_CRYPTO_REPLAY_DIR:-}" ]; then
             tests/runner/check_bls_core_verify_supporting_proofs.sh
           fi
@@ -7490,34 +7672,28 @@ jobs:
           python3 -I tests/runner/hmac_equal.py check --bls-core-verify \
             --trusted-manifest "$RUNNER_TEMP/bls-core-verify-expected.json" \
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
-        with:
-          name: bls-core-verify-proof-checks
-          path: build/verification/
+        with: { name: bls-core-verify-proof-checks, path: build/verification/ }
 
   bls-core-verify-point-proofs:
-    needs: [build, lean-dependencies]
+    needs: [build, g2-sign-dependencies]
     runs-on: ubuntu-24.04
-    timeout-minutes: 240
+    timeout-minutes: 360
     steps:
       - *checkout-source
       - *clean-source
       - *download-build
       - uses: ./.github/actions/select-lean-replay
         id: replay
-        with:
-          proofs: --bls-core-verify-point
+        with: { proofs: --bls-core-verify-point }
       - *install-lean-if-needed
       - *fetch-imported-mathlib-if-needed
-      - *restore-models-if-needed
+      - *restore-dep-g2-sign-dependencies-cond
       - name: Check BLS core point verification axioms, fresh kernel replay and artifacts
         run: |
           export PATH="/usr/lib/llvm-18/bin:$PATH"
-          if ! command -v llvm-nm || ! command -v llvm-objdump || ! command -v ld64.lld || ! command -v ld.lld || ! command -v lld-link; then
-            bash tests/runner/install_ci_cross_tools.sh
-          fi
-          echo /usr/lib/llvm-18/bin >> "$GITHUB_PATH"
+          bash tests/runner/install_ci_cross_tools.sh
           if [ -z "${ASM_CRYPTO_REPLAY_DIR:-}" ]; then
             tests/runner/check_bls_core_verify_point_supporting_proofs.sh
           fi
@@ -7530,14 +7706,12 @@ jobs:
           python3 -I tests/runner/hmac_equal.py check --bls-core-verify-point \
             --trusted-manifest "$RUNNER_TEMP/bls-core-verify-point-expected.json" \
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
-        with:
-          name: bls-core-verify-point-proof-checks
-          path: build/verification/
+        with: { name: bls-core-verify-point-proof-checks, path: build/verification/ }
 
   bls-pairing-check-proofs:
-    needs: [build, fp6-dependencies]
+    needs: [build, g2-miller-dependencies]
     runs-on: ubuntu-24.04
     timeout-minutes: 360
     steps:
@@ -7546,20 +7720,16 @@ jobs:
       - *download-build
       - uses: ./.github/actions/select-lean-replay
         id: replay
-        with:
-          proofs: --bls-pairing-check
+        with: { proofs: --bls-pairing-check }
       - *install-lean-if-needed
       - *fetch-imported-mathlib-if-needed
       - uses: ./.github/actions/restore-lean-dependencies
         if: steps.replay.outputs.matched != 'true'
-        with: { archive: fp6-dependencies }
+        with: { archive: g2-miller-dependencies }
       - name: Check BLS pairing check axioms, fresh kernel replay and artifacts
         run: |
           export PATH="/usr/lib/llvm-18/bin:$PATH"
-          if ! command -v llvm-nm || ! command -v llvm-objdump || ! command -v ld64.lld || ! command -v ld.lld || ! command -v lld-link; then
-            bash tests/runner/install_ci_cross_tools.sh
-          fi
-          echo /usr/lib/llvm-18/bin >> "$GITHUB_PATH"
+          bash tests/runner/install_ci_cross_tools.sh
           if [ -z "${ASM_CRYPTO_REPLAY_DIR:-}" ]; then
             tests/runner/check_bls_pairing_check_supporting_proofs.sh
           fi
@@ -7572,14 +7742,12 @@ jobs:
           python3 -I tests/runner/hmac_equal.py check --bls-pairing-check \
             --trusted-manifest "$RUNNER_TEMP/bls-pairing-check-expected.json" \
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
-        with:
-          name: bls-pairing-check-proof-checks
-          path: build/verification/
+        with: { name: bls-pairing-check-proof-checks, path: build/verification/ }
 
   bls-miller-loop-proofs:
-    needs: [build, fp6-dependencies]
+    needs: [build, g2-miller-dependencies]
     runs-on: ubuntu-24.04
     timeout-minutes: 360
     steps:
@@ -7588,20 +7756,16 @@ jobs:
       - *download-build
       - uses: ./.github/actions/select-lean-replay
         id: replay
-        with:
-          proofs: --bls-miller-loop
+        with: { proofs: --bls-miller-loop }
       - *install-lean-if-needed
       - *fetch-imported-mathlib-if-needed
       - uses: ./.github/actions/restore-lean-dependencies
         if: steps.replay.outputs.matched != 'true'
-        with: { archive: fp6-dependencies }
+        with: { archive: g2-miller-dependencies }
       - name: Check BLS Miller loop axioms, fresh kernel replay and artifacts
         run: |
           export PATH="/usr/lib/llvm-18/bin:$PATH"
-          if ! command -v llvm-nm || ! command -v llvm-objdump || ! command -v ld64.lld || ! command -v ld.lld || ! command -v lld-link; then
-            bash tests/runner/install_ci_cross_tools.sh
-          fi
-          echo /usr/lib/llvm-18/bin >> "$GITHUB_PATH"
+          bash tests/runner/install_ci_cross_tools.sh
           if [ -z "${ASM_CRYPTO_REPLAY_DIR:-}" ]; then
             tests/runner/check_bls_miller_loop_supporting_proofs.sh
           fi
@@ -7614,34 +7778,28 @@ jobs:
           python3 -I tests/runner/hmac_equal.py check --bls-miller-loop \
             --trusted-manifest "$RUNNER_TEMP/bls-miller-loop-expected.json" \
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
-        with:
-          name: bls-miller-loop-proof-checks
-          path: build/verification/
+        with: { name: bls-miller-loop-proof-checks, path: build/verification/ }
 
   bls-sign-proofs:
-    needs: [build, lean-dependencies]
+    needs: [build, g2-sign-dependencies]
     runs-on: ubuntu-24.04
-    timeout-minutes: 240
+    timeout-minutes: 360
     steps:
       - *checkout-source
       - *clean-source
       - *download-build
       - uses: ./.github/actions/select-lean-replay
         id: replay
-        with:
-          proofs: --bls-sign
+        with: { proofs: --bls-sign }
       - *install-lean-if-needed
       - *fetch-imported-mathlib-if-needed
-      - *restore-models-if-needed
+      - *restore-dep-g2-sign-dependencies-cond
       - name: Check BLS signing axioms, fresh kernel replay and artifacts
         run: |
           export PATH="/usr/lib/llvm-18/bin:$PATH"
-          if ! command -v llvm-nm || ! command -v llvm-objdump || ! command -v ld64.lld || ! command -v ld.lld || ! command -v lld-link; then
-            bash tests/runner/install_ci_cross_tools.sh
-          fi
-          echo /usr/lib/llvm-18/bin >> "$GITHUB_PATH"
+          bash tests/runner/install_ci_cross_tools.sh
           if [ -z "${ASM_CRYPTO_REPLAY_DIR:-}" ]; then
             tests/runner/check_bls_sign_supporting_proofs.sh
           fi
@@ -7654,34 +7812,28 @@ jobs:
           python3 -I tests/runner/hmac_equal.py check --bls-sign \
             --trusted-manifest "$RUNNER_TEMP/bls-sign-expected.json" \
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
-        with:
-          name: bls-sign-proof-checks
-          path: build/verification/
+        with: { name: bls-sign-proof-checks, path: build/verification/ }
 
   bls-hash-to-g2-proofs:
-    needs: [build, lean-dependencies]
+    needs: [build, g2-sign-dependencies]
     runs-on: ubuntu-24.04
-    timeout-minutes: 240
+    timeout-minutes: 360
     steps:
       - *checkout-source
       - *clean-source
       - *download-build
       - uses: ./.github/actions/select-lean-replay
         id: replay
-        with:
-          proofs: --bls-hash-to-g2
+        with: { proofs: --bls-hash-to-g2 }
       - *install-lean-if-needed
       - *fetch-imported-mathlib-if-needed
-      - *restore-models-if-needed
+      - *restore-dep-g2-sign-dependencies-cond
       - name: Check BLS hash-to-G2 axioms, fresh kernel replay and artifacts
         run: |
           export PATH="/usr/lib/llvm-18/bin:$PATH"
-          if ! command -v llvm-nm || ! command -v llvm-objdump || ! command -v ld64.lld || ! command -v ld.lld || ! command -v lld-link; then
-            bash tests/runner/install_ci_cross_tools.sh
-          fi
-          echo /usr/lib/llvm-18/bin >> "$GITHUB_PATH"
+          bash tests/runner/install_ci_cross_tools.sh
           if [ -z "${ASM_CRYPTO_REPLAY_DIR:-}" ]; then
             tests/runner/check_bls_hash_to_g2_supporting_proofs.sh
           fi
@@ -7694,34 +7846,28 @@ jobs:
           python3 -I tests/runner/hmac_equal.py check --bls-hash-to-g2 \
             --trusted-manifest "$RUNNER_TEMP/bls-hash-to-g2-expected.json" \
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
-        with:
-          name: bls-hash-to-g2-proof-checks
-          path: build/verification/
+        with: { name: bls-hash-to-g2-proof-checks, path: build/verification/ }
 
   bls-hash-to-g2-point-proofs:
-    needs: [build, lean-dependencies]
+    needs: [build, g2-sign-dependencies]
     runs-on: ubuntu-24.04
-    timeout-minutes: 240
+    timeout-minutes: 360
     steps:
       - *checkout-source
       - *clean-source
       - *download-build
       - uses: ./.github/actions/select-lean-replay
         id: replay
-        with:
-          proofs: --bls-hash-to-g2-point
+        with: { proofs: --bls-hash-to-g2-point }
       - *install-lean-if-needed
       - *fetch-imported-mathlib-if-needed
-      - *restore-models-if-needed
+      - *restore-dep-g2-sign-dependencies-cond
       - name: Check BLS hash-to-G2 point axioms, fresh kernel replay and artifacts
         run: |
           export PATH="/usr/lib/llvm-18/bin:$PATH"
-          if ! command -v llvm-nm || ! command -v llvm-objdump || ! command -v ld64.lld || ! command -v ld.lld || ! command -v lld-link; then
-            bash tests/runner/install_ci_cross_tools.sh
-          fi
-          echo /usr/lib/llvm-18/bin >> "$GITHUB_PATH"
+          bash tests/runner/install_ci_cross_tools.sh
           if [ -z "${ASM_CRYPTO_REPLAY_DIR:-}" ]; then
             tests/runner/check_bls_hash_to_g2_point_supporting_proofs.sh
           fi
@@ -7734,34 +7880,31 @@ jobs:
           python3 -I tests/runner/hmac_equal.py check --bls-hash-to-g2-point \
             --trusted-manifest "$RUNNER_TEMP/bls-hash-to-g2-point-expected.json" \
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
-        with:
-          name: bls-hash-to-g2-point-proof-checks
-          path: build/verification/
+        with: { name: bls-hash-to-g2-point-proof-checks, path: build/verification/ }
 
   bls-simple-swu-proofs:
-    needs: [build, lean-dependencies]
+    needs: [build, g2-miller-dependencies]
     runs-on: ubuntu-24.04
-    timeout-minutes: 240
+    timeout-minutes: 360
     steps:
       - *checkout-source
       - *clean-source
       - *download-build
       - uses: ./.github/actions/select-lean-replay
         id: replay
-        with:
-          proofs: --bls-simple-swu
+        with: { proofs: --bls-simple-swu }
       - *install-lean-if-needed
       - *fetch-imported-mathlib-if-needed
-      - *restore-models-if-needed
+      - &restore-dep-g2-miller-dependencies-cond
+        uses: ./.github/actions/restore-lean-dependencies
+        if: steps.replay.outputs.matched != 'true'
+        with: { archive: g2-miller-dependencies }
       - name: Check BLS simple SWU axioms, fresh kernel replay and artifacts
         run: |
           export PATH="/usr/lib/llvm-18/bin:$PATH"
-          if ! command -v llvm-nm || ! command -v llvm-objdump || ! command -v ld64.lld || ! command -v ld.lld || ! command -v lld-link; then
-            bash tests/runner/install_ci_cross_tools.sh
-          fi
-          echo /usr/lib/llvm-18/bin >> "$GITHUB_PATH"
+          bash tests/runner/install_ci_cross_tools.sh
           if [ -z "${ASM_CRYPTO_REPLAY_DIR:-}" ]; then
             tests/runner/check_bls_simple_swu_supporting_proofs.sh
           fi
@@ -7774,34 +7917,28 @@ jobs:
           python3 -I tests/runner/hmac_equal.py check --bls-simple-swu \
             --trusted-manifest "$RUNNER_TEMP/bls-simple-swu-expected.json" \
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
-        with:
-          name: bls-simple-swu-proof-checks
-          path: build/verification/
+        with: { name: bls-simple-swu-proof-checks, path: build/verification/ }
 
   bls-aggregate-proofs:
-    needs: [build, lean-dependencies]
+    needs: [build, g2-miller-dependencies]
     runs-on: ubuntu-24.04
-    timeout-minutes: 240
+    timeout-minutes: 360
     steps:
       - *checkout-source
       - *clean-source
       - *download-build
       - uses: ./.github/actions/select-lean-replay
         id: replay
-        with:
-          proofs: --bls-aggregate
+        with: { proofs: --bls-aggregate }
       - *install-lean-if-needed
       - *fetch-imported-mathlib-if-needed
-      - *restore-models-if-needed
+      - *restore-dep-g2-miller-dependencies-cond
       - name: Check BLS signature aggregation axioms, fresh kernel replay and artifacts
         run: |
           export PATH="/usr/lib/llvm-18/bin:$PATH"
-          if ! command -v llvm-nm || ! command -v llvm-objdump || ! command -v ld64.lld || ! command -v ld.lld || ! command -v lld-link; then
-            bash tests/runner/install_ci_cross_tools.sh
-          fi
-          echo /usr/lib/llvm-18/bin >> "$GITHUB_PATH"
+          bash tests/runner/install_ci_cross_tools.sh
           if [ -z "${ASM_CRYPTO_REPLAY_DIR:-}" ]; then
             tests/runner/check_bls_aggregate_supporting_proofs.sh
           fi
@@ -7814,34 +7951,28 @@ jobs:
           python3 -I tests/runner/hmac_equal.py check --bls-aggregate \
             --trusted-manifest "$RUNNER_TEMP/bls-aggregate-expected.json" \
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
-        with:
-          name: bls-aggregate-proof-checks
-          path: build/verification/
+        with: { name: bls-aggregate-proof-checks, path: build/verification/ }
 
   bls-miller-add-proofs:
-    needs: [build, lean-dependencies]
+    needs: [build, pairing-dependencies]
     runs-on: ubuntu-24.04
-    timeout-minutes: 240
+    timeout-minutes: 360
     steps:
       - *checkout-source
       - *clean-source
       - *download-build
       - uses: ./.github/actions/select-lean-replay
         id: replay
-        with:
-          proofs: --bls-miller-add
+        with: { proofs: --bls-miller-add }
       - *install-lean-if-needed
       - *fetch-imported-mathlib-if-needed
-      - *restore-models-if-needed
+      - *restore-dep-pairing-dependencies-cond
       - name: Check BLS Miller addition axioms, fresh kernel replay and artifacts
         run: |
           export PATH="/usr/lib/llvm-18/bin:$PATH"
-          if ! command -v llvm-nm || ! command -v llvm-objdump || ! command -v ld64.lld || ! command -v ld.lld || ! command -v lld-link; then
-            bash tests/runner/install_ci_cross_tools.sh
-          fi
-          echo /usr/lib/llvm-18/bin >> "$GITHUB_PATH"
+          bash tests/runner/install_ci_cross_tools.sh
           if [ -z "${ASM_CRYPTO_REPLAY_DIR:-}" ]; then
             tests/runner/check_bls_miller_add_supporting_proofs.sh
           fi
@@ -7854,11 +7985,9 @@ jobs:
           python3 -I tests/runner/hmac_equal.py check --bls-miller-add \
             --trusted-manifest "$RUNNER_TEMP/bls-miller-add-expected.json" \
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
-        with:
-          name: bls-miller-add-proof-checks
-          path: build/verification/
+        with: { name: bls-miller-add-proof-checks, path: build/verification/ }
 
   bls-fp2-add-compat-proofs:
     needs: [build, field-dependencies]
@@ -8082,7 +8211,7 @@ jobs:
     timeout-minutes: 360
     env:
       SOURCE_DATE_EPOCH: "0"
-      LEAN_NUM_THREADS: "2"
+      LEAN_NUM_THREADS: "1"
       ASM_CRYPTO_REPLAY_JOBS: "1"
     steps:
       - *checkout-source
@@ -8091,8 +8220,7 @@ jobs:
       - *download-vectors
       - uses: ./.github/actions/select-lean-replay
         id: replay
-        with:
-          proofs: --secp256k1-sign
+        with: { proofs: --secp256k1-sign }
       - *install-lean-if-needed
       - *fetch-mathlib-if-needed
       - uses: ./.github/actions/restore-lean-dependencies
@@ -8116,11 +8244,9 @@ jobs:
           python3 -I tests/runner/hmac_equal.py check --secp256k1-sign \
             --trusted-manifest "$RUNNER_TEMP/secp256k1-sign-expected.json" \
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
-        with:
-          name: secp256k1-sign-proof-checks
-          path: build/verification/
+        with: { name: secp256k1-sign-proof-checks, path: build/verification/ }
 
   secp256k1-verify-proofs:
     needs: [build, field-dependencies]
@@ -8169,12 +8295,12 @@ jobs:
           path: build/verification/
 
   kzg-interpolate-proofs:
-    needs: [build, lean-dependencies]
+    needs: [build, kzg-fft-dependencies]
     runs-on: ubuntu-24.04
-    timeout-minutes: 240
+    timeout-minutes: 360
     env:
       SOURCE_DATE_EPOCH: "0"
-      LEAN_NUM_THREADS: "2"
+      LEAN_NUM_THREADS: "1"
     steps:
       - *checkout-source
       - *clean-source
@@ -8182,7 +8308,7 @@ jobs:
       - *download-vectors
       - *install-lean
       - *fetch-curve-mathlib
-      - *restore-models
+      - *restore-dep-kzg-fft-dependencies
       - name: Check KZG interpolation axioms, fresh kernel replay and artifacts
         run: |
           export PATH="/usr/lib/llvm-18/bin:$PATH"
@@ -8199,19 +8325,17 @@ jobs:
           python3 -I tests/runner/hmac_equal.py check --kzg-interpolate \
             --trusted-manifest "$RUNNER_TEMP/kzg-interpolate-expected.json" \
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
-        with:
-          name: kzg-interpolate-proof-checks
-          path: build/verification/
+        with: { name: kzg-interpolate-proof-checks, path: build/verification/ }
 
   kzg-compute-verify-cell-kzg-proof-batch-challenge-proofs:
-    needs: [build, lean-dependencies]
+    needs: [build, bls-core-verify-dependencies]
     runs-on: ubuntu-24.04
-    timeout-minutes: 240
+    timeout-minutes: 360
     env:
       SOURCE_DATE_EPOCH: "0"
-      LEAN_NUM_THREADS: "2"
+      LEAN_NUM_THREADS: "1"
     steps:
       - *checkout-source
       - *clean-source
@@ -8219,7 +8343,7 @@ jobs:
       - *download-vectors
       - *install-lean
       - *fetch-curve-mathlib
-      - *restore-models
+      - *restore-dep-bls-core-verify-dependencies
       - name: Check KZG cell batch challenge axioms, fresh kernel replay and artifacts
         run: |
           export PATH="/usr/lib/llvm-18/bin:$PATH"
@@ -8236,19 +8360,17 @@ jobs:
           python3 -I tests/runner/hmac_equal.py check --kzg-compute-verify-cell-kzg-proof-batch-challenge \
             --trusted-manifest "$RUNNER_TEMP/kzg-compute-verify-cell-kzg-proof-batch-challenge-expected.json" \
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
-        with:
-          name: kzg-compute-verify-cell-kzg-proof-batch-challenge-proof-checks
-          path: build/verification/
+        with: { name: kzg-compute-verify-cell-kzg-proof-batch-challenge-proof-checks, path: build/verification/ }
 
   kzg-compute-challenge-proofs:
-    needs: [build, lean-dependencies]
+    needs: [build, kzg-commit-dependencies]
     runs-on: ubuntu-24.04
-    timeout-minutes: 240
+    timeout-minutes: 360
     env:
       SOURCE_DATE_EPOCH: "0"
-      LEAN_NUM_THREADS: "2"
+      LEAN_NUM_THREADS: "1"
     steps:
       - *checkout-source
       - *clean-source
@@ -8256,7 +8378,7 @@ jobs:
       - *download-vectors
       - *install-lean
       - *fetch-curve-mathlib
-      - *restore-models
+      - *restore-dep-kzg-commit-dependencies
       - name: Check KZG compute challenge axioms, fresh kernel replay and artifacts
         run: |
           export PATH="/usr/lib/llvm-18/bin:$PATH"
@@ -8273,19 +8395,17 @@ jobs:
           python3 -I tests/runner/hmac_equal.py check --kzg-compute-challenge \
             --trusted-manifest "$RUNNER_TEMP/kzg-compute-challenge-expected.json" \
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
-        with:
-          name: kzg-compute-challenge-proof-checks
-          path: build/verification/
+        with: { name: kzg-compute-challenge-proof-checks, path: build/verification/ }
 
   kzg-compute-blob-kzg-proof-proofs:
-    needs: [build, lean-dependencies]
+    needs: [build, kzg-commit-dependencies]
     runs-on: ubuntu-24.04
-    timeout-minutes: 240
+    timeout-minutes: 360
     env:
       SOURCE_DATE_EPOCH: "0"
-      LEAN_NUM_THREADS: "2"
+      LEAN_NUM_THREADS: "1"
     steps:
       - *checkout-source
       - *clean-source
@@ -8293,7 +8413,7 @@ jobs:
       - *download-vectors
       - *install-lean
       - *fetch-curve-mathlib
-      - *restore-models
+      - *restore-dep-kzg-commit-dependencies
       - name: Check KZG blob proof axioms, fresh kernel replay and artifacts
         run: |
           export PATH="/usr/lib/llvm-18/bin:$PATH"
@@ -8310,19 +8430,17 @@ jobs:
           python3 -I tests/runner/hmac_equal.py check --kzg-compute-blob-kzg-proof \
             --trusted-manifest "$RUNNER_TEMP/kzg-compute-blob-kzg-proof-expected.json" \
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
-        with:
-          name: kzg-compute-blob-kzg-proof-proof-checks
-          path: build/verification/
+        with: { name: kzg-compute-blob-kzg-proof-proof-checks, path: build/verification/ }
 
   kzg-compute-kzg-proof-proofs:
-    needs: [build, lean-dependencies]
+    needs: [build, kzg-commit-dependencies]
     runs-on: ubuntu-24.04
-    timeout-minutes: 240
+    timeout-minutes: 360
     env:
       SOURCE_DATE_EPOCH: "0"
-      LEAN_NUM_THREADS: "2"
+      LEAN_NUM_THREADS: "1"
     steps:
       - *checkout-source
       - *clean-source
@@ -8330,7 +8448,7 @@ jobs:
       - *download-vectors
       - *install-lean
       - *fetch-curve-mathlib
-      - *restore-models
+      - *restore-dep-kzg-commit-dependencies
       - name: Check KZG point proof axioms, fresh kernel replay and artifacts
         run: |
           export PATH="/usr/lib/llvm-18/bin:$PATH"
@@ -8347,19 +8465,17 @@ jobs:
           python3 -I tests/runner/hmac_equal.py check --kzg-compute-kzg-proof \
             --trusted-manifest "$RUNNER_TEMP/kzg-compute-kzg-proof-expected.json" \
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
-        with:
-          name: kzg-compute-kzg-proof-proof-checks
-          path: build/verification/
+        with: { name: kzg-compute-kzg-proof-proof-checks, path: build/verification/ }
 
   kzg-blob-to-kzg-commitment-proofs:
-    needs: [build, lean-dependencies]
+    needs: [build, kzg-commit-dependencies]
     runs-on: ubuntu-24.04
-    timeout-minutes: 240
+    timeout-minutes: 360
     env:
       SOURCE_DATE_EPOCH: "0"
-      LEAN_NUM_THREADS: "2"
+      LEAN_NUM_THREADS: "1"
     steps:
       - *checkout-source
       - *clean-source
@@ -8367,7 +8483,7 @@ jobs:
       - *download-vectors
       - *install-lean
       - *fetch-curve-mathlib
-      - *restore-models
+      - *restore-dep-kzg-commit-dependencies
       - name: Check KZG blob commitment axioms, fresh kernel replay and artifacts
         run: |
           export PATH="/usr/lib/llvm-18/bin:$PATH"
@@ -8384,19 +8500,17 @@ jobs:
           python3 -I tests/runner/hmac_equal.py check --kzg-blob-to-kzg-commitment \
             --trusted-manifest "$RUNNER_TEMP/kzg-blob-to-kzg-commitment-expected.json" \
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
-        with:
-          name: kzg-blob-to-kzg-commitment-proof-checks
-          path: build/verification/
+        with: { name: kzg-blob-to-kzg-commitment-proof-checks, path: build/verification/ }
 
   kzg-compute-cells-and-kzg-proofs-proofs:
-    needs: [build, lean-dependencies]
+    needs: [build, kzg-commit-dependencies]
     runs-on: ubuntu-24.04
-    timeout-minutes: 240
+    timeout-minutes: 360
     env:
       SOURCE_DATE_EPOCH: "0"
-      LEAN_NUM_THREADS: "2"
+      LEAN_NUM_THREADS: "1"
     steps:
       - *checkout-source
       - *clean-source
@@ -8404,7 +8518,7 @@ jobs:
       - *download-vectors
       - *install-lean
       - *fetch-curve-mathlib
-      - *restore-models
+      - *restore-dep-kzg-commit-dependencies
       - name: Check KZG compute cells and KZG proofs axioms, fresh kernel replay and artifacts
         run: |
           export PATH="/usr/lib/llvm-18/bin:$PATH"
@@ -8421,19 +8535,17 @@ jobs:
           python3 -I tests/runner/hmac_equal.py check --kzg-compute-cells-and-kzg-proofs \
             --trusted-manifest "$RUNNER_TEMP/kzg-compute-cells-and-kzg-proofs-expected.json" \
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
-        with:
-          name: kzg-compute-cells-and-kzg-proofs-proof-checks
-          path: build/verification/
+        with: { name: kzg-compute-cells-and-kzg-proofs-proof-checks, path: build/verification/ }
 
   kzg-compute-cells-proofs:
-    needs: [build, lean-dependencies]
+    needs: [build, kzg-poly-dependencies]
     runs-on: ubuntu-24.04
-    timeout-minutes: 240
+    timeout-minutes: 360
     env:
       SOURCE_DATE_EPOCH: "0"
-      LEAN_NUM_THREADS: "2"
+      LEAN_NUM_THREADS: "1"
     steps:
       - *checkout-source
       - *clean-source
@@ -8441,7 +8553,7 @@ jobs:
       - *download-vectors
       - *install-lean
       - *fetch-curve-mathlib
-      - *restore-models
+      - *restore-dep-kzg-poly-dependencies
       - name: Check KZG compute cells axioms, fresh kernel replay and artifacts
         run: |
           export PATH="/usr/lib/llvm-18/bin:$PATH"
@@ -8458,19 +8570,17 @@ jobs:
           python3 -I tests/runner/hmac_equal.py check --kzg-compute-cells \
             --trusted-manifest "$RUNNER_TEMP/kzg-compute-cells-expected.json" \
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
-        with:
-          name: kzg-compute-cells-proof-checks
-          path: build/verification/
+        with: { name: kzg-compute-cells-proof-checks, path: build/verification/ }
 
   kzg-extended-cells-proofs:
-    needs: [build, lean-dependencies]
+    needs: [build, kzg-fft-dependencies]
     runs-on: ubuntu-24.04
-    timeout-minutes: 240
+    timeout-minutes: 360
     env:
       SOURCE_DATE_EPOCH: "0"
-      LEAN_NUM_THREADS: "2"
+      LEAN_NUM_THREADS: "1"
     steps:
       - *checkout-source
       - *clean-source
@@ -8478,7 +8588,7 @@ jobs:
       - *download-vectors
       - *install-lean
       - *fetch-curve-mathlib
-      - *restore-models
+      - *restore-dep-kzg-fft-dependencies
       - name: Check KZG extended cells axioms, fresh kernel replay and artifacts
         run: |
           export PATH="/usr/lib/llvm-18/bin:$PATH"
@@ -8495,19 +8605,17 @@ jobs:
           python3 -I tests/runner/hmac_equal.py check --kzg-extended-cells \
             --trusted-manifest "$RUNNER_TEMP/kzg-extended-cells-expected.json" \
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
-        with:
-          name: kzg-extended-cells-proof-checks
-          path: build/verification/
+        with: { name: kzg-extended-cells-proof-checks, path: build/verification/ }
 
   kzg-coset-fft-proofs:
-    needs: [build, lean-dependencies]
+    needs: [build, kzg-fft-dependencies]
     runs-on: ubuntu-24.04
-    timeout-minutes: 240
+    timeout-minutes: 360
     env:
       SOURCE_DATE_EPOCH: "0"
-      LEAN_NUM_THREADS: "2"
+      LEAN_NUM_THREADS: "1"
     steps:
       - *checkout-source
       - *clean-source
@@ -8515,7 +8623,7 @@ jobs:
       - *download-vectors
       - *install-lean
       - *fetch-curve-mathlib
-      - *restore-models
+      - *restore-dep-kzg-fft-dependencies
       - name: Check KZG coset FFT axioms, fresh kernel replay and artifacts
         run: |
           export PATH="/usr/lib/llvm-18/bin:$PATH"
@@ -8532,19 +8640,17 @@ jobs:
           python3 -I tests/runner/hmac_equal.py check --kzg-coset-fft \
             --trusted-manifest "$RUNNER_TEMP/kzg-coset-fft-expected.json" \
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
-        with:
-          name: kzg-coset-fft-proof-checks
-          path: build/verification/
+        with: { name: kzg-coset-fft-proof-checks, path: build/verification/ }
 
   kzg-eval-to-coeff-proofs:
-    needs: [build, lean-dependencies]
+    needs: [build, kzg-fft-dependencies]
     runs-on: ubuntu-24.04
-    timeout-minutes: 240
+    timeout-minutes: 360
     env:
       SOURCE_DATE_EPOCH: "0"
-      LEAN_NUM_THREADS: "2"
+      LEAN_NUM_THREADS: "1"
     steps:
       - *checkout-source
       - *clean-source
@@ -8552,7 +8658,7 @@ jobs:
       - *download-vectors
       - *install-lean
       - *fetch-curve-mathlib
-      - *restore-models
+      - *restore-dep-kzg-fft-dependencies
       - name: Check KZG evaluation to coefficients axioms, fresh kernel replay and artifacts
         run: |
           export PATH="/usr/lib/llvm-18/bin:$PATH"
@@ -8569,19 +8675,17 @@ jobs:
           python3 -I tests/runner/hmac_equal.py check --kzg-eval-to-coeff \
             --trusted-manifest "$RUNNER_TEMP/kzg-eval-to-coeff-expected.json" \
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
-        with:
-          name: kzg-eval-to-coeff-proof-checks
-          path: build/verification/
+        with: { name: kzg-eval-to-coeff-proof-checks, path: build/verification/ }
 
   kzg-g1-lincomb-proofs:
-    needs: [build, lean-dependencies]
+    needs: [build, kzg-fft-dependencies]
     runs-on: ubuntu-24.04
-    timeout-minutes: 240
+    timeout-minutes: 360
     env:
       SOURCE_DATE_EPOCH: "0"
-      LEAN_NUM_THREADS: "2"
+      LEAN_NUM_THREADS: "1"
     steps:
       - *checkout-source
       - *clean-source
@@ -8589,7 +8693,7 @@ jobs:
       - *download-vectors
       - *install-lean
       - *fetch-curve-mathlib
-      - *restore-models
+      - *restore-dep-kzg-fft-dependencies
       - name: Check KZG G1 linear combination axioms, fresh kernel replay and artifacts
         run: |
           export PATH="/usr/lib/llvm-18/bin:$PATH"
@@ -8606,19 +8710,17 @@ jobs:
           python3 -I tests/runner/hmac_equal.py check --kzg-g1-lincomb \
             --trusted-manifest "$RUNNER_TEMP/kzg-g1-lincomb-expected.json" \
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
-        with:
-          name: kzg-g1-lincomb-proof-checks
-          path: build/verification/
+        with: { name: kzg-g1-lincomb-proof-checks, path: build/verification/ }
 
   kzg-g1-fft-proofs:
-    needs: [build, lean-dependencies]
+    needs: [build, kzg-fft-dependencies]
     runs-on: ubuntu-24.04
-    timeout-minutes: 240
+    timeout-minutes: 360
     env:
       SOURCE_DATE_EPOCH: "0"
-      LEAN_NUM_THREADS: "2"
+      LEAN_NUM_THREADS: "1"
     steps:
       - *checkout-source
       - *clean-source
@@ -8626,7 +8728,7 @@ jobs:
       - *download-vectors
       - *install-lean
       - *fetch-curve-mathlib
-      - *restore-models
+      - *restore-dep-kzg-fft-dependencies
       - name: Check KZG G1 FFT axioms, fresh kernel replay and artifacts
         run: |
           export PATH="/usr/lib/llvm-18/bin:$PATH"
@@ -8643,19 +8745,17 @@ jobs:
           python3 -I tests/runner/hmac_equal.py check --kzg-g1-fft \
             --trusted-manifest "$RUNNER_TEMP/kzg-g1-fft-expected.json" \
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
-        with:
-          name: kzg-g1-fft-proof-checks
-          path: build/verification/
+        with: { name: kzg-g1-fft-proof-checks, path: build/verification/ }
 
   kzg-fft-proofs:
-    needs: [build, lean-dependencies]
+    needs: [build, kzg-fft-dependencies]
     runs-on: ubuntu-24.04
     timeout-minutes: 360
     env:
       SOURCE_DATE_EPOCH: "0"
-      LEAN_NUM_THREADS: "2"
+      LEAN_NUM_THREADS: "1"
     steps:
       - *checkout-source
       - *clean-source
@@ -8663,7 +8763,7 @@ jobs:
       - *download-vectors
       - *install-lean
       - *fetch-curve-mathlib
-      - *restore-models
+      - *restore-dep-kzg-fft-dependencies
       - name: Check KZG FFT axioms, fresh kernel replay and artifacts
         run: |
           export PATH="/usr/lib/llvm-18/bin:$PATH"
@@ -8680,19 +8780,17 @@ jobs:
           python3 -I tests/runner/hmac_equal.py check --kzg-fft \
             --trusted-manifest "$RUNNER_TEMP/kzg-fft-expected.json" \
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
-        with:
-          name: kzg-fft-proof-checks
-          path: build/verification/
+        with: { name: kzg-fft-proof-checks, path: build/verification/ }
 
   kzg-fk20-proofs:
-    needs: [build, lean-dependencies]
+    needs: [build, kzg-commit-dependencies]
     runs-on: ubuntu-24.04
-    timeout-minutes: 240
+    timeout-minutes: 360
     env:
       SOURCE_DATE_EPOCH: "0"
-      LEAN_NUM_THREADS: "2"
+      LEAN_NUM_THREADS: "1"
     steps:
       - *checkout-source
       - *clean-source
@@ -8700,7 +8798,7 @@ jobs:
       - *download-vectors
       - *install-lean
       - *fetch-curve-mathlib
-      - *restore-models
+      - *restore-dep-kzg-commit-dependencies
       - name: Check KZG FK20 axioms, fresh kernel replay and artifacts
         run: |
           export PATH="/usr/lib/llvm-18/bin:$PATH"
@@ -8717,19 +8815,17 @@ jobs:
           python3 -I tests/runner/hmac_equal.py check --kzg-fk20 \
             --trusted-manifest "$RUNNER_TEMP/kzg-fk20-expected.json" \
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
-        with:
-          name: kzg-fk20-proof-checks
-          path: build/verification/
+        with: { name: kzg-fk20-proof-checks, path: build/verification/ }
 
   kzg-proof-impl-proofs:
-    needs: [build, lean-dependencies]
+    needs: [build, kzg-poly-dependencies]
     runs-on: ubuntu-24.04
-    timeout-minutes: 240
+    timeout-minutes: 360
     env:
       SOURCE_DATE_EPOCH: "0"
-      LEAN_NUM_THREADS: "2"
+      LEAN_NUM_THREADS: "1"
     steps:
       - *checkout-source
       - *clean-source
@@ -8737,7 +8833,7 @@ jobs:
       - *download-vectors
       - *install-lean
       - *fetch-curve-mathlib
-      - *restore-models
+      - *restore-dep-kzg-poly-dependencies
       - name: Check KZG proof implementation axioms, fresh kernel replay and artifacts
         run: |
           export PATH="/usr/lib/llvm-18/bin:$PATH"
@@ -8754,19 +8850,17 @@ jobs:
           python3 -I tests/runner/hmac_equal.py check --kzg-proof-impl \
             --trusted-manifest "$RUNNER_TEMP/kzg-proof-impl-expected.json" \
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
-        with:
-          name: kzg-proof-impl-proof-checks
-          path: build/verification/
+        with: { name: kzg-proof-impl-proof-checks, path: build/verification/ }
 
   kzg-evaluate-proofs:
-    needs: [build, lean-dependencies]
+    needs: [build, kzg-fft-dependencies]
     runs-on: ubuntu-24.04
-    timeout-minutes: 240
+    timeout-minutes: 360
     env:
       SOURCE_DATE_EPOCH: "0"
-      LEAN_NUM_THREADS: "2"
+      LEAN_NUM_THREADS: "1"
     steps:
       - *checkout-source
       - *clean-source
@@ -8774,7 +8868,7 @@ jobs:
       - *download-vectors
       - *install-lean
       - *fetch-curve-mathlib
-      - *restore-models
+      - *restore-dep-kzg-fft-dependencies
       - name: Check KZG evaluation axioms, fresh kernel replay and artifacts
         run: |
           export PATH="/usr/lib/llvm-18/bin:$PATH"
@@ -8791,19 +8885,17 @@ jobs:
           python3 -I tests/runner/hmac_equal.py check --kzg-evaluate \
             --trusted-manifest "$RUNNER_TEMP/kzg-evaluate-expected.json" \
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
-        with:
-          name: kzg-evaluate-proof-checks
-          path: build/verification/
+        with: { name: kzg-evaluate-proof-checks, path: build/verification/ }
 
   kzg-quotient-in-domain-proofs:
-    needs: [build, lean-dependencies]
+    needs: [build, kzg-fft-dependencies]
     runs-on: ubuntu-24.04
-    timeout-minutes: 240
+    timeout-minutes: 360
     env:
       SOURCE_DATE_EPOCH: "0"
-      LEAN_NUM_THREADS: "2"
+      LEAN_NUM_THREADS: "1"
     steps:
       - *checkout-source
       - *clean-source
@@ -8811,7 +8903,7 @@ jobs:
       - *download-vectors
       - *install-lean
       - *fetch-curve-mathlib
-      - *restore-models
+      - *restore-dep-kzg-fft-dependencies
       - name: Check KZG in-domain quotient axioms, fresh kernel replay and artifacts
         run: |
           export PATH="/usr/lib/llvm-18/bin:$PATH"
@@ -8828,19 +8920,17 @@ jobs:
           python3 -I tests/runner/hmac_equal.py check --kzg-quotient-in-domain \
             --trusted-manifest "$RUNNER_TEMP/kzg-quotient-in-domain-expected.json" \
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
-        with:
-          name: kzg-quotient-in-domain-proof-checks
-          path: build/verification/
+        with: { name: kzg-quotient-in-domain-proof-checks, path: build/verification/ }
 
   kzg-batch-inverse-proofs:
-    needs: [build, lean-dependencies]
+    needs: [build, g1-dependencies]
     runs-on: ubuntu-24.04
-    timeout-minutes: 240
+    timeout-minutes: 360
     env:
       SOURCE_DATE_EPOCH: "0"
-      LEAN_NUM_THREADS: "2"
+      LEAN_NUM_THREADS: "1"
     steps:
       - *checkout-source
       - *clean-source
@@ -8848,7 +8938,7 @@ jobs:
       - *download-vectors
       - *install-lean
       - *fetch-curve-mathlib
-      - *restore-models
+      - *restore-dep-g1-dependencies
       - name: Check KZG batch inverse axioms, fresh kernel replay and artifacts
         run: |
           export PATH="/usr/lib/llvm-18/bin:$PATH"
@@ -8865,19 +8955,17 @@ jobs:
           python3 -I tests/runner/hmac_equal.py check --kzg-batch-inverse \
             --trusted-manifest "$RUNNER_TEMP/kzg-batch-inverse-expected.json" \
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
-        with:
-          name: kzg-batch-inverse-proof-checks
-          path: build/verification/
+        with: { name: kzg-batch-inverse-proof-checks, path: build/verification/ }
 
   bls-key-cache-fill-proofs:
-    needs: [build, lean-dependencies]
+    needs: [build, g1-dependencies]
     runs-on: ubuntu-24.04
-    timeout-minutes: 240
+    timeout-minutes: 360
     env:
       SOURCE_DATE_EPOCH: "0"
-      LEAN_NUM_THREADS: "2"
+      LEAN_NUM_THREADS: "1"
     steps:
       - *checkout-source
       - *clean-source
@@ -8885,7 +8973,7 @@ jobs:
       - *download-vectors
       - *install-lean
       - *fetch-curve-mathlib
-      - *restore-models
+      - *restore-dep-g1-dependencies
       - name: Check BLS key cache fill axioms, fresh kernel replay and artifacts
         run: |
           export PATH="/usr/lib/llvm-18/bin:$PATH"
@@ -8902,19 +8990,17 @@ jobs:
           python3 -I tests/runner/hmac_equal.py check --bls-key-cache-fill \
             --trusted-manifest "$RUNNER_TEMP/bls-key-cache-fill-expected.json" \
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
-        with:
-          name: bls-key-cache-fill-proof-checks
-          path: build/verification/
+        with: { name: bls-key-cache-fill-proof-checks, path: build/verification/ }
 
   bls-eth-aggregate-pubkeys-proofs:
-    needs: [build, lean-dependencies]
+    needs: [build, kzg-commit-dependencies]
     runs-on: ubuntu-24.04
-    timeout-minutes: 240
+    timeout-minutes: 360
     env:
       SOURCE_DATE_EPOCH: "0"
-      LEAN_NUM_THREADS: "2"
+      LEAN_NUM_THREADS: "1"
     steps:
       - *checkout-source
       - *clean-source
@@ -8922,7 +9008,7 @@ jobs:
       - *download-vectors
       - *install-lean
       - *fetch-curve-mathlib
-      - *restore-models
+      - *restore-dep-kzg-commit-dependencies
       - name: Check BLS compressed public key aggregation axioms, fresh kernel replay and artifacts
         run: |
           export PATH="/usr/lib/llvm-18/bin:$PATH"
@@ -8939,19 +9025,17 @@ jobs:
           python3 -I tests/runner/hmac_equal.py check --bls-eth-aggregate-pubkeys \
             --trusted-manifest "$RUNNER_TEMP/bls-eth-aggregate-pubkeys-expected.json" \
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
-        with:
-          name: bls-eth-aggregate-pubkeys-proof-checks
-          path: build/verification/
+        with: { name: bls-eth-aggregate-pubkeys-proof-checks, path: build/verification/ }
 
   bls-aggregate-keys-proofs:
-    needs: [build, lean-dependencies]
+    needs: [build, kzg-fft-dependencies]
     runs-on: ubuntu-24.04
-    timeout-minutes: 240
+    timeout-minutes: 360
     env:
       SOURCE_DATE_EPOCH: "0"
-      LEAN_NUM_THREADS: "2"
+      LEAN_NUM_THREADS: "1"
     steps:
       - *checkout-source
       - *clean-source
@@ -8959,7 +9043,7 @@ jobs:
       - *download-vectors
       - *install-lean
       - *fetch-curve-mathlib
-      - *restore-models
+      - *restore-dep-kzg-fft-dependencies
       - name: Check BLS public key aggregation axioms, fresh kernel replay and artifacts
         run: |
           export PATH="/usr/lib/llvm-18/bin:$PATH"
@@ -8976,11 +9060,9 @@ jobs:
           python3 -I tests/runner/hmac_equal.py check --bls-aggregate-keys \
             --trusted-manifest "$RUNNER_TEMP/bls-aggregate-keys-expected.json" \
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
-        with:
-          name: bls-aggregate-keys-proof-checks
-          path: build/verification/
+        with: { name: bls-aggregate-keys-proof-checks, path: build/verification/ }
 
   results:
     needs: [supporting-proofs, hmac-proofs, hkdf-proofs, keccak-proofs, chacha-proofs, chacha20-block-proofs, poly1305-proofs, aead-proofs, aead-encrypt-proofs, aead-decrypt-proofs, ctr-proofs, aes128-ghash-proofs, aes128-gcm-ae-proofs, aes128-gcm-ad-proofs, sha512-init-proofs, x25519-cswap-proofs, kzg-cell-indices-proofs, bls-fp-neg-proofs, bls-g1-neg-proofs, bls-g1-double-proofs, bls-g1-mul-proofs, bls-g1-in-subgroup-proofs, bls-g1-decode-proofs, kzg-validate-g1-proofs, bls-key-validate-point-proofs, bls-key-validate-proofs, bls-g1-uncompress-proofs, bls-g1-add-proofs, bls-g1-add-select-proofs, bls-g1-add-affine-proofs, bls-g2-in-subgroup-proofs, bls-g2-uncompress-proofs, bls-g2-decode-proofs, bls-clear-cofactor-proofs, bls-g2-mul-neg-x-proofs, bls-g2-mul-proofs, bls-miller-double-proofs, bls-xmd-proofs, bls-expand-message-xmd-proofs, bls-fast-verify-proofs, kzg-verify-blob-kzg-proof-proofs, kzg-verify-blob-kzg-proof-batch-proofs, kzg-cell-wrappers-proofs, kzg-verify-kzg-proof-proofs, kzg-verify-impl-proofs, kzg-trusted-setup-of-bytes-proofs, bls-eth-fast-aggregate-verify-proofs, bls-fast-aggregate-verify-cached-proofs, bls-fast-aggregate-verify-proofs, bls-verify-proofs, bls-core-verify-proofs, bls-core-verify-point-proofs, bls-pairing-check-proofs, bls-miller-loop-proofs, bls-sign-proofs, bls-hash-to-g2-proofs, bls-hash-to-g2-point-proofs, bls-simple-swu-proofs, bls-aggregate-proofs, bls-miller-add-proofs, bls-g2-add-proofs, bls-g2-double-proofs, bls-fp-sqrt-proofs, bls-g2-neg-proofs, bls-fp-sub-proofs, bls-fp-add-proofs, bls-fp2-add-compat-proofs, bls-fp2-sub-compat-proofs, bls-fp2-mul-nr-compat-proofs, bls-fp2-neg-legacy-proofs, bls-fp2-add-proofs, bls-fp2-sub-proofs, bls-fp2-neg-proofs, bls-fp6-add-proofs, bls-fp6-sub-proofs, bls-fp6-neg-proofs, bls-fp12-conjugate-proofs, bls-fp2-mul-nr-proofs, p256-mod-mul-proofs, p256-mod-pow-proofs, p256-ecdh-proofs, p256-point-load-proofs, p256-point-add-proofs, p256-point-double-proofs, secp256k1-ecdh-proofs, secp256k1-decompress-proofs, secp256k1-lift-x-proofs, secp256k1-public-key-proofs, secp256k1-point-mul-proofs, secp256k1-point-add-proofs, secp256k1-point-double-proofs, secp256k1-point-affine-proofs, p256-point-affine-proofs, p256-point-mul-proofs, p256-public-key-proofs, p256-sign-proofs, p256-verify-proofs, secp256k1-sign-proofs, secp256k1-verify-proofs, bls-fp-mul-proofs, bls-fp2-mul-proofs, bls-fp2-square-proofs, bls-fp2-mul-fp-proofs, bls-fp-add-standard-proofs, bls-fp-mul-standard-proofs, bls-fp-sub-standard-proofs, bls-fp-pow-proofs, bls-fp-inverse-proofs, bls-g1-affine-proofs, bls-g1-compress-proofs, bls-g2-compress-proofs, bls-fp2-inverse-proofs, bls-fp2-sqrt-proofs, bls-psi2-proofs, bls-psi-proofs, bls-g2-affine-proofs, bls-fp6-inverse-proofs, bls-fp12-inverse-proofs, bls-fp-canonical-proofs, bls-fp-from-bytes-proofs, bls-fp-to-bytes-proofs, bls-fp-sign-bit-proofs, bls-fp2-sign-bit-proofs, bls-fp2-sgn0-proofs, bls-fp-from-bytes64-proofs, bls-fp6-mul-v-proofs, bls-fp6-mul-proofs, bls-fp12-mul-proofs, bls-fp12-square-proofs, bls-fp12-mul-line-proofs, bls-fp12-cyclotomic-square-proofs, bls-final-exponentiation-proofs, kzg-interpolate-proofs, kzg-compute-verify-cell-kzg-proof-batch-challenge-proofs, kzg-compute-challenge-proofs, kzg-compute-blob-kzg-proof-proofs, kzg-compute-kzg-proof-proofs, kzg-blob-to-kzg-commitment-proofs, kzg-compute-cells-and-kzg-proofs-proofs, kzg-compute-cells-proofs, kzg-extended-cells-proofs, kzg-coset-fft-proofs, kzg-eval-to-coeff-proofs, kzg-g1-lincomb-proofs, kzg-g1-fft-proofs, kzg-fft-proofs, kzg-fk20-proofs, kzg-proof-impl-proofs, kzg-evaluate-proofs, kzg-quotient-in-domain-proofs, kzg-batch-inverse-proofs, bls-key-cache-fill-proofs, bls-eth-aggregate-pubkeys-proofs, bls-aggregate-keys-proofs, bls-sk-to-pk-proofs, bls-iso-map-g2-proofs, bls-swu-g-proofs, bls-fp12-cyclotomic-pow-proofs, bls-fp12-frobenius-proofs, kzg-fr-canonical-proofs, kzg-fr-sub-proofs, kzg-fr-add-proofs, kzg-fr-mul-proofs, kzg-fr-from-digest-proofs, kzg-fr-inverse-proofs, kzg-roots-of-unity-proofs, kzg-shift-vals-proofs, kzg-fr-pow-proofs, kzg-fr-to-bytes-proofs, kzg-fr-from-bytes-proofs, bls-secret-key-proofs, kzg-blob-to-poly-proofs, kzg-challenge-proofs, kzg-cell-challenge-proofs, kzg-fr-from-u64-proofs, kzg-fr-neg-proofs, kzg-domain-proofs, kzg-bit-reversal-proofs, x25519-add-proofs, x25519-sub-proofs, curve25519-sub-proofs, x25519-mul-a24-proofs, x25519-mul-proofs, x25519-invert-proofs, x25519-proofs, ed25519-scalar-mul-proofs, ed25519-scalar-reduce-proofs, ed25519-fe-pow-proofs, ed25519-point-encode-proofs, ed25519-point-double-proofs, ed25519-point-add-proofs, ed25519-point-mul-proofs, ed25519-point-decode-proofs, ed25519-public-key-proofs, ed25519-hash-proofs, ed25519-sign-proofs, ed25519-verify-proofs, ed25519-expand-proofs, sha256-equal-proofs, hmac-key-equal-proofs, hmac-finish-equal-proofs, hmac-entry-equal-proofs, hkdf-extract-equal-proofs, hkdf-expand-equal-proofs, aes128-sbox-equal-proofs, aes128-bitslice-equal-proofs, aes128-mix-equal-proofs, aes128-encrypt4-equal-proofs, aes128-expand-equal-proofs, sha512-one-shot-proofs, sha512-blocks-proofs, sha512-final-proofs, sha512-update-proofs, modular-add-proofs, modular-sub-proofs, build, linux, windows, macos, poly1305-init-proofs, poly1305-emit-proofs, poly1305-blocks-proofs, lean-dependencies, field-dependencies, g1-dependencies, fp6-dependencies, ed25519-dependencies]
