@@ -13,7 +13,6 @@ permissions:
 
 # The imported Sail decoder and generated proofs can each occupy several GB.
 env:
-  LEAN_NUM_THREADS: "1"
   EXPECTED_SOURCE_TABLE_B64: ${{ vars.EQUAL_SOURCE_TABLE_B64 }}
   EXPECTED_SOURCE_TABLE_B64_SUFFIX: ${{ vars.EQUAL_SOURCE_TABLE_B64_SUFFIX }}
   EXPECTED_SOURCE_TABLE_B64_TAIL: ${{ vars.EQUAL_SOURCE_TABLE_B64_TAIL }}
@@ -6929,6 +6928,7 @@ jobs:
     needs: [build, kzg-poly-dependencies]
     runs-on: ubuntu-24.04
     timeout-minutes: 360
+    env: { LEAN_NUM_THREADS: "1" }
     steps:
       - *checkout-source
       - *clean-source
@@ -6969,6 +6969,7 @@ jobs:
     needs: [build, kzg-fft-dependencies]
     runs-on: ubuntu-24.04
     timeout-minutes: 360
+    env: { LEAN_NUM_THREADS: "1" }
     steps:
       - *checkout-source
       - *clean-source
@@ -7006,6 +7007,7 @@ jobs:
     needs: [build, g2-decode-dependencies]
     runs-on: ubuntu-24.04
     timeout-minutes: 360
+    env: { LEAN_NUM_THREADS: "1" }
     steps:
       - *checkout-source
       - *clean-source
@@ -7043,6 +7045,7 @@ jobs:
     needs: [build, kzg-poly-dependencies]
     runs-on: ubuntu-24.04
     timeout-minutes: 360
+    env: { LEAN_NUM_THREADS: "1" }
     steps:
       - *checkout-source
       - *clean-source
@@ -7077,6 +7080,7 @@ jobs:
     needs: [build, pairing-dependencies]
     runs-on: ubuntu-24.04
     timeout-minutes: 360
+    env: { LEAN_NUM_THREADS: "1" }
     steps:
       - *checkout-source
       - *clean-source
@@ -7114,6 +7118,7 @@ jobs:
     needs: [build, g1-dependencies]
     runs-on: ubuntu-24.04
     timeout-minutes: 360
+    env: { LEAN_NUM_THREADS: "1" }
     steps:
       - *checkout-source
       - *clean-source
@@ -7151,6 +7156,7 @@ jobs:
     needs: [build, fp6-dependencies]
     runs-on: ubuntu-24.04
     timeout-minutes: 360
+    env: { LEAN_NUM_THREADS: "1" }
     steps:
       - *checkout-source
       - *clean-source
@@ -7185,6 +7191,7 @@ jobs:
     needs: [build, field-dependencies]
     runs-on: ubuntu-24.04
     timeout-minutes: 360
+    env: { LEAN_NUM_THREADS: "1" }
     steps:
       - *checkout-source
       - *clean-source
@@ -7222,6 +7229,7 @@ jobs:
     needs: [build, field-dependencies]
     runs-on: ubuntu-24.04
     timeout-minutes: 360
+    env: { LEAN_NUM_THREADS: "1" }
     steps:
       - *checkout-source
       - *clean-source
@@ -7256,6 +7264,7 @@ jobs:
     needs: [build, bls-core-verify-dependencies]
     runs-on: ubuntu-24.04
     timeout-minutes: 360
+    env: { LEAN_NUM_THREADS: "1" }
     steps:
       - *checkout-source
       - *clean-source
@@ -7293,6 +7302,7 @@ jobs:
     needs: [build, bls-core-verify-dependencies]
     runs-on: ubuntu-24.04
     timeout-minutes: 360
+    env: { LEAN_NUM_THREADS: "1" }
     steps:
       - *checkout-source
       - *clean-source
@@ -7327,6 +7337,7 @@ jobs:
     needs: [build, kzg-batch-blob-dependencies]
     runs-on: ubuntu-24.04
     timeout-minutes: 360
+    env: { LEAN_NUM_THREADS: "1" }
     steps:
       - *checkout-source
       - *clean-source
@@ -7360,6 +7371,7 @@ jobs:
     needs: [build, kzg-batch-cell-dependencies]
     runs-on: ubuntu-24.04
     timeout-minutes: 360
+    env: { LEAN_NUM_THREADS: "1" }
     steps:
       - *checkout-source
       - *clean-source
@@ -7402,6 +7414,7 @@ jobs:
     needs: [build, bls-core-verify-dependencies]
     runs-on: ubuntu-24.04
     timeout-minutes: 360
+    env: { LEAN_NUM_THREADS: "1" }
     steps:
       - *checkout-source
       - *clean-source
@@ -7436,6 +7449,7 @@ jobs:
     needs: [build, g2-sign-dependencies]
     runs-on: ubuntu-24.04
     timeout-minutes: 360
+    env: { LEAN_NUM_THREADS: "1" }
     steps:
       - *checkout-source
       - *clean-source
@@ -7473,6 +7487,7 @@ jobs:
     needs: [build, g2-sign-dependencies]
     runs-on: ubuntu-24.04
     timeout-minutes: 360
+    env: { LEAN_NUM_THREADS: "1" }
     steps:
       - *checkout-source
       - *clean-source
@@ -7507,6 +7522,7 @@ jobs:
     needs: [build, bls-verify-dependencies]
     runs-on: ubuntu-24.04
     timeout-minutes: 360
+    env: { LEAN_NUM_THREADS: "1" }
     steps:
       - *checkout-source
       - *clean-source
@@ -7544,6 +7560,7 @@ jobs:
     needs: [build, bls-verify-dependencies]
     runs-on: ubuntu-24.04
     timeout-minutes: 360
+    env: { LEAN_NUM_THREADS: "1" }
     steps:
       - *checkout-source
       - *clean-source
@@ -7578,6 +7595,7 @@ jobs:
     needs: [build, bls-verify-dependencies]
     runs-on: ubuntu-24.04
     timeout-minutes: 360
+    env: { LEAN_NUM_THREADS: "1" }
     steps:
       - *checkout-source
       - *clean-source
@@ -7612,6 +7630,7 @@ jobs:
     needs: [build, bls-core-verify-dependencies]
     runs-on: ubuntu-24.04
     timeout-minutes: 360
+    env: { LEAN_NUM_THREADS: "1" }
     steps:
       - *checkout-source
       - *clean-source
@@ -7646,6 +7665,7 @@ jobs:
     needs: [build, g2-sign-dependencies]
     runs-on: ubuntu-24.04
     timeout-minutes: 360
+    env: { LEAN_NUM_THREADS: "1" }
     steps:
       - *checkout-source
       - *clean-source
@@ -7680,6 +7700,7 @@ jobs:
     needs: [build, g2-sign-dependencies]
     runs-on: ubuntu-24.04
     timeout-minutes: 360
+    env: { LEAN_NUM_THREADS: "1" }
     steps:
       - *checkout-source
       - *clean-source
@@ -7714,6 +7735,7 @@ jobs:
     needs: [build, g2-miller-dependencies]
     runs-on: ubuntu-24.04
     timeout-minutes: 360
+    env: { LEAN_NUM_THREADS: "1" }
     steps:
       - *checkout-source
       - *clean-source
@@ -7750,6 +7772,7 @@ jobs:
     needs: [build, g2-miller-dependencies]
     runs-on: ubuntu-24.04
     timeout-minutes: 360
+    env: { LEAN_NUM_THREADS: "1" }
     steps:
       - *checkout-source
       - *clean-source
@@ -7786,6 +7809,7 @@ jobs:
     needs: [build, g2-sign-dependencies]
     runs-on: ubuntu-24.04
     timeout-minutes: 360
+    env: { LEAN_NUM_THREADS: "1" }
     steps:
       - *checkout-source
       - *clean-source
@@ -7820,6 +7844,7 @@ jobs:
     needs: [build, g2-sign-dependencies]
     runs-on: ubuntu-24.04
     timeout-minutes: 360
+    env: { LEAN_NUM_THREADS: "1" }
     steps:
       - *checkout-source
       - *clean-source
@@ -7854,6 +7879,7 @@ jobs:
     needs: [build, g2-sign-dependencies]
     runs-on: ubuntu-24.04
     timeout-minutes: 360
+    env: { LEAN_NUM_THREADS: "1" }
     steps:
       - *checkout-source
       - *clean-source
@@ -7888,6 +7914,7 @@ jobs:
     needs: [build, g2-miller-dependencies]
     runs-on: ubuntu-24.04
     timeout-minutes: 360
+    env: { LEAN_NUM_THREADS: "1" }
     steps:
       - *checkout-source
       - *clean-source
@@ -7925,6 +7952,7 @@ jobs:
     needs: [build, g2-miller-dependencies]
     runs-on: ubuntu-24.04
     timeout-minutes: 360
+    env: { LEAN_NUM_THREADS: "1" }
     steps:
       - *checkout-source
       - *clean-source
@@ -7959,6 +7987,7 @@ jobs:
     needs: [build, pairing-dependencies]
     runs-on: ubuntu-24.04
     timeout-minutes: 360
+    env: { LEAN_NUM_THREADS: "1" }
     steps:
       - *checkout-source
       - *clean-source
