@@ -7,7 +7,7 @@ mkdir -p "$output"
 rm -f "$output/bls-aggregate-keys-status.json" "$output/checked-equal-bls-aggregate-keys.json"
 ulimit -s 524288
 python3 -I tests/runner/check_lean_dependencies.py > "$output/bls-aggregate-keys-dependencies.json"
-lake build +Proofs.BlsAggregateKeysEqual:olean +Proofs.SailClaimAudit:olean +Proofs.BlsAggregateKeys.ARMFPCR:olean
+lake build +Reference.BlsSkToPk:olean +Proofs.BlsAggregateKeysEqual:olean +Proofs.SailClaimAudit:olean +Proofs.BlsAggregateKeys.ARMFPCR:olean
 lake env lean --tstack=400000 --trust=0 tests/runner/lean/ExpectedBlsAggregateKeys.lean > "$output/bls-aggregate-keys-statement.log"
 lake env lean --tstack=400000 --trust=0 tests/runner/lean/BlsAggregateKeysVectors.lean > "$output/bls-aggregate-keys-vectors.log"
 lake env lean --tstack=400000 --trust=0 tests/runner/lean/CheckBlsAggregateKeys.lean > "$output/bls-aggregate-keys-axioms.log"

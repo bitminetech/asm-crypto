@@ -31,7 +31,7 @@ jobs:
       actions: read
     steps:
       - &checkout-source
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
           submodules: true
@@ -95,7 +95,7 @@ jobs:
           mkdir -p "$archive"
           git rev-parse HEAD > "$archive/commit"
           tar --zstd -cf "$archive/imported-models.tar.zst" .lake/build
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: lean-dependencies
           path: ${{ runner.temp }}/asm-crypto-lean-dependencies/
@@ -108,7 +108,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
           submodules: true
@@ -120,9 +120,9 @@ jobs:
             echo 'Symbolic links in CI source trees are not permitted' >&2
             exit 1
           fi
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with: { name: build, path: build }
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with: { name: vectors, path: vectors }
       - name: Select protected legacy SHA-256 replay evidence
         id: legacy-replay
@@ -177,7 +177,7 @@ jobs:
           python3 -I tests/runner/check_riscv64_equal_pin.py \
             --trusted-manifest "$RUNNER_TEMP/riscv64-sha256-expected.json" \
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
         with:
           name: supporting-proof-checks
@@ -199,7 +199,7 @@ jobs:
             exit 1
           fi
       - &download-build
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with: { name: build, path: build }
       - uses: ./.github/actions/select-lean-replay
         id: replay
@@ -244,7 +244,7 @@ jobs:
           python3 -I tests/runner/hmac_equal.py check \
             --trusted-manifest "$RUNNER_TEMP/hmac-sha256-expected.json" \
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
         with:
           name: hmac-proof-checks
@@ -282,7 +282,7 @@ jobs:
           python3 -I tests/runner/hmac_equal.py check --hkdf \
             --trusted-manifest "$RUNNER_TEMP/hkdf-sha256-expected.json" \
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
         with:
           name: hkdf-proof-checks
@@ -319,7 +319,7 @@ jobs:
           python3 -I tests/runner/hmac_equal.py check --keccak \
             --trusted-manifest "$RUNNER_TEMP/keccak-256-expected.json" \
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
         with:
           name: keccak-proof-checks
@@ -337,7 +337,7 @@ jobs:
       - *clean-source
       - *download-build
       - &download-vectors
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with: { name: vectors, path: vectors }
       - *install-lean
       - &fetch-curve-mathlib
@@ -359,7 +359,7 @@ jobs:
           python3 -I tests/runner/hmac_equal.py check --chacha-xor \
             --trusted-manifest "$RUNNER_TEMP/chacha20-xor-expected.json" \
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
         with:
           name: chacha-proof-checks
@@ -395,7 +395,7 @@ jobs:
           mkdir -p "$archive"
           git rev-parse HEAD > "$archive/commit"
           tar --zstd -cf "$archive/imported-models.tar.zst" .lake/build
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: field-dependencies
           path: ${{ runner.temp }}/proof-imports/
@@ -426,7 +426,7 @@ jobs:
           lake build +Proofs.BlsG1MulEqual:olean
           lake build +Proofs.BlsG1UncompressEqual:olean
       - *package-dependencies
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: g1-dependencies
           path: ${{ runner.temp }}/proof-imports/
@@ -452,7 +452,7 @@ jobs:
           lake build +Proofs.BlsFp6MulStandardEqual:olean
           lake build +Proofs.BlsFp6InverseEqual:olean
       - *package-dependencies
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: fp6-dependencies
           path: ${{ runner.temp }}/proof-imports/
@@ -478,7 +478,7 @@ jobs:
           lake build +Proofs.Ed25519PublicKey.AllEqual:olean
           lake build +Proofs.Ed25519Hash.AllEqual:olean
       - *package-dependencies
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: ed25519-dependencies
           path: ${{ runner.temp }}/proof-imports/
@@ -787,7 +787,7 @@ jobs:
           python3 -I tests/runner/hmac_equal.py check --poly1305 \
             --trusted-manifest "$RUNNER_TEMP/poly1305-expected.json" \
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
         with:
           name: poly1305-proof-checks
@@ -823,7 +823,7 @@ jobs:
           python3 -I tests/runner/hmac_equal.py check --aead-encrypt \
             --trusted-manifest "$RUNNER_TEMP/chacha20-aead-encrypt-expected.json" \
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
         with:
           name: aead-encrypt-proof-checks
@@ -859,7 +859,7 @@ jobs:
           python3 -I tests/runner/hmac_equal.py check --aead-decrypt \
             --trusted-manifest "$RUNNER_TEMP/chacha20-aead-decrypt-expected.json" \
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
         with:
           name: aead-decrypt-proof-checks
@@ -897,7 +897,7 @@ jobs:
           python3 -I tests/runner/hmac_equal.py check --aead \
             --trusted-manifest "$RUNNER_TEMP/chacha20-poly1305-expected.json" \
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
         with:
           name: aead-proof-checks
@@ -946,7 +946,7 @@ jobs:
           python3 -I tests/runner/hmac_equal.py check --aes-core \
             --trusted-manifest "$RUNNER_TEMP/aes128-core-expected.json" \
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
         with:
           name: ctr-proof-checks
@@ -983,7 +983,7 @@ jobs:
           python3 -I tests/runner/hmac_equal.py check --aes-ghash \
             --trusted-manifest "$RUNNER_TEMP/aes128-ghash-expected.json" \
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
         with:
           name: aes128-ghash-proof-checks
@@ -1023,7 +1023,7 @@ jobs:
           python3 -I tests/runner/hmac_equal.py check --aes-gcm-ae \
             --trusted-manifest "$RUNNER_TEMP/aes128-gcm-ae-expected.json" \
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
         with:
           name: aes128-gcm-ae-proof-checks
@@ -1060,7 +1060,7 @@ jobs:
           python3 -I tests/runner/hmac_equal.py check --aes-gcm-ad \
             --trusted-manifest "$RUNNER_TEMP/aes128-gcm-ad-expected.json" \
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
         with:
           name: aes128-gcm-ad-proof-checks
@@ -1099,7 +1099,7 @@ jobs:
           python3 -I tests/runner/hmac_equal.py check --sha512-init \
             --trusted-manifest "$RUNNER_TEMP/sha512-init-expected.json" \
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
         with:
           name: sha512-init-proof-checks
@@ -1131,7 +1131,7 @@ jobs:
           python3 -I tests/runner/hmac_equal.py check --x25519-cswap \
             --trusted-manifest "$RUNNER_TEMP/x25519-cswap-expected.json" \
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
         with:
           name: x25519-cswap-proof-checks
@@ -1165,7 +1165,7 @@ jobs:
           python3 -I tests/runner/hmac_equal.py check --kzg-cell-indices \
             --trusted-manifest "$RUNNER_TEMP/kzg-cell-indices-expected.json" \
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
         with:
           name: kzg-cell-indices-proof-checks
@@ -1203,7 +1203,7 @@ jobs:
           python3 -I tests/runner/hmac_equal.py check --bls-fp-neg \
             --trusted-manifest "$RUNNER_TEMP/bls-fp-neg-expected.json" \
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
         with:
           name: bls-fp-neg-proof-checks
@@ -1242,7 +1242,7 @@ jobs:
           python3 -I tests/runner/hmac_equal.py check --bls-g1-neg \
             --trusted-manifest "$RUNNER_TEMP/bls-g1-neg-expected.json" \
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
         with:
           name: bls-g1-neg-proof-checks
@@ -1281,7 +1281,7 @@ jobs:
           python3 -I tests/runner/hmac_equal.py check --bls-g1-double \
             --trusted-manifest "$RUNNER_TEMP/bls-g1-double-expected.json" \
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
         with:
           name: bls-g1-double-proof-checks
@@ -1315,7 +1315,7 @@ jobs:
           python3 -I tests/runner/hmac_equal.py check --bls-g1-mul \
             --trusted-manifest "$RUNNER_TEMP/bls-g1-mul-expected.json" \
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
         with:
           name: bls-g1-mul-proof-checks
@@ -1351,7 +1351,7 @@ jobs:
           python3 -I tests/runner/hmac_equal.py check --bls-g1-in-subgroup \
             --trusted-manifest "$RUNNER_TEMP/bls-g1-in-subgroup-expected.json" \
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
         with:
           name: bls-g1-in-subgroup-proof-checks
@@ -1385,7 +1385,7 @@ jobs:
           python3 -I tests/runner/hmac_equal.py check --bls-g1-decode \
             --trusted-manifest "$RUNNER_TEMP/bls-g1-decode-expected.json" \
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
         with:
           name: bls-g1-decode-proof-checks
@@ -1421,7 +1421,7 @@ jobs:
           python3 -I tests/runner/hmac_equal.py check --kzg-validate-g1 \
             --trusted-manifest "$RUNNER_TEMP/kzg-validate-g1-expected.json" \
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
         with:
           name: kzg-validate-g1-proof-checks
@@ -1456,7 +1456,7 @@ jobs:
           python3 -I tests/runner/hmac_equal.py check --bls-key-validate-point \
             --trusted-manifest "$RUNNER_TEMP/bls-key-validate-point-expected.json" \
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
         with:
           name: bls-key-validate-point-proof-checks
@@ -1491,7 +1491,7 @@ jobs:
           python3 -I tests/runner/hmac_equal.py check --bls-key-validate \
             --trusted-manifest "$RUNNER_TEMP/bls-key-validate-expected.json" \
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
         with:
           name: bls-key-validate-proof-checks
@@ -1525,7 +1525,7 @@ jobs:
           python3 -I tests/runner/hmac_equal.py check --bls-g1-uncompress \
             --trusted-manifest "$RUNNER_TEMP/bls-g1-uncompress-expected.json" \
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
         with:
           name: bls-g1-uncompress-proof-checks
@@ -1564,7 +1564,7 @@ jobs:
           python3 -I tests/runner/hmac_equal.py check --bls-g1-add \
             --trusted-manifest "$RUNNER_TEMP/bls-g1-add-expected.json" \
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
         with:
           name: bls-g1-add-proof-checks
@@ -1603,7 +1603,7 @@ jobs:
           python3 -I tests/runner/hmac_equal.py check --bls-g1-add-select \
             --trusted-manifest "$RUNNER_TEMP/bls-g1-add-select-expected.json" \
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
         with:
           name: bls-g1-add-select-proof-checks
@@ -1640,7 +1640,7 @@ jobs:
           python3 -I tests/runner/hmac_equal.py check --bls-g1-add-affine \
             --trusted-manifest "$RUNNER_TEMP/bls-g1-add-affine-expected.json" \
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
         with:
           name: bls-g1-add-affine-proof-checks
@@ -1695,7 +1695,7 @@ jobs:
       SOURCE_DATE_EPOCH: "0"
       LEAN_NUM_THREADS: "1"
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
           submodules: true
@@ -1707,9 +1707,9 @@ jobs:
             echo 'Symbolic links in CI source trees are not permitted' >&2
             exit 1
           fi
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with: { name: build, path: build }
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with: { name: vectors, path: vectors }
       - name: Install pinned Lean
         run: |
@@ -1739,7 +1739,7 @@ jobs:
           python3 -I tests/runner/hmac_equal.py check --bls-g2-double \
             --trusted-manifest "$RUNNER_TEMP/bls-g2-double-expected.json" \
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
         with:
           name: bls-g2-double-proof-checks
@@ -1778,7 +1778,7 @@ jobs:
           python3 -I tests/runner/hmac_equal.py check --bls-g2-neg \
             --trusted-manifest "$RUNNER_TEMP/bls-g2-neg-expected.json" \
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
         with:
           name: bls-g2-neg-proof-checks
@@ -1819,7 +1819,7 @@ jobs:
           python3 -I tests/runner/hmac_equal.py check --bls-fp-sub \
             --trusted-manifest "$RUNNER_TEMP/bls-fp-sub-expected.json" \
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
         with:
           name: bls-fp-sub-proof-checks
@@ -1856,7 +1856,7 @@ jobs:
           python3 -I tests/runner/hmac_equal.py check --bls-fp-add \
             --trusted-manifest "$RUNNER_TEMP/bls-fp-add-expected.json" \
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
         with:
           name: bls-fp-add-proof-checks
@@ -1893,7 +1893,7 @@ jobs:
           python3 -I tests/runner/hmac_equal.py check --bls-fp2-add \
             --trusted-manifest "$RUNNER_TEMP/bls-fp2-add-expected.json" \
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
         with:
           name: bls-fp2-add-proof-checks
@@ -1930,7 +1930,7 @@ jobs:
           python3 -I tests/runner/hmac_equal.py check --bls-fp2-sub \
             --trusted-manifest "$RUNNER_TEMP/bls-fp2-sub-expected.json" \
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
         with:
           name: bls-fp2-sub-proof-checks
@@ -1967,7 +1967,7 @@ jobs:
           python3 -I tests/runner/hmac_equal.py check --bls-fp2-neg \
             --trusted-manifest "$RUNNER_TEMP/bls-fp2-neg-expected.json" \
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
         with:
           name: bls-fp2-neg-proof-checks
@@ -2002,7 +2002,7 @@ jobs:
           python3 -I tests/runner/hmac_equal.py check --bls-fp6-add \
             --trusted-manifest "$RUNNER_TEMP/bls-fp6-add-expected.json" \
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
         with:
           name: bls-fp6-add-proof-checks
@@ -2035,7 +2035,7 @@ jobs:
           python3 -I tests/runner/hmac_equal.py check --bls-fp6-sub \
             --trusted-manifest "$RUNNER_TEMP/bls-fp6-sub-expected.json" \
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
         with:
           name: bls-fp6-sub-proof-checks
@@ -2072,7 +2072,7 @@ jobs:
           python3 -I tests/runner/hmac_equal.py check --bls-fp6-neg \
             --trusted-manifest "$RUNNER_TEMP/bls-fp6-neg-expected.json" \
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
         with:
           name: bls-fp6-neg-proof-checks
@@ -2109,7 +2109,7 @@ jobs:
           python3 -I tests/runner/hmac_equal.py check --bls-fp12-conjugate \
             --trusted-manifest "$RUNNER_TEMP/bls-fp12-conjugate-expected.json" \
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
         with:
           name: bls-fp12-conjugate-proof-checks
@@ -2146,7 +2146,7 @@ jobs:
           python3 -I tests/runner/hmac_equal.py check --bls-fp2-mul-nr \
             --trusted-manifest "$RUNNER_TEMP/bls-fp2-mul-nr-expected.json" \
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
         with:
           name: bls-fp2-mul-nr-proof-checks
@@ -2191,7 +2191,7 @@ jobs:
           python3 -I tests/runner/hmac_equal.py check --secp256k1-mod-mul \
             --trusted-manifest "$RUNNER_TEMP/secp256k1-mod-mul-expected.json" \
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
         with:
           name: p256-mod-mul-proof-checks
@@ -2236,7 +2236,7 @@ jobs:
           python3 -I tests/runner/hmac_equal.py check --secp256k1-mod-pow \
             --trusted-manifest "$RUNNER_TEMP/secp256k1-mod-pow-expected.json" \
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
         with:
           name: p256-mod-pow-proof-checks
@@ -2273,7 +2273,7 @@ jobs:
           python3 -I tests/runner/hmac_equal.py check --p256-ecdh \
             --trusted-manifest "$RUNNER_TEMP/p256-ecdh-expected.json" \
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
         with:
           name: p256-ecdh-proof-checks
@@ -2310,7 +2310,7 @@ jobs:
           python3 -I tests/runner/hmac_equal.py check --p256-point-load \
             --trusted-manifest "$RUNNER_TEMP/p256-point-load-expected.json" \
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
         with:
           name: p256-point-load-proof-checks
@@ -2348,7 +2348,7 @@ jobs:
           python3 -I tests/runner/hmac_equal.py check --p256-point-add \
             --trusted-manifest "$RUNNER_TEMP/p256-point-add-expected.json" \
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
         with:
           name: p256-point-add-proof-checks
@@ -2386,7 +2386,7 @@ jobs:
           python3 -I tests/runner/hmac_equal.py check --p256-point-double \
             --trusted-manifest "$RUNNER_TEMP/p256-point-double-expected.json" \
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
         with:
           name: p256-point-double-proof-checks
@@ -2423,7 +2423,7 @@ jobs:
           python3 -I tests/runner/hmac_equal.py check --secp256k1-ecdh \
             --trusted-manifest "$RUNNER_TEMP/secp256k1-ecdh-expected.json" \
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
         with:
           name: secp256k1-ecdh-proof-checks
@@ -2460,7 +2460,7 @@ jobs:
           python3 -I tests/runner/hmac_equal.py check --secp256k1-decompress \
             --trusted-manifest "$RUNNER_TEMP/secp256k1-decompress-expected.json" \
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
         with:
           name: secp256k1-decompress-proof-checks
@@ -2497,7 +2497,7 @@ jobs:
           python3 -I tests/runner/hmac_equal.py check --secp256k1-lift-x \
             --trusted-manifest "$RUNNER_TEMP/secp256k1-lift-x-expected.json" \
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
         with:
           name: secp256k1-lift-x-proof-checks
@@ -2534,7 +2534,7 @@ jobs:
           python3 -I tests/runner/hmac_equal.py check --secp256k1-public-key \
             --trusted-manifest "$RUNNER_TEMP/secp256k1-public-key-expected.json" \
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
         with:
           name: secp256k1-public-key-proof-checks
@@ -2571,7 +2571,7 @@ jobs:
           python3 -I tests/runner/hmac_equal.py check --secp256k1-point-mul \
             --trusted-manifest "$RUNNER_TEMP/secp256k1-point-mul-expected.json" \
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
         with:
           name: secp256k1-point-mul-proof-checks
@@ -2608,7 +2608,7 @@ jobs:
           python3 -I tests/runner/hmac_equal.py check --secp256k1-point-add \
             --trusted-manifest "$RUNNER_TEMP/secp256k1-point-add-expected.json" \
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
         with:
           name: secp256k1-point-add-proof-checks
@@ -2645,7 +2645,7 @@ jobs:
           python3 -I tests/runner/hmac_equal.py check --secp256k1-point-double \
             --trusted-manifest "$RUNNER_TEMP/secp256k1-point-double-expected.json" \
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
         with:
           name: secp256k1-point-double-proof-checks
@@ -2682,7 +2682,7 @@ jobs:
           python3 -I tests/runner/hmac_equal.py check --secp256k1-point-affine \
             --trusted-manifest "$RUNNER_TEMP/secp256k1-point-affine-expected.json" \
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
         with:
           name: secp256k1-point-affine-proof-checks
@@ -2720,7 +2720,7 @@ jobs:
           python3 -I tests/runner/hmac_equal.py check --p256-point-affine \
             --trusted-manifest "$RUNNER_TEMP/p256-point-affine-expected.json" \
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
         with:
           name: p256-point-affine-proof-checks
@@ -2760,7 +2760,7 @@ jobs:
           python3 -I tests/runner/hmac_equal.py check --p256-point-mul \
             --trusted-manifest "$RUNNER_TEMP/p256-point-mul-expected.json" \
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
         with:
           name: p256-point-mul-proof-checks
@@ -2798,7 +2798,7 @@ jobs:
           python3 -I tests/runner/hmac_equal.py check --p256-public-key \
             --trusted-manifest "$RUNNER_TEMP/p256-public-key-expected.json" \
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
         with:
           name: p256-public-key-proof-checks
@@ -2835,7 +2835,7 @@ jobs:
           python3 -I tests/runner/hmac_equal.py check --bls-fp-mul \
             --trusted-manifest "$RUNNER_TEMP/bls-fp-mul-expected.json" \
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
         with:
           name: bls-fp-mul-proof-checks
@@ -2871,7 +2871,7 @@ jobs:
           python3 -I tests/runner/hmac_equal.py check --poly1305-init \
             --trusted-manifest "$RUNNER_TEMP/poly1305-init-expected.json" \
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
         with:
           name: poly1305-init-proof-checks
@@ -2907,7 +2907,7 @@ jobs:
           python3 -I tests/runner/hmac_equal.py check --poly1305-emit \
             --trusted-manifest "$RUNNER_TEMP/poly1305-emit-expected.json" \
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
         with:
           name: poly1305-emit-proof-checks
@@ -2943,7 +2943,7 @@ jobs:
           python3 -I tests/runner/hmac_equal.py check --poly1305-blocks \
             --trusted-manifest "$RUNNER_TEMP/poly1305-blocks-expected.json" \
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
         with:
           name: poly1305-blocks-proof-checks
@@ -2979,7 +2979,7 @@ jobs:
           python3 -I tests/runner/hmac_equal.py check --chacha-block \
             --trusted-manifest "$RUNNER_TEMP/chacha20-block-expected.json" \
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
         with:
           name: chacha20-block-proof-checks
@@ -3016,7 +3016,7 @@ jobs:
           python3 -I tests/runner/hmac_equal.py check --bls-fp2-mul \
             --trusted-manifest "$RUNNER_TEMP/bls-fp2-mul-expected.json" \
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
         with:
           name: bls-fp2-mul-proof-checks
@@ -3053,7 +3053,7 @@ jobs:
           python3 -I tests/runner/hmac_equal.py check --bls-fp2-square \
             --trusted-manifest "$RUNNER_TEMP/bls-fp2-square-expected.json" \
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
         with:
           name: bls-fp2-square-proof-checks
@@ -3088,7 +3088,7 @@ jobs:
           python3 -I tests/runner/hmac_equal.py check --bls-fp2-mul-fp \
             --trusted-manifest "$RUNNER_TEMP/bls-fp2-mul-fp-expected.json" \
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
         with:
           name: bls-fp2-mul-fp-proof-checks
@@ -3125,7 +3125,7 @@ jobs:
           python3 -I tests/runner/hmac_equal.py check --bls-fp-add-standard \
             --trusted-manifest "$RUNNER_TEMP/bls-fp-add-standard-expected.json" \
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
         with:
           name: bls-fp-add-standard-proof-checks
@@ -3162,7 +3162,7 @@ jobs:
           python3 -I tests/runner/hmac_equal.py check --bls-fp-mul-standard \
             --trusted-manifest "$RUNNER_TEMP/bls-fp-mul-standard-expected.json" \
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
         with:
           name: bls-fp-mul-standard-proof-checks
@@ -3199,7 +3199,7 @@ jobs:
           python3 -I tests/runner/hmac_equal.py check --bls-fp-sub-standard \
             --trusted-manifest "$RUNNER_TEMP/bls-fp-sub-standard-expected.json" \
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
         with:
           name: bls-fp-sub-standard-proof-checks
@@ -3236,7 +3236,7 @@ jobs:
           python3 -I tests/runner/hmac_equal.py check --bls-fp-pow \
             --trusted-manifest "$RUNNER_TEMP/bls-fp-pow-expected.json" \
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
         with:
           name: bls-fp-pow-proof-checks
@@ -3275,7 +3275,7 @@ jobs:
           python3 -I tests/runner/hmac_equal.py check --bls-fp-inverse \
             --trusted-manifest "$RUNNER_TEMP/bls-fp-inverse-expected.json" \
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
         with:
           name: bls-fp-inverse-proof-checks
@@ -3312,7 +3312,7 @@ jobs:
           python3 -I tests/runner/hmac_equal.py check --bls-fp2-inverse \
             --trusted-manifest "$RUNNER_TEMP/bls-fp2-inverse-expected.json" \
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
         with:
           name: bls-fp2-inverse-proof-checks
@@ -3349,7 +3349,7 @@ jobs:
           python3 -I tests/runner/hmac_equal.py check --bls-g1-affine \
             --trusted-manifest "$RUNNER_TEMP/bls-g1-affine-expected.json" \
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
         with:
           name: bls-g1-affine-proof-checks
@@ -3425,7 +3425,7 @@ jobs:
           python3 -I tests/runner/hmac_equal.py check --bls-g2-compress \
             --trusted-manifest "$RUNNER_TEMP/bls-g2-compress-expected.json" \
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
         with:
           name: bls-g2-compress-proof-checks
@@ -3462,7 +3462,7 @@ jobs:
           python3 -I tests/runner/hmac_equal.py check --bls-g2-affine \
             --trusted-manifest "$RUNNER_TEMP/bls-g2-affine-expected.json" \
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
         with:
           name: bls-g2-affine-proof-checks
@@ -3500,7 +3500,7 @@ jobs:
           python3 -I tests/runner/hmac_equal.py check --bls-psi2 \
             --trusted-manifest "$RUNNER_TEMP/bls-psi2-expected.json" \
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
         with:
           name: bls-psi2-proof-checks
@@ -3539,7 +3539,7 @@ jobs:
           python3 -I tests/runner/hmac_equal.py check --bls-psi \
             --trusted-manifest "$RUNNER_TEMP/bls-psi-expected.json" \
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
         with:
           name: bls-psi-proof-checks
@@ -3576,7 +3576,7 @@ jobs:
           python3 -I tests/runner/hmac_equal.py check --bls-fp6-inverse \
             --trusted-manifest "$RUNNER_TEMP/bls-fp6-inverse-expected.json" \
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
         with:
           name: bls-fp6-inverse-proof-checks
@@ -3613,7 +3613,7 @@ jobs:
           python3 -I tests/runner/hmac_equal.py check --bls-fp12-inverse \
             --trusted-manifest "$RUNNER_TEMP/bls-fp12-inverse-expected.json" \
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
         with:
           name: bls-fp12-inverse-proof-checks
@@ -3650,7 +3650,7 @@ jobs:
           python3 -I tests/runner/hmac_equal.py check --bls-fp2-sqrt \
             --trusted-manifest "$RUNNER_TEMP/bls-fp2-sqrt-expected.json" \
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
         with:
           name: bls-fp2-sqrt-proof-checks
@@ -3687,7 +3687,7 @@ jobs:
           python3 -I tests/runner/hmac_equal.py check --bls-fp-canonical \
             --trusted-manifest "$RUNNER_TEMP/bls-fp-canonical-expected.json" \
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
         with:
           name: bls-fp-canonical-proof-checks
@@ -3724,7 +3724,7 @@ jobs:
           python3 -I tests/runner/hmac_equal.py check --bls-fp-from-bytes \
             --trusted-manifest "$RUNNER_TEMP/bls-fp-from-bytes-expected.json" \
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
         with:
           name: bls-fp-from-bytes-proof-checks
@@ -3763,7 +3763,7 @@ jobs:
           python3 -I tests/runner/hmac_equal.py check --bls-fp-to-bytes \
             --trusted-manifest "$RUNNER_TEMP/bls-fp-to-bytes-expected.json" \
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
         with:
           name: bls-fp-to-bytes-proof-checks
@@ -3800,7 +3800,7 @@ jobs:
           python3 -I tests/runner/hmac_equal.py check --bls-fp-sign-bit \
             --trusted-manifest "$RUNNER_TEMP/bls-fp-sign-bit-expected.json" \
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
         with:
           name: bls-fp-sign-bit-proof-checks
@@ -3837,7 +3837,7 @@ jobs:
           python3 -I tests/runner/hmac_equal.py check --bls-fp2-sign-bit \
             --trusted-manifest "$RUNNER_TEMP/bls-fp2-sign-bit-expected.json" \
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
         with:
           name: bls-fp2-sign-bit-proof-checks
@@ -3876,7 +3876,7 @@ jobs:
           python3 -I tests/runner/hmac_equal.py check --bls-fp2-sgn0 \
             --trusted-manifest "$RUNNER_TEMP/bls-fp2-sgn0-expected.json" \
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
         with:
           name: bls-fp2-sgn0-proof-checks
@@ -3915,7 +3915,7 @@ jobs:
           python3 -I tests/runner/hmac_equal.py check --bls-fp-from-bytes64 \
             --trusted-manifest "$RUNNER_TEMP/bls-fp-from-bytes64-expected.json" \
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
         with:
           name: bls-fp-from-bytes64-proof-checks
@@ -3952,7 +3952,7 @@ jobs:
           python3 -I tests/runner/hmac_equal.py check --bls-fp-sqrt \
             --trusted-manifest "$RUNNER_TEMP/bls-fp-sqrt-expected.json" \
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
         with:
           name: bls-fp-sqrt-proof-checks
@@ -3986,7 +3986,7 @@ jobs:
           python3 -I tests/runner/hmac_equal.py check --bls-fp6-mul-v \
             --trusted-manifest "$RUNNER_TEMP/bls-fp6-mul-v-expected.json" \
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
         with:
           name: bls-fp6-mul-v-proof-checks
@@ -4023,7 +4023,7 @@ jobs:
           python3 -I tests/runner/hmac_equal.py check --bls-fp6-mul \
             --trusted-manifest "$RUNNER_TEMP/bls-fp6-mul-expected.json" \
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
         with:
           name: bls-fp6-mul-proof-checks
@@ -4060,7 +4060,7 @@ jobs:
           python3 -I tests/runner/hmac_equal.py check --bls-fp12-mul \
             --trusted-manifest "$RUNNER_TEMP/bls-fp12-mul-expected.json" \
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
         with:
           name: bls-fp12-mul-proof-checks
@@ -4097,7 +4097,7 @@ jobs:
           python3 -I tests/runner/hmac_equal.py check --bls-fp12-square \
             --trusted-manifest "$RUNNER_TEMP/bls-fp12-square-expected.json" \
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
         with:
           name: bls-fp12-square-proof-checks
@@ -4169,7 +4169,7 @@ jobs:
           python3 -I tests/runner/hmac_equal.py check --bls-fp12-cyclotomic-square \
             --trusted-manifest "$RUNNER_TEMP/bls-fp12-cyclotomic-square-expected.json" \
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
         with:
           name: bls-fp12-cyclotomic-square-proof-checks
@@ -4206,7 +4206,7 @@ jobs:
           python3 -I tests/runner/hmac_equal.py check --bls-final-exponentiation \
             --trusted-manifest "$RUNNER_TEMP/bls-final-exponentiation-expected.json" \
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
         with:
           name: bls-final-exponentiation-proof-checks
@@ -4243,7 +4243,7 @@ jobs:
           python3 -I tests/runner/hmac_equal.py check --bls-sk-to-pk \
             --trusted-manifest "$RUNNER_TEMP/bls-sk-to-pk-expected.json" \
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
         with:
           name: bls-sk-to-pk-proof-checks
@@ -4315,7 +4315,7 @@ jobs:
           python3 -I tests/runner/hmac_equal.py check --bls-swu-g \
             --trusted-manifest "$RUNNER_TEMP/bls-swu-g-expected.json" \
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
         with:
           name: bls-swu-g-proof-checks
@@ -4352,7 +4352,7 @@ jobs:
           python3 -I tests/runner/hmac_equal.py check --bls-fp12-cyclotomic-pow \
             --trusted-manifest "$RUNNER_TEMP/bls-fp12-cyclotomic-pow-expected.json" \
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
         with:
           name: bls-fp12-cyclotomic-pow-proof-checks
@@ -4389,7 +4389,7 @@ jobs:
           python3 -I tests/runner/hmac_equal.py check --bls-fp12-frobenius \
             --trusted-manifest "$RUNNER_TEMP/bls-fp12-frobenius-expected.json" \
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
         with:
           name: bls-fp12-frobenius-proof-checks
@@ -4426,7 +4426,7 @@ jobs:
           python3 -I tests/runner/hmac_equal.py check --kzg-fr-canonical \
             --trusted-manifest "$RUNNER_TEMP/kzg-fr-canonical-expected.json" \
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
         with:
           name: kzg-fr-canonical-proof-checks
@@ -4458,7 +4458,7 @@ jobs:
           python3 -I tests/runner/hmac_equal.py check --kzg-fr-sub \
             --trusted-manifest "$RUNNER_TEMP/kzg-fr-sub-expected.json" \
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
         with:
           name: kzg-fr-sub-proof-checks
@@ -4490,7 +4490,7 @@ jobs:
           python3 -I tests/runner/hmac_equal.py check --kzg-fr-add \
             --trusted-manifest "$RUNNER_TEMP/kzg-fr-add-expected.json" \
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
         with:
           name: kzg-fr-add-proof-checks
@@ -4522,7 +4522,7 @@ jobs:
           python3 -I tests/runner/hmac_equal.py check --kzg-fr-mul \
             --trusted-manifest "$RUNNER_TEMP/kzg-fr-mul-expected.json" \
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
         with:
           name: kzg-fr-mul-proof-checks
@@ -4558,7 +4558,7 @@ jobs:
           python3 -I tests/runner/hmac_equal.py check --kzg-fr-from-digest \
             --trusted-manifest "$RUNNER_TEMP/kzg-fr-from-digest-expected.json" \
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
         with:
           name: kzg-fr-from-digest-proof-checks
@@ -4589,7 +4589,7 @@ jobs:
           python3 -I tests/runner/hmac_equal.py check --kzg-fr-inverse \
             --trusted-manifest "$RUNNER_TEMP/kzg-fr-inverse-expected.json" \
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
         with:
           name: kzg-fr-inverse-proof-checks
@@ -4624,7 +4624,7 @@ jobs:
           python3 -I tests/runner/hmac_equal.py check --kzg-roots-of-unity \
             --trusted-manifest "$RUNNER_TEMP/kzg-roots-of-unity-expected.json" \
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
         with:
           name: kzg-roots-of-unity-proof-checks
@@ -4661,7 +4661,7 @@ jobs:
           python3 -I tests/runner/hmac_equal.py check --kzg-shift-vals \
             --trusted-manifest "$RUNNER_TEMP/kzg-shift-vals-expected.json" \
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
         with:
           name: kzg-shift-vals-proof-checks
@@ -4696,7 +4696,7 @@ jobs:
           python3 -I tests/runner/hmac_equal.py check --kzg-fr-pow \
             --trusted-manifest "$RUNNER_TEMP/kzg-fr-pow-expected.json" \
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
         with:
           name: kzg-fr-pow-proof-checks
@@ -4732,7 +4732,7 @@ jobs:
           python3 -I tests/runner/hmac_equal.py check --kzg-fr-to-bytes \
             --trusted-manifest "$RUNNER_TEMP/kzg-fr-to-bytes-expected.json" \
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
         with:
           name: kzg-fr-to-bytes-proof-checks
@@ -4768,7 +4768,7 @@ jobs:
           python3 -I tests/runner/hmac_equal.py check --kzg-fr-from-bytes \
             --trusted-manifest "$RUNNER_TEMP/kzg-fr-from-bytes-expected.json" \
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
         with:
           name: kzg-fr-from-bytes-proof-checks
@@ -4805,7 +4805,7 @@ jobs:
           python3 -I tests/runner/hmac_equal.py check --bls-secret-key \
             --trusted-manifest "$RUNNER_TEMP/bls-secret-key-expected.json" \
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
         with:
           name: bls-secret-key-proof-checks
@@ -4846,7 +4846,7 @@ jobs:
           python3 -I tests/runner/hmac_equal.py check --kzg-blob-to-poly \
             --trusted-manifest "$RUNNER_TEMP/kzg-blob-to-poly-expected.json" \
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
         with:
           name: kzg-blob-to-poly-proof-checks
@@ -4885,7 +4885,7 @@ jobs:
           python3 -I tests/runner/hmac_equal.py check --kzg-challenge \
             --trusted-manifest "$RUNNER_TEMP/kzg-challenge-expected.json" \
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
         with:
           name: kzg-challenge-proof-checks
@@ -4922,7 +4922,7 @@ jobs:
           python3 -I tests/runner/hmac_equal.py check --kzg-cell-challenge \
             --trusted-manifest "$RUNNER_TEMP/kzg-cell-challenge-expected.json" \
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
         with:
           name: kzg-cell-challenge-proof-checks
@@ -4958,7 +4958,7 @@ jobs:
           python3 -I tests/runner/hmac_equal.py check --kzg-fr-from-u64 \
             --trusted-manifest "$RUNNER_TEMP/kzg-fr-from-u64-expected.json" \
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
         with:
           name: kzg-fr-from-u64-proof-checks
@@ -4996,7 +4996,7 @@ jobs:
           python3 -I tests/runner/hmac_equal.py check --kzg-fr-neg \
             --trusted-manifest "$RUNNER_TEMP/kzg-fr-neg-expected.json" \
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
         with:
           name: kzg-fr-neg-proof-checks
@@ -5031,7 +5031,7 @@ jobs:
           python3 -I tests/runner/hmac_equal.py check --kzg-domain \
             --trusted-manifest "$RUNNER_TEMP/kzg-domain-expected.json" \
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
         with:
           name: kzg-domain-proof-checks
@@ -5079,7 +5079,7 @@ jobs:
           python3 -I tests/runner/hmac_equal.py check --kzg-bit-reversal \
             --trusted-manifest "$RUNNER_TEMP/kzg-bit-reversal-expected.json" \
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
         with:
           name: kzg-bit-reversal-proof-checks
@@ -5141,7 +5141,7 @@ jobs:
           python3 -I tests/runner/hmac_equal.py check --ed25519-fe-freeze \
             --trusted-manifest "$RUNNER_TEMP/ed25519-fe-freeze-expected.json" \
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
         with:
           name: x25519-add-proof-checks
@@ -5173,7 +5173,7 @@ jobs:
           python3 -I tests/runner/hmac_equal.py check --x25519-sub \
             --trusted-manifest "$RUNNER_TEMP/x25519-sub-expected.json" \
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
         with:
           name: x25519-sub-proof-checks
@@ -5215,7 +5215,7 @@ jobs:
           python3 -I tests/runner/hmac_equal.py check --ed25519-fe-sub \
             --trusted-manifest "$RUNNER_TEMP/ed25519-fe-sub-expected.json" \
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
         with:
           name: curve25519-sub-proof-checks
@@ -5272,7 +5272,7 @@ jobs:
           python3 -I tests/runner/hmac_equal.py check --ed25519-scalar-add \
             --trusted-manifest "$RUNNER_TEMP/ed25519-scalar-add-expected.json" \
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
         with:
           name: modular-add-proofs
@@ -5319,7 +5319,7 @@ jobs:
           python3 -I tests/runner/hmac_equal.py check --secp256k1-mod-sub \
             --trusted-manifest "$RUNNER_TEMP/secp256k1-mod-sub-expected.json" \
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
         with:
           name: modular-sub-proofs
@@ -5351,7 +5351,7 @@ jobs:
           python3 -I tests/runner/hmac_equal.py check --x25519-mul-a24 \
             --trusted-manifest "$RUNNER_TEMP/x25519-mul-a24-expected.json" \
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
         with:
           name: x25519-mul-a24-proof-checks
@@ -5399,7 +5399,7 @@ jobs:
           python3 -I tests/runner/hmac_equal.py check --ed25519-fe-mul \
             --trusted-manifest "$RUNNER_TEMP/ed25519-fe-mul-expected.json" \
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
         with:
           name: x25519-mul-proof-checks
@@ -5434,7 +5434,7 @@ jobs:
           python3 -I tests/runner/hmac_equal.py check --x25519-invert \
             --trusted-manifest "$RUNNER_TEMP/x25519-invert-expected.json" \
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
         with:
           name: x25519-invert-proof-checks
@@ -5470,7 +5470,7 @@ jobs:
           python3 -I tests/runner/hmac_equal.py check --x25519 \
             --trusted-manifest "$RUNNER_TEMP/x25519-expected.json" \
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
         with:
           name: x25519-proof-checks
@@ -5515,7 +5515,7 @@ jobs:
           python3 -I tests/runner/hmac_equal.py check --ed25519-scalar-mul \
             --trusted-manifest "$RUNNER_TEMP/ed25519-scalar-mul-expected.json" \
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
         with:
           name: ed25519-scalar-mul-proof-checks
@@ -5559,7 +5559,7 @@ jobs:
           python3 -I tests/runner/hmac_equal.py check --ed25519-scalar-reduce \
             --trusted-manifest "$RUNNER_TEMP/ed25519-scalar-reduce-expected.json" \
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
         with:
           name: ed25519-scalar-reduce-proof-checks
@@ -5603,7 +5603,7 @@ jobs:
           python3 -I tests/runner/hmac_equal.py check --ed25519-fe-pow \
             --trusted-manifest "$RUNNER_TEMP/ed25519-fe-pow-expected.json" \
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
         with:
           name: ed25519-fe-pow-proof-checks
@@ -5647,7 +5647,7 @@ jobs:
           python3 -I tests/runner/hmac_equal.py check --ed25519-point-encode \
             --trusted-manifest "$RUNNER_TEMP/ed25519-point-encode-expected.json" \
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
         with:
           name: ed25519-point-encode-proof-checks
@@ -5691,7 +5691,7 @@ jobs:
           python3 -I tests/runner/hmac_equal.py check --ed25519-point-double \
             --trusted-manifest "$RUNNER_TEMP/ed25519-point-double-expected.json" \
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
         with:
           name: ed25519-point-double-proof-checks
@@ -5735,7 +5735,7 @@ jobs:
           python3 -I tests/runner/hmac_equal.py check --ed25519-point-add \
             --trusted-manifest "$RUNNER_TEMP/ed25519-point-add-expected.json" \
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
         with:
           name: ed25519-point-add-proof-checks
@@ -5770,7 +5770,7 @@ jobs:
           python3 -I tests/runner/hmac_equal.py check --ed25519-point-mul \
             --trusted-manifest "$RUNNER_TEMP/ed25519-point-mul-expected.json" \
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
         with:
           name: ed25519-point-mul-proof-checks
@@ -5807,7 +5807,7 @@ jobs:
           python3 -I tests/runner/hmac_equal.py check --ed25519-point-decode \
             --trusted-manifest "$RUNNER_TEMP/ed25519-point-decode-expected.json" \
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
         with:
           name: ed25519-point-decode-proof-checks
@@ -5851,7 +5851,7 @@ jobs:
           python3 -I tests/runner/hmac_equal.py check --ed25519-public-key \
             --trusted-manifest "$RUNNER_TEMP/ed25519-public-key-expected.json" \
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
         with:
           name: ed25519-public-key-proof-checks
@@ -5893,7 +5893,7 @@ jobs:
           python3 -I tests/runner/hmac_equal.py check --ed25519-hash \
             --trusted-manifest "$RUNNER_TEMP/ed25519-hash-expected.json" \
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
         with:
           name: ed25519-hash-proof-checks
@@ -5935,7 +5935,7 @@ jobs:
           python3 -I tests/runner/hmac_equal.py check --ed25519-sign \
             --trusted-manifest "$RUNNER_TEMP/ed25519-sign-expected.json" \
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
         with:
           name: ed25519-sign-proof-checks
@@ -5976,7 +5976,7 @@ jobs:
           python3 -I tests/runner/hmac_equal.py check --ed25519-verify \
             --trusted-manifest "$RUNNER_TEMP/ed25519-verify-expected.json" \
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
         with:
           name: ed25519-verify-proof-checks
@@ -6013,7 +6013,7 @@ jobs:
           python3 -I tests/runner/hmac_equal.py check --ed25519-expand \
             --trusted-manifest "$RUNNER_TEMP/ed25519-expand-expected.json" \
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
         with:
           name: ed25519-expand-proof-checks
@@ -6050,7 +6050,7 @@ jobs:
           else
             python3 -I tests/runner/hmac_equal.py support --hmac-key | tee build/verification/hmac-key-kernel.log
           fi
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
         with:
           name: hmac-key-equal-proof-checks
@@ -6090,7 +6090,7 @@ jobs:
           else
             python3 -I tests/runner/hmac_equal.py support --hmac-finish | tee build/verification/hmac-finish-kernel.log
           fi
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
         with:
           name: hmac-finish-equal-proof-checks
@@ -6130,7 +6130,7 @@ jobs:
           else
             python3 -I tests/runner/hmac_equal.py support --hmac-entry | tee build/verification/hmac-entry-kernel.log
           fi
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
         with:
           name: hmac-entry-equal-proof-checks
@@ -6170,7 +6170,7 @@ jobs:
           else
             python3 -I tests/runner/hmac_equal.py support --hkdf-extract | tee build/verification/hkdf-extract-kernel.log
           fi
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
         with:
           name: hkdf-extract-equal-proof-checks
@@ -6210,7 +6210,7 @@ jobs:
           else
             python3 -I tests/runner/hmac_equal.py support --hkdf-expand | tee build/verification/hkdf-expand-kernel.log
           fi
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
         with:
           name: hkdf-expand-equal-proof-checks
@@ -6253,7 +6253,7 @@ jobs:
           else
             python3 -I tests/runner/hmac_equal.py support --aes128-sbox | tee build/verification/aes128-sbox-kernel.log
           fi
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
         with:
           name: aes128-sbox-equal-proof-checks
@@ -6296,7 +6296,7 @@ jobs:
           else
             python3 -I tests/runner/hmac_equal.py support --aes128-bitslice | tee build/verification/aes128-bitslice-kernel.log
           fi
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
         with:
           name: aes128-bitslice-equal-proof-checks
@@ -6309,13 +6309,13 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 240
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
           submodules: true
       - *clean-source
       - *download-build
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with: { name: vectors, path: vectors }
       - name: Install pinned Lean
         run: |
@@ -6343,7 +6343,7 @@ jobs:
           else
             python3 -I tests/runner/hmac_equal.py support --aes128-mix | tee build/verification/aes128-mix-kernel.log
           fi
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
         with:
           name: aes128-mix-equal-proof-checks
@@ -6356,7 +6356,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 240
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
           submodules: true
@@ -6368,9 +6368,9 @@ jobs:
             echo 'Symbolic links in CI source trees are not permitted' >&2
             exit 1
           fi
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with: { name: build, path: build }
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with: { name: vectors, path: vectors }
       - name: Install pinned Lean
         run: |
@@ -6398,7 +6398,7 @@ jobs:
           else
             python3 -I tests/runner/hmac_equal.py support --aes128-encrypt4 | tee build/verification/aes128-encrypt4-kernel.log
           fi
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
         with:
           name: aes128-encrypt4-equal-proof-checks
@@ -6411,13 +6411,13 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 240
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
           submodules: true
       - *clean-source
       - *download-build
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with: { name: vectors, path: vectors }
       - name: Install pinned Lean
         run: |
@@ -6445,7 +6445,7 @@ jobs:
           else
             python3 -I tests/runner/hmac_equal.py support --aes128-expand | tee build/verification/aes128-expand-kernel.log
           fi
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
         with:
           name: aes128-expand-equal-proof-checks
@@ -6458,7 +6458,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 240
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
           submodules: true
@@ -6471,7 +6471,7 @@ jobs:
             exit 1
           fi
       - *download-build
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with: { name: vectors, path: vectors }
       - name: Install pinned Lean
         run: |
@@ -6497,7 +6497,7 @@ jobs:
           else
             python3 -I tests/runner/sha256_equal.py support | tee build/verification/sha256-kernel.log
           fi
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
         with:
           name: sha256-equal-proof-checks
@@ -6510,7 +6510,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 240
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
           submodules: true
@@ -6522,9 +6522,9 @@ jobs:
             echo 'Symbolic links in CI source trees are not permitted' >&2
             exit 1
           fi
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with: { name: build, path: build }
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with: { name: vectors, path: vectors }
       - name: Install pinned Lean
         run: |
@@ -6550,7 +6550,7 @@ jobs:
           python3 -I tests/runner/hmac_equal.py check --sha512-one-shot \
             --trusted-manifest "$RUNNER_TEMP/sha512-one-shot-expected.json" \
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
         with:
           name: sha512-one-shot-proof-checks
@@ -6561,7 +6561,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 240
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
           submodules: true
@@ -6573,7 +6573,7 @@ jobs:
             echo 'Symbolic links in CI source trees are not permitted' >&2
             exit 1
           fi
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with: { name: build, path: build }
       - name: Install pinned Lean
         run: |
@@ -6598,7 +6598,7 @@ jobs:
           python3 -I tests/runner/hmac_equal.py check --sha512-blocks \
             --trusted-manifest "$RUNNER_TEMP/sha512-blocks-expected.json" \
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
         with:
           name: sha512-blocks-proof-checks
@@ -6609,7 +6609,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 240
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
           submodules: true
@@ -6621,7 +6621,7 @@ jobs:
             echo 'Symbolic links in CI source trees are not permitted' >&2
             exit 1
           fi
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with: { name: build, path: build }
       - name: Install pinned Lean
         run: |
@@ -6646,7 +6646,7 @@ jobs:
           python3 -I tests/runner/hmac_equal.py check --sha512-final \
             --trusted-manifest "$RUNNER_TEMP/sha512-final-expected.json" \
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
         with:
           name: sha512-final-proof-checks
@@ -6657,7 +6657,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 240
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
           submodules: true
@@ -6669,9 +6669,9 @@ jobs:
             echo 'Symbolic links in CI source trees are not permitted' >&2
             exit 1
           fi
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with: { name: build, path: build }
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with: { name: vectors, path: vectors }
       - name: Install pinned Lean
         run: |
@@ -6697,7 +6697,7 @@ jobs:
           python3 -I tests/runner/hmac_equal.py check --sha512-update \
             --trusted-manifest "$RUNNER_TEMP/sha512-update-expected.json" \
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
         with:
           name: sha512-update-proof-checks
@@ -6709,7 +6709,7 @@ jobs:
       contents: read
       actions: read
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
       - name: Clear pre-existing bytecode and reject source symlinks
@@ -6816,11 +6816,11 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: python3 -I tests/runner/proof_replay_evidence.py select build/lean-replay-index.json
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: build
           path: build/
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: vectors
           path: ${{ runner.temp }}/vectors/*.bin
@@ -6836,9 +6836,9 @@ jobs:
           - { isa: riscv64, runs-on: ubuntu-24.04-arm, qemu: qemu-riscv64 }
     runs-on: ${{ matrix.runs-on }}
     steps:
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with: { name: build, path: build }
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with: { name: vectors, path: vectors }
       - if: matrix.qemu != ''
         run: sudo apt-get update && sudo apt-get install -y qemu-user
@@ -6853,7 +6853,7 @@ jobs:
             build/linux-${{ matrix.isa }}/runner-sha vectors | tee -a results-linux-${{ matrix.isa }}.txt
           fi
       - if: always()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: results-linux-${{ matrix.isa }}
           path: results-linux-${{ matrix.isa }}.txt
@@ -6868,9 +6868,9 @@ jobs:
           - { isa: arm64,  runs-on: windows-11-arm }
     runs-on: ${{ matrix.runs-on }}
     steps:
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with: { name: build, path: build }
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with: { name: vectors, path: vectors }
       - name: Run vectors
         shell: pwsh
@@ -6881,7 +6881,7 @@ jobs:
           & "build/windows-${{ matrix.isa }}/runner-sha.exe" vectors | Tee-Object -Append results-windows-${{ matrix.isa }}.txt
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - if: always()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: results-windows-${{ matrix.isa }}
           path: results-windows-${{ matrix.isa }}.txt
@@ -6896,7 +6896,7 @@ jobs:
           - { isa: arm64,  runs-on: macos-15 }
     runs-on: ${{ matrix.runs-on }}
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
       - name: Clear pre-existing bytecode and reject source symlinks
@@ -6907,16 +6907,16 @@ jobs:
             echo 'Symbolic links in CI source trees are not permitted' >&2
             exit 1
           fi
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with: { name: build, path: build }
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with: { name: vectors, path: vectors }
       - name: Run vectors
         run: |
           set -o pipefail
           tests/runner/macos.sh vectors | tee results-macos-${{ matrix.isa }}.txt
       - if: always()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: results-macos-${{ matrix.isa }}
           path: results-macos-${{ matrix.isa }}.txt
@@ -6933,6 +6933,7 @@ jobs:
       - *checkout-source
       - *clean-source
       - *download-build
+      - *download-vectors
       - uses: ./.github/actions/select-lean-replay
         id: replay
         with: { proofs: --bls-g2-in-subgroup }
@@ -6974,6 +6975,7 @@ jobs:
       - *checkout-source
       - *clean-source
       - *download-build
+      - *download-vectors
       - uses: ./.github/actions/select-lean-replay
         id: replay
         with: { proofs: --bls-g2-uncompress }
@@ -7012,6 +7014,7 @@ jobs:
       - *checkout-source
       - *clean-source
       - *download-build
+      - *download-vectors
       - uses: ./.github/actions/select-lean-replay
         id: replay
         with: { proofs: --bls-g2-decode }
@@ -7050,6 +7053,7 @@ jobs:
       - *checkout-source
       - *clean-source
       - *download-build
+      - *download-vectors
       - uses: ./.github/actions/select-lean-replay
         id: replay
         with: { proofs: --bls-clear-cofactor }
@@ -7085,6 +7089,7 @@ jobs:
       - *checkout-source
       - *clean-source
       - *download-build
+      - *download-vectors
       - uses: ./.github/actions/select-lean-replay
         id: replay
         with: { proofs: --bls-g2-mul-neg-x }
@@ -7123,6 +7128,7 @@ jobs:
       - *checkout-source
       - *clean-source
       - *download-build
+      - *download-vectors
       - uses: ./.github/actions/select-lean-replay
         id: replay
         with: { proofs: --bls-g2-mul }
@@ -7161,6 +7167,7 @@ jobs:
       - *checkout-source
       - *clean-source
       - *download-build
+      - *download-vectors
       - uses: ./.github/actions/select-lean-replay
         id: replay
         with: { proofs: --bls-miller-double }
@@ -7196,6 +7203,7 @@ jobs:
       - *checkout-source
       - *clean-source
       - *download-build
+      - *download-vectors
       - uses: ./.github/actions/select-lean-replay
         id: replay
         with: { proofs: --bls-xmd }
@@ -7234,6 +7242,7 @@ jobs:
       - *checkout-source
       - *clean-source
       - *download-build
+      - *download-vectors
       - uses: ./.github/actions/select-lean-replay
         id: replay
         with: { proofs: --bls-expand-message-xmd }
@@ -7261,7 +7270,7 @@ jobs:
         with: { name: bls-expand-message-xmd-proof-checks, path: build/verification/ }
 
   bls-fast-verify-proofs:
-    needs: [build, bls-core-verify-dependencies]
+    needs: [build, bls-verify-dependencies]
     runs-on: ubuntu-24.04
     timeout-minutes: 360
     env: { LEAN_NUM_THREADS: "1" }
@@ -7269,15 +7278,16 @@ jobs:
       - *checkout-source
       - *clean-source
       - *download-build
+      - *download-vectors
       - uses: ./.github/actions/select-lean-replay
         id: replay
         with: { proofs: --bls-fast-verify }
       - *install-lean-if-needed
       - *fetch-imported-mathlib-if-needed
-      - &restore-dep-bls-core-verify-dependencies-cond
+      - &restore-dep-bls-verify-dependencies-cond
         uses: ./.github/actions/restore-lean-dependencies
         if: steps.replay.outputs.matched != 'true'
-        with: { archive: bls-core-verify-dependencies }
+        with: { archive: bls-verify-dependencies }
       - name: Check BLS verification axioms, fresh kernel replay and artifacts
         run: |
           export PATH="/usr/lib/llvm-18/bin:$PATH"
@@ -7299,7 +7309,7 @@ jobs:
         with: { name: bls-fast-verify-proof-checks, path: build/verification/ }
 
   kzg-verify-blob-kzg-proof-proofs:
-    needs: [build, bls-core-verify-dependencies]
+    needs: [build, bls-verify-dependencies]
     runs-on: ubuntu-24.04
     timeout-minutes: 360
     env: { LEAN_NUM_THREADS: "1" }
@@ -7307,12 +7317,13 @@ jobs:
       - *checkout-source
       - *clean-source
       - *download-build
+      - *download-vectors
       - uses: ./.github/actions/select-lean-replay
         id: replay
         with: { proofs: --kzg-verify-blob-kzg-proof }
       - *install-lean-if-needed
       - *fetch-imported-mathlib-if-needed
-      - *restore-dep-bls-core-verify-dependencies-cond
+      - *restore-dep-bls-verify-dependencies-cond
       - name: Check KZG blob verification axioms, fresh kernel replay and artifacts
         run: |
           export PATH="/usr/lib/llvm-18/bin:$PATH"
@@ -7411,7 +7422,7 @@ jobs:
         with: { name: kzg-cell-wrappers-proof-checks, path: build/verification/ }
 
   kzg-verify-kzg-proof-proofs:
-    needs: [build, bls-core-verify-dependencies]
+    needs: [build, bls-verify-dependencies]
     runs-on: ubuntu-24.04
     timeout-minutes: 360
     env: { LEAN_NUM_THREADS: "1" }
@@ -7419,12 +7430,13 @@ jobs:
       - *checkout-source
       - *clean-source
       - *download-build
+      - *download-vectors
       - uses: ./.github/actions/select-lean-replay
         id: replay
         with: { proofs: --kzg-verify-kzg-proof }
       - *install-lean-if-needed
       - *fetch-imported-mathlib-if-needed
-      - *restore-dep-bls-core-verify-dependencies-cond
+      - *restore-dep-bls-verify-dependencies-cond
       - name: Check KZG proof verification axioms, fresh kernel replay and artifacts
         run: |
           export PATH="/usr/lib/llvm-18/bin:$PATH"
@@ -7446,7 +7458,7 @@ jobs:
         with: { name: kzg-verify-kzg-proof-proof-checks, path: build/verification/ }
 
   kzg-verify-impl-proofs:
-    needs: [build, g2-sign-dependencies]
+    needs: [build, bls-core-verify-dependencies]
     runs-on: ubuntu-24.04
     timeout-minutes: 360
     env: { LEAN_NUM_THREADS: "1" }
@@ -7454,15 +7466,16 @@ jobs:
       - *checkout-source
       - *clean-source
       - *download-build
+      - *download-vectors
       - uses: ./.github/actions/select-lean-replay
         id: replay
         with: { proofs: --kzg-verify-impl }
       - *install-lean-if-needed
       - *fetch-imported-mathlib-if-needed
-      - &restore-dep-g2-sign-dependencies-cond
+      - &restore-dep-bls-core-verify-dependencies-cond
         uses: ./.github/actions/restore-lean-dependencies
         if: steps.replay.outputs.matched != 'true'
-        with: { archive: g2-sign-dependencies }
+        with: { archive: bls-core-verify-dependencies }
       - name: Check KZG verifier axioms, fresh kernel replay and artifacts
         run: |
           export PATH="/usr/lib/llvm-18/bin:$PATH"
@@ -7484,7 +7497,7 @@ jobs:
         with: { name: kzg-verify-impl-proof-checks, path: build/verification/ }
 
   kzg-trusted-setup-of-bytes-proofs:
-    needs: [build, g2-sign-dependencies]
+    needs: [build, bls-core-verify-dependencies]
     runs-on: ubuntu-24.04
     timeout-minutes: 360
     env: { LEAN_NUM_THREADS: "1" }
@@ -7492,12 +7505,13 @@ jobs:
       - *checkout-source
       - *clean-source
       - *download-build
+      - *download-vectors
       - uses: ./.github/actions/select-lean-replay
         id: replay
         with: { proofs: --kzg-trusted-setup-of-bytes }
       - *install-lean-if-needed
       - *fetch-imported-mathlib-if-needed
-      - *restore-dep-g2-sign-dependencies-cond
+      - *restore-dep-bls-core-verify-dependencies-cond
       - name: Check KZG trusted setup axioms, fresh kernel replay and artifacts
         run: |
           export PATH="/usr/lib/llvm-18/bin:$PATH"
@@ -7527,15 +7541,13 @@ jobs:
       - *checkout-source
       - *clean-source
       - *download-build
+      - *download-vectors
       - uses: ./.github/actions/select-lean-replay
         id: replay
         with: { proofs: --bls-eth-fast-aggregate-verify }
       - *install-lean-if-needed
       - *fetch-imported-mathlib-if-needed
-      - &restore-dep-bls-verify-dependencies-cond
-        uses: ./.github/actions/restore-lean-dependencies
-        if: steps.replay.outputs.matched != 'true'
-        with: { archive: bls-verify-dependencies }
+      - *restore-dep-bls-verify-dependencies-cond
       - name: Check BLS verification axioms, fresh kernel replay and artifacts
         run: |
           export PATH="/usr/lib/llvm-18/bin:$PATH"
@@ -7565,6 +7577,7 @@ jobs:
       - *checkout-source
       - *clean-source
       - *download-build
+      - *download-vectors
       - uses: ./.github/actions/select-lean-replay
         id: replay
         with: { proofs: --bls-fast-aggregate-verify-cached }
@@ -7600,6 +7613,7 @@ jobs:
       - *checkout-source
       - *clean-source
       - *download-build
+      - *download-vectors
       - uses: ./.github/actions/select-lean-replay
         id: replay
         with: { proofs: --bls-fast-aggregate-verify }
@@ -7627,7 +7641,7 @@ jobs:
         with: { name: bls-fast-aggregate-verify-proof-checks, path: build/verification/ }
 
   bls-verify-proofs:
-    needs: [build, bls-core-verify-dependencies]
+    needs: [build, bls-verify-dependencies]
     runs-on: ubuntu-24.04
     timeout-minutes: 360
     env: { LEAN_NUM_THREADS: "1" }
@@ -7635,12 +7649,13 @@ jobs:
       - *checkout-source
       - *clean-source
       - *download-build
+      - *download-vectors
       - uses: ./.github/actions/select-lean-replay
         id: replay
         with: { proofs: --bls-verify }
       - *install-lean-if-needed
       - *fetch-imported-mathlib-if-needed
-      - *restore-dep-bls-core-verify-dependencies-cond
+      - *restore-dep-bls-verify-dependencies-cond
       - name: Check BLS verification axioms, fresh kernel replay and artifacts
         run: |
           export PATH="/usr/lib/llvm-18/bin:$PATH"
@@ -7662,7 +7677,7 @@ jobs:
         with: { name: bls-verify-proof-checks, path: build/verification/ }
 
   bls-core-verify-proofs:
-    needs: [build, g2-sign-dependencies]
+    needs: [build, bls-verify-dependencies]
     runs-on: ubuntu-24.04
     timeout-minutes: 360
     env: { LEAN_NUM_THREADS: "1" }
@@ -7670,12 +7685,13 @@ jobs:
       - *checkout-source
       - *clean-source
       - *download-build
+      - *download-vectors
       - uses: ./.github/actions/select-lean-replay
         id: replay
         with: { proofs: --bls-core-verify }
       - *install-lean-if-needed
       - *fetch-imported-mathlib-if-needed
-      - *restore-dep-g2-sign-dependencies-cond
+      - *restore-dep-bls-verify-dependencies-cond
       - name: Check BLS core verification axioms, fresh kernel replay and artifacts
         run: |
           export PATH="/usr/lib/llvm-18/bin:$PATH"
@@ -7697,7 +7713,7 @@ jobs:
         with: { name: bls-core-verify-proof-checks, path: build/verification/ }
 
   bls-core-verify-point-proofs:
-    needs: [build, g2-sign-dependencies]
+    needs: [build, bls-core-verify-dependencies]
     runs-on: ubuntu-24.04
     timeout-minutes: 360
     env: { LEAN_NUM_THREADS: "1" }
@@ -7705,12 +7721,13 @@ jobs:
       - *checkout-source
       - *clean-source
       - *download-build
+      - *download-vectors
       - uses: ./.github/actions/select-lean-replay
         id: replay
         with: { proofs: --bls-core-verify-point }
       - *install-lean-if-needed
       - *fetch-imported-mathlib-if-needed
-      - *restore-dep-g2-sign-dependencies-cond
+      - *restore-dep-bls-core-verify-dependencies-cond
       - name: Check BLS core point verification axioms, fresh kernel replay and artifacts
         run: |
           export PATH="/usr/lib/llvm-18/bin:$PATH"
@@ -7740,6 +7757,7 @@ jobs:
       - *checkout-source
       - *clean-source
       - *download-build
+      - *download-vectors
       - uses: ./.github/actions/select-lean-replay
         id: replay
         with: { proofs: --bls-pairing-check }
@@ -7777,6 +7795,7 @@ jobs:
       - *checkout-source
       - *clean-source
       - *download-build
+      - *download-vectors
       - uses: ./.github/actions/select-lean-replay
         id: replay
         with: { proofs: --bls-miller-loop }
@@ -7814,12 +7833,16 @@ jobs:
       - *checkout-source
       - *clean-source
       - *download-build
+      - *download-vectors
       - uses: ./.github/actions/select-lean-replay
         id: replay
         with: { proofs: --bls-sign }
       - *install-lean-if-needed
       - *fetch-imported-mathlib-if-needed
-      - *restore-dep-g2-sign-dependencies-cond
+      - &restore-dep-g2-sign-dependencies-cond
+        uses: ./.github/actions/restore-lean-dependencies
+        if: steps.replay.outputs.matched != 'true'
+        with: { archive: g2-sign-dependencies }
       - name: Check BLS signing axioms, fresh kernel replay and artifacts
         run: |
           export PATH="/usr/lib/llvm-18/bin:$PATH"
@@ -7849,6 +7872,7 @@ jobs:
       - *checkout-source
       - *clean-source
       - *download-build
+      - *download-vectors
       - uses: ./.github/actions/select-lean-replay
         id: replay
         with: { proofs: --bls-hash-to-g2 }
@@ -7884,6 +7908,7 @@ jobs:
       - *checkout-source
       - *clean-source
       - *download-build
+      - *download-vectors
       - uses: ./.github/actions/select-lean-replay
         id: replay
         with: { proofs: --bls-hash-to-g2-point }
@@ -7919,6 +7944,7 @@ jobs:
       - *checkout-source
       - *clean-source
       - *download-build
+      - *download-vectors
       - uses: ./.github/actions/select-lean-replay
         id: replay
         with: { proofs: --bls-simple-swu }
@@ -7957,6 +7983,7 @@ jobs:
       - *checkout-source
       - *clean-source
       - *download-build
+      - *download-vectors
       - uses: ./.github/actions/select-lean-replay
         id: replay
         with: { proofs: --bls-aggregate }
@@ -7992,6 +8019,7 @@ jobs:
       - *checkout-source
       - *clean-source
       - *download-build
+      - *download-vectors
       - uses: ./.github/actions/select-lean-replay
         id: replay
         with: { proofs: --bls-miller-add }
@@ -8043,7 +8071,7 @@ jobs:
           python3 -I tests/runner/hmac_equal.py check --bls-fp2-add-compat \
             --trusted-manifest "$RUNNER_TEMP/bls-fp2-add-compat-expected.json" \
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
         with:
           name: bls-fp2-add-compat-proof-checks
@@ -8074,7 +8102,7 @@ jobs:
           python3 -I tests/runner/hmac_equal.py check --bls-fp2-sub-compat \
             --trusted-manifest "$RUNNER_TEMP/bls-fp2-sub-compat-expected.json" \
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
         with:
           name: bls-fp2-sub-compat-proof-checks
@@ -8105,7 +8133,7 @@ jobs:
           python3 -I tests/runner/hmac_equal.py check --bls-fp2-mul-nr-compat \
             --trusted-manifest "$RUNNER_TEMP/bls-fp2-mul-nr-compat-expected.json" \
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
         with:
           name: bls-fp2-mul-nr-compat-proof-checks
@@ -8136,7 +8164,7 @@ jobs:
           python3 -I tests/runner/hmac_equal.py check --bls-fp2-neg-legacy \
             --trusted-manifest "$RUNNER_TEMP/bls-fp2-neg-legacy-expected.json" \
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
         with:
           name: bls-fp2-neg-legacy-proof-checks
@@ -8182,7 +8210,7 @@ jobs:
           python3 -I tests/runner/hmac_equal.py check --p256-sign \
             --trusted-manifest "$RUNNER_TEMP/p256-sign-expected.json" \
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
         with:
           name: p256-sign-proof-checks
@@ -8228,7 +8256,7 @@ jobs:
           python3 -I tests/runner/hmac_equal.py check --p256-verify \
             --trusted-manifest "$RUNNER_TEMP/p256-verify-expected.json" \
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
         with:
           name: p256-verify-proof-checks
@@ -8317,7 +8345,7 @@ jobs:
           python3 -I tests/runner/hmac_equal.py check --secp256k1-verify \
             --trusted-manifest "$RUNNER_TEMP/secp256k1-verify-expected.json" \
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
         with:
           name: secp256k1-verify-proof-checks
@@ -8429,7 +8457,7 @@ jobs:
         with: { name: kzg-compute-challenge-proof-checks, path: build/verification/ }
 
   kzg-compute-blob-kzg-proof-proofs:
-    needs: [build, kzg-commit-dependencies]
+    needs: [build, kzg-fk20-dependencies]
     runs-on: ubuntu-24.04
     timeout-minutes: 360
     env:
@@ -8442,7 +8470,7 @@ jobs:
       - *download-vectors
       - *install-lean
       - *fetch-curve-mathlib
-      - *restore-dep-kzg-commit-dependencies
+      - *restore-dep-kzg-fk20-dependencies
       - name: Check KZG blob proof axioms, fresh kernel replay and artifacts
         run: |
           export PATH="/usr/lib/llvm-18/bin:$PATH"
@@ -8464,7 +8492,7 @@ jobs:
         with: { name: kzg-compute-blob-kzg-proof-proof-checks, path: build/verification/ }
 
   kzg-compute-kzg-proof-proofs:
-    needs: [build, kzg-commit-dependencies]
+    needs: [build, kzg-fk20-dependencies]
     runs-on: ubuntu-24.04
     timeout-minutes: 360
     env:
@@ -8477,7 +8505,7 @@ jobs:
       - *download-vectors
       - *install-lean
       - *fetch-curve-mathlib
-      - *restore-dep-kzg-commit-dependencies
+      - *restore-dep-kzg-fk20-dependencies
       - name: Check KZG point proof axioms, fresh kernel replay and artifacts
         run: |
           export PATH="/usr/lib/llvm-18/bin:$PATH"
@@ -8534,7 +8562,7 @@ jobs:
         with: { name: kzg-blob-to-kzg-commitment-proof-checks, path: build/verification/ }
 
   kzg-compute-cells-and-kzg-proofs-proofs:
-    needs: [build, kzg-commit-dependencies]
+    needs: [build, kzg-fk20-dependencies]
     runs-on: ubuntu-24.04
     timeout-minutes: 360
     env:
@@ -8547,7 +8575,7 @@ jobs:
       - *download-vectors
       - *install-lean
       - *fetch-curve-mathlib
-      - *restore-dep-kzg-commit-dependencies
+      - *restore-dep-kzg-fk20-dependencies
       - name: Check KZG compute cells and KZG proofs axioms, fresh kernel replay and artifacts
         run: |
           export PATH="/usr/lib/llvm-18/bin:$PATH"
@@ -8814,7 +8842,7 @@ jobs:
         with: { name: kzg-fft-proof-checks, path: build/verification/ }
 
   kzg-fk20-proofs:
-    needs: [build, kzg-commit-dependencies]
+    needs: [build, kzg-fk20-dependencies]
     runs-on: ubuntu-24.04
     timeout-minutes: 360
     env:
@@ -8827,7 +8855,7 @@ jobs:
       - *download-vectors
       - *install-lean
       - *fetch-curve-mathlib
-      - *restore-dep-kzg-commit-dependencies
+      - *restore-dep-kzg-fk20-dependencies
       - name: Check KZG FK20 axioms, fresh kernel replay and artifacts
         run: |
           export PATH="/usr/lib/llvm-18/bin:$PATH"
@@ -9106,18 +9134,18 @@ jobs:
       actions: read
       contents: write
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
       - *clean-source
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         continue-on-error: true
         with: { pattern: results-*, path: results, merge-multiple: true }
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         continue-on-error: true
         with: { name: build, path: build }
       - name: Download proof job evidence
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         continue-on-error: true
         with:
           pattern: '{*-proof-checks,modular-add-proofs,modular-sub-proofs}'
@@ -10072,7 +10100,7 @@ jobs:
           python3 -I tests/runner/panels.py "$RUNNER_TEMP/run.json" "$RUNNER_TEMP/jobs.jsonl"
       - name: Preserve the report for failed proof jobs
         if: contains(needs.*.result, 'failure')
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: verification-report
           path: |
@@ -10101,11 +10129,11 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
           submodules: true
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with: { name: build, path: build }
       - name: Install pinned Lean and build tools
         run: |
@@ -10123,7 +10151,7 @@ jobs:
           printf '%s' "$BLS_FP_SUB_STANDARD_PIN_B64" | base64 -d > "$RUNNER_TEMP/bls-fp-sub-standard-pin.json"
           export BLS_FP_SUB_STANDARD_PIN="$RUNNER_TEMP/bls-fp-sub-standard-pin.json"
           tests/runner/check_bls_fp_sub_standard.sh
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
         with:
           name: bls-fp-sub-standard-candidate-checks

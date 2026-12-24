@@ -10,7 +10,7 @@ ulimit -s 524288
 rm -f "$output/bls-simple-swu-status.json" "$output/checked-equal-bls-simple-swu.json"
 python3 -I tests/runner/check_lean_dependencies.py > "$output/bls-simple-swu-dependencies.json"
 python3 -I tests/runner/check_bls_simple_swu_linked_images.py --build "$build" > "$output/bls-simple-swu-artifacts.json"
-lake build +Proofs.BlsSimpleSwuEqual:olean +Proofs.SailClaimAudit:olean
+lake build +Proofs.BlsSimpleSwuEqual:olean +Proofs.SailClaimAudit:olean +Proofs.BlsSimpleSwu.ARMFPCR:olean
 lake env lean --trust=0 --tstack=400000 tests/runner/lean/BlsSimpleSwuVectors.lean > "$output/bls-simple-swu-vectors.log"
 lake env lean --trust=0 --tstack=400000 tests/runner/lean/ExpectedBlsSimpleSwuStandard.lean > "$output/bls-simple-swu-statement.log"
 lake env lean --trust=0 --tstack=400000 tests/runner/lean/CheckBlsSimpleSwu.lean > "$output/bls-simple-swu-axioms.log"

@@ -7,7 +7,7 @@ mkdir -p "$output"
 rm -f "$output/bls-key-cache-fill-status.json" "$output/checked-equal-bls-key-cache-fill.json"
 ulimit -s 524288
 python3 -I tests/runner/check_lean_dependencies.py > "$output/bls-key-cache-fill-dependencies.json"
-lake build +Proofs.BlsKeyCacheFillEqual:olean +Proofs.SailClaimAudit:olean +Proofs.BlsKeyCacheFill.ARMFPCR:olean
+lake build +Reference.BlsSkToPk:olean +Proofs.BlsKeyCacheFillEqual:olean +Proofs.SailClaimAudit:olean +Proofs.BlsKeyCacheFill.ARMFPCR:olean
 lake env lean --tstack=400000 --trust=0 tests/runner/lean/ExpectedBlsKeyCacheFill.lean > "$output/bls-key-cache-fill-statement.log"
 lake env lean --tstack=400000 --trust=0 tests/runner/lean/BlsKeyCacheFillVectors.lean > "$output/bls-key-cache-fill-vectors.log"
 lake env lean --tstack=400000 --trust=0 tests/runner/lean/CheckBlsKeyCacheFill.lean > "$output/bls-key-cache-fill-axioms.log"

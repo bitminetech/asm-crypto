@@ -45,7 +45,7 @@ def main():
             check=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
         ).stdout
 
-    workers = max(1, min(3, len(runs), int(os.getenv("ASM_CRYPTO_REPLAY_JOBS", "1"))))
+    workers = max(1, min(3, len(runs), int(os.getenv("ASM_CRYPTO_REPLAY_JOBS", "2"))))
     with ThreadPoolExecutor(max_workers=workers) as pool:
         try:
             for data in pool.map(replay, runs):
