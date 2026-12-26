@@ -18,13 +18,10 @@ python3 -I tests/runner/replay_audited_proofs.py Proofs.BlsCoreVerifyPointEqual 
     --lean-thread-stack-kb 400000 \
     --isa-module ARM64 Proofs.BlsCoreVerifyPoint.ARMEqual \
     --isa-module X86_64 Proofs.BlsCoreVerifyPoint.X86Equal \
-    --isa-module RISCV64 Proofs.BlsCoreVerifyPoint.RISCVEqual > "$output/bls-core-verify-point-kernel.log" 2>&1
-{
-    lake env lean --trust=0 --tstack=400000 --run tests/runner/lean/ReplayEqual.lean Proofs.BlsCoreVerifyPoint.ARMInvocation \
-        Crypto.BlsCoreVerifyPoint.ARM64.Stages.Call.realize
-    lake env lean --trust=0 --tstack=400000 --run tests/runner/lean/ReplayEqual.lean Proofs.BlsXmd.ARMSchedule \
-        Crypto.BlsXmd.ARM64.Schedule.preservesFPCR
-} > "$output/bls-core-verify-point-fpcr-kernel.log" 2>&1
+    --isa-module RISCV64 Proofs.BlsCoreVerifyPoint.RISCVEqual \
+    --extra-isa-claim ARM64 Proofs.BlsCoreVerifyPoint.ARMInvocation Crypto.BlsCoreVerifyPoint.ARM64.Stages.Call.realize \
+    --extra-isa-claim ARM64 Proofs.BlsXmd.ARMSchedule Crypto.BlsXmd.ARM64.Schedule.preservesFPCR \
+    --extra-output "$output/bls-core-verify-point-fpcr-kernel.log" > "$output/bls-core-verify-point-kernel.log" 2>&1
 python3 -I tests/runner/test_bls_core_verify_point_linked_images.py --build "$build" > "$output/bls-core-verify-point-mutations.log"
 tests/runner/check_bls_core_verify_point_native.sh
 python3 -I tests/runner/hmac_equal.py report --bls-core-verify-point --build "$build" --evidence "$output"

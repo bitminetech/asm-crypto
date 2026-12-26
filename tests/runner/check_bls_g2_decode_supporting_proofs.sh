@@ -18,13 +18,10 @@ python3 -I tests/runner/replay_audited_proofs.py Proofs.BlsG2DecodeEqual "$outpu
     --lean-thread-stack-kb 400000 \
     --isa-module ARM64 Proofs.BlsG2Decode.ARMEqual \
     --isa-module X86_64 Proofs.BlsG2Decode.X86Equal \
-    --isa-module RISCV64 Proofs.BlsG2Decode.RISCVEqual > "$output/bls-g2-decode-kernel.log" 2>&1
-{
-    lake env lean --trust=0 --tstack=400000 --run tests/runner/lean/ReplayEqual.lean Proofs.BlsG2Decode.ARMEqual \
-        Crypto.BlsG2Decode.ARM64.scheduled_fpcr
-    lake env lean --trust=0 --tstack=400000 --run tests/runner/lean/ReplayEqual.lean Proofs.KzgFrPow.ARMFPCR \
-        Crypto.Kzg.FrPow.ARM64.FramedSchedule.preservesFPCR
-} > "$output/bls-g2-decode-fpcr-kernel.log" 2>&1
+    --isa-module RISCV64 Proofs.BlsG2Decode.RISCVEqual \
+    --extra-isa-claim ARM64 Proofs.BlsG2Decode.ARMEqual Crypto.BlsG2Decode.ARM64.scheduled_fpcr \
+    --extra-isa-claim ARM64 Proofs.KzgFrPow.ARMFPCR Crypto.Kzg.FrPow.ARM64.FramedSchedule.preservesFPCR \
+    --extra-output "$output/bls-g2-decode-fpcr-kernel.log" > "$output/bls-g2-decode-kernel.log" 2>&1
 python3 -I tests/runner/test_bls_g2_decode_linked_images.py --build "$build" \
     --artifacts "$output/bls-g2-decode-artifacts.json" > "$output/bls-g2-decode-mutations.log"
 tests/runner/check_bls_g2_decode_native.sh

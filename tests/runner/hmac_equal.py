@@ -12119,7 +12119,7 @@ def fresh_bls_psi_replay(root, build, selected_statement, evidence_dir, support)
                 raise ValueError(f"G2 psi fresh {kind} vector evidence differs")
 
 
-def fresh_bls_g2_group_replay(proof, root, build, selected_statement, evidence_dir, support):
+def fresh_bls_g2_group_replay(proof, root, build, selected_statement, evidence_dir, support, *, replay=True):
     """Re-elaborate the external claim and check the linked call on the exact build."""
     module_stem = proof.namespace.replace(".", "")
     stem = proof.name.replace("-", "_")
@@ -12179,8 +12179,9 @@ def fresh_bls_g2_group_replay(proof, root, build, selected_statement, evidence_d
             subprocess.run([sys.executable, "-I", "tests/runner/generate_bls_g2_mul_neg_x_sail.py", "--check"],
                            cwd=root, check=True)
         workers = max(1, min(3, int(os.getenv("ASM_CRYPTO_REPLAY_JOBS", "1"))))
-        with ThreadPoolExecutor(max_workers=workers) as pool:
-            list(pool.map(replay_module, modules))
+        if replay:
+            with ThreadPoolExecutor(max_workers=workers) as pool:
+                list(pool.map(replay_module, modules))
         frame_modules = (f"Proofs.{module_stem}.{dict(modules)['ARM64']}", "Proofs.KzgFrPow.ARMFPCR")
         mutation = [ROOT / f"tests/runner/test_{stem}_linked_images.py"]
         if proof in (BLS_MILLER_DOUBLE, BLS_MILLER_ADD):
@@ -12223,8 +12224,9 @@ def fresh_bls_g2_group_replay(proof, root, build, selected_statement, evidence_d
         if proof in (BLS_XMD, BLS_EXPAND_MESSAGE_XMD):
             frame_modules = ("Proofs.BlsXmd.ARMSchedule", "Proofs.BlsXmd.ARMSchedule")
             mutation = [ROOT / "tests/runner/test_bls_xmd_linked_images.py"]
-        for module, name in zip(frame_modules, checks["arm64_fpcr_replayed"]):
-            subprocess.run([*lean, "--run", suite / "ReplayEqual.lean", module, name], cwd=root, check=True)
+        if replay:
+            for module, name in zip(frame_modules, checks["arm64_fpcr_replayed"]):
+                subprocess.run([*lean, "--run", suite / "ReplayEqual.lean", module, name], cwd=root, check=True)
         mutations = subprocess.check_output([sys.executable, "-I", *mutation,
                                              "--build", build.resolve(), "--source-root", root], cwd=root, text=True)
         if mutations.splitlines() != checks["linked_mutations"]:
@@ -12353,10 +12355,10 @@ def fresh_kzg_blob_to_kzg_commitment_replay(root, build, support):
                         "Proofs.SailClaimAudit")
 
 
-def fresh_kzg_compute_cells_and_kzg_proofs_replay(root, build, support):
+def fresh_kzg_compute_cells_and_kzg_proofs_replay(root, build, support, *, replay=True):
     fresh_profile_replay(root, build, support, KZG_COMPUTE_CELLS_AND_KZG_PROOFS, kzg_compute_cells_and_kzg_proofs_checks(),
                         "KzgComputeCellsAndKzgProofs", "test_kzg_compute_cells_and_kzg_proofs_linked_mutations.py",
-                        "Proofs.SailClaimAudit")
+                        "Proofs.SailClaimAudit", replay=replay)
 
 
 def fresh_kzg_compute_cells_replay(root, build, support):
@@ -12401,10 +12403,10 @@ def fresh_kzg_fft_replay(root, build, support):
                         "Proofs.SailClaimAudit")
 
 
-def fresh_kzg_fk20_replay(root, build, support):
+def fresh_kzg_fk20_replay(root, build, support, *, replay=True):
     fresh_profile_replay(root, build, support, KZG_FK20, kzg_fk20_checks(),
                         "KzgFk20", "test_kzg_fk20_linked_mutations.py",
-                        "Proofs.SailClaimAudit")
+                        "Proofs.SailClaimAudit", replay=replay)
 
 
 def fresh_kzg_proof_impl_replay(root, build, support):
@@ -12603,7 +12605,7 @@ def replay_sk_to_pk(root, suite, lean, result, checks, proof):
         list(pool.map(replay, groups))
 
 
-def fresh_profile_replay(root, build, support, proof, checks, statement, mutation_test, sail_audit):
+def fresh_profile_replay(root, build, support, proof, checks, statement, mutation_test, sail_audit, *, replay=True):
     """Replay the registered equality declarations and FPCR frame in separate kernels."""
     if support.get("replay_origin") is not None:
         raise ValueError(f"{proof.name} requires fresh replay")
@@ -12648,10 +12650,11 @@ def fresh_profile_replay(root, build, support, proof, checks, statement, mutatio
                     suffix = isa + "Equal"
                 args.extend(("--isa-module", isa, f"{module}.{suffix}"))
             # Replay helper resolves its Lean driver relative to the candidate root.
-            subprocess.run([sys.executable, "-I", ROOT / "tests/runner/replay_audited_proofs.py",
-                            equal, audit, *args], cwd=root, check=True)
-            subprocess.run([*lean, "--run", suite / "ReplayEqual.lean", f"{module}.ARMEqual" if proof.name == "bls-fp2-mul" else f"{module}.ARMFPCR",
-                            *checks["arm64_fpcr_replayed"]], cwd=root, check=True)
+            if replay:
+                subprocess.run([sys.executable, "-I", ROOT / "tests/runner/replay_audited_proofs.py",
+                                equal, audit, *args], cwd=root, check=True)
+                subprocess.run([*lean, "--run", suite / "ReplayEqual.lean", f"{module}.ARMEqual" if proof.name == "bls-fp2-mul" else f"{module}.ARMFPCR",
+                                *checks["arm64_fpcr_replayed"]], cwd=root, check=True)
         if proof.name == "p256-ecdh":
             from p256_key_evidence import fresh
             fresh(root, suite.parent, build, build / "verification", proof, lean)
@@ -14435,6 +14438,14 @@ def validate_receipt(root, build, result, proof=HMAC, *, sources=None):
 
 
 def main():
+    try:
+        import resource
+        soft, hard = resource.getrlimit(resource.RLIMIT_STACK)
+        target = 512 * 1024 * 1024
+        if (hard == resource.RLIM_INFINITY or target <= hard) and soft < target:
+            resource.setrlimit(resource.RLIMIT_STACK, (target, hard))
+    except Exception:
+        pass
     if "--hmac-key" in sys.argv[1:]:
         from hmac_key_equal import main as hmac_key_main
         return hmac_key_main([arg for arg in sys.argv[1:] if arg != "--hmac-key"])
@@ -14946,7 +14957,7 @@ def main():
             if proof.name == "kzg-blob-to-kzg-commitment":
                 fresh_kzg_blob_to_kzg_commitment_replay(ROOT, build, support)
             if proof.name == "kzg-compute-cells-and-kzg-proofs":
-                fresh_kzg_compute_cells_and_kzg_proofs_replay(ROOT, build, support)
+                fresh_kzg_compute_cells_and_kzg_proofs_replay(ROOT, build, support, replay=False)
             if proof.name == "kzg-compute-cells":
                 fresh_kzg_compute_cells_replay(ROOT, build, support)
             if proof.name == "kzg-extended-cells":
@@ -14962,7 +14973,7 @@ def main():
             if proof.name == "kzg-fft":
                 fresh_kzg_fft_replay(ROOT, build, support)
             if proof.name == "kzg-fk20":
-                fresh_kzg_fk20_replay(ROOT, build, support)
+                fresh_kzg_fk20_replay(ROOT, build, support, replay=False)
             if proof.name == "kzg-proof-impl":
                 fresh_kzg_proof_impl_replay(ROOT, build, support)
             if proof.name == "kzg-evaluate":
@@ -15002,7 +15013,7 @@ def main():
             if proof.name == "bls-psi":
                 fresh_bls_psi_replay(ROOT, build, selected["expected_statement"], output, support)
             if proof.name in {"bls-g2-double", "bls-g2-add", "bls-miller-double", "bls-miller-add", "bls-fast-verify", "kzg-verify-blob-kzg-proof", "kzg-verify-kzg-proof", "kzg-verify-impl", "kzg-trusted-setup-of-bytes", "bls-eth-fast-aggregate-verify", "bls-fast-aggregate-verify-cached", "bls-fast-aggregate-verify", "bls-verify", "bls-core-verify", "bls-core-verify-point", "bls-pairing-check", "bls-miller-loop", "bls-sign", "bls-hash-to-g2", "bls-hash-to-g2-point", "bls-simple-swu", "bls-aggregate", "bls-xmd", "bls-expand-message-xmd", "bls-g2-mul", "bls-g2-mul-neg-x", "bls-clear-cofactor", "bls-g2-in-subgroup", "bls-g2-uncompress", "bls-g2-decode"}:
-                fresh_bls_g2_group_replay(proof, ROOT, build, selected["expected_statement"], output, support)
+                fresh_bls_g2_group_replay(proof, ROOT, build, selected["expected_statement"], output, support, replay=False)
             if proof.name in {"sha512-update", "sha512-one-shot"}:
                 fresh_sha512_stream_audit(ROOT, selected["expected_statement"], proof, replay=False)
             if proof.name == "ed25519-expand":

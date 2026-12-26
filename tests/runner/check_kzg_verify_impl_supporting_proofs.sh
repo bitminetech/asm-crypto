@@ -18,13 +18,10 @@ python3 -I tests/runner/replay_audited_proofs.py Proofs.KzgVerifyImplEqual "$out
     --lean-thread-stack-kb 400000 \
     --isa-module ARM64 Proofs.KzgVerifyImpl.ARMEqual \
     --isa-module X86_64 Proofs.KzgVerifyImpl.X86Equal \
-    --isa-module RISCV64 Proofs.KzgVerifyImpl.RISCVEqual > "$output/kzg-verify-impl-kernel.log" 2>&1
-{
-    lake env lean --trust=0 --tstack=400000 --run tests/runner/lean/ReplayEqual.lean Proofs.KzgVerifyImpl.ARMInvocation \
-        Crypto.Kzg.VerifyImpl.ARM64.Stages.Call.realize
-    lake env lean --trust=0 --tstack=400000 --run tests/runner/lean/ReplayEqual.lean Proofs.KzgFrPow.ARMFPCR \
-        Crypto.Kzg.FrPow.ARM64.FramedSchedule.preservesFPCR
-} > "$output/kzg-verify-impl-fpcr-kernel.log" 2>&1
+    --isa-module RISCV64 Proofs.KzgVerifyImpl.RISCVEqual \
+    --extra-isa-claim ARM64 Proofs.KzgVerifyImpl.ARMInvocation Crypto.Kzg.VerifyImpl.ARM64.Stages.Call.realize \
+    --extra-isa-claim ARM64 Proofs.KzgFrPow.ARMFPCR Crypto.Kzg.FrPow.ARM64.FramedSchedule.preservesFPCR \
+    --extra-output "$output/kzg-verify-impl-fpcr-kernel.log" > "$output/kzg-verify-impl-kernel.log" 2>&1
 python3 -I tests/runner/test_kzg_verify_impl_linked_images.py --build "$build" > "$output/kzg-verify-impl-mutations.log"
 tests/runner/check_kzg_verify_impl_native.sh
 python3 -I tests/runner/hmac_equal.py report --kzg-verify-impl --build "$build" --evidence "$output"

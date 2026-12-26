@@ -15,9 +15,9 @@ python3 -I tests/runner/replay_audited_proofs.py Proofs.KzgComputeCellsAndKzgPro
   --lean-thread-stack-kb 400000 \
   --isa-module ARM64 Proofs.KzgComputeCellsAndKzgProofs.ARMEqual \
   --isa-module RISCV64 Proofs.KzgComputeCellsAndKzgProofs.RISCVEqual \
-  --isa-module X86_64 Proofs.KzgComputeCellsAndKzgProofs.X86Equal > "$output/kzg-compute-cells-and-kzg-proofs-kernel.log" 2>&1
-lake env lean --tstack=400000 --run tests/runner/lean/ReplayEqual.lean Proofs.KzgComputeCellsAndKzgProofs.ARMFPCR \
-  Crypto.Kzg.ComputeCellsAndKzgProofs.ARM64.execution_framed > "$output/kzg-compute-cells-and-kzg-proofs-fpcr-kernel.log" 2>&1
+  --isa-module X86_64 Proofs.KzgComputeCellsAndKzgProofs.X86Equal \
+    --extra-isa-claim ARM64 Proofs.KzgComputeCellsAndKzgProofs.ARMFPCR Crypto.Kzg.ComputeCellsAndKzgProofs.ARM64.execution_framed \
+    --extra-output "$output/kzg-compute-cells-and-kzg-proofs-fpcr-kernel.log" > "$output/kzg-compute-cells-and-kzg-proofs-kernel.log" 2>&1
 python3 -I tests/runner/check_kzg_compute_cells_and_kzg_proofs_linked_images.py > "$output/kzg-compute-cells-and-kzg-proofs-artifacts.json"
 python3 -I tests/runner/test_kzg_compute_cells_and_kzg_proofs_linked_mutations.py > "$output/kzg-compute-cells-and-kzg-proofs-mutations.log"
 tests/runner/check_kzg_compute_cells_and_kzg_proofs_native.sh

@@ -18,13 +18,10 @@ python3 -I tests/runner/replay_audited_proofs.py Proofs.BlsEthFastAggregateVerif
     --lean-thread-stack-kb 400000 \
     --isa-module ARM64 Proofs.BlsEthFastAggregateVerify.ARMEqual \
     --isa-module X86_64 Proofs.BlsEthFastAggregateVerify.X86Equal \
-    --isa-module RISCV64 Proofs.BlsEthFastAggregateVerify.RISCVEqual > "$output/bls-eth-fast-aggregate-verify-kernel.log" 2>&1
-{
-    lake env lean --trust=0 --tstack=400000 --run tests/runner/lean/ReplayEqual.lean Proofs.BlsEthFastAggregateVerify.ARMInvocation \
-        Crypto.BlsEthFastAggregateVerify.ARM64.Stages.Call.realize
-    lake env lean --trust=0 --tstack=400000 --run tests/runner/lean/ReplayEqual.lean Proofs.BlsXmd.ARMSchedule \
-        Crypto.BlsXmd.ARM64.Schedule.preservesFPCR
-} > "$output/bls-eth-fast-aggregate-verify-fpcr-kernel.log" 2>&1
+    --isa-module RISCV64 Proofs.BlsEthFastAggregateVerify.RISCVEqual \
+    --extra-isa-claim ARM64 Proofs.BlsEthFastAggregateVerify.ARMInvocation Crypto.BlsEthFastAggregateVerify.ARM64.Stages.Call.realize \
+    --extra-isa-claim ARM64 Proofs.BlsXmd.ARMSchedule Crypto.BlsXmd.ARM64.Schedule.preservesFPCR \
+    --extra-output "$output/bls-eth-fast-aggregate-verify-fpcr-kernel.log" > "$output/bls-eth-fast-aggregate-verify-kernel.log" 2>&1
 python3 -I tests/runner/test_bls_eth_fast_aggregate_verify_linked_images.py --build "$build" > "$output/bls-eth-fast-aggregate-verify-mutations.log"
 tests/runner/check_bls_eth_fast_aggregate_verify_native.sh
 python3 -I tests/runner/hmac_equal.py report --bls-eth-fast-aggregate-verify --build "$build" --evidence "$output"

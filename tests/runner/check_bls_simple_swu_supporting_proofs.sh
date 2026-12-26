@@ -18,13 +18,10 @@ python3 -I tests/runner/replay_audited_proofs.py Proofs.BlsSimpleSwuEqual "$outp
     --lean-thread-stack-kb 400000 \
     --isa-module ARM64 Proofs.BlsSimpleSwu.ARMEqual \
     --isa-module X86_64 Proofs.BlsSimpleSwu.X86Equal \
-    --isa-module RISCV64 Proofs.BlsSimpleSwu.RISCVEqual > "$output/bls-simple-swu-kernel.log" 2>&1
-{
-    lake env lean --trust=0 --tstack=400000 --run tests/runner/lean/ReplayEqual.lean Proofs.BlsSimpleSwu.ARMFPCR \
-        Crypto.BlsSimpleSwu.ARM64.referenceWithFPCR
-    lake env lean --trust=0 --tstack=400000 --run tests/runner/lean/ReplayEqual.lean Proofs.BlsSimpleSwu.ARMFPCR \
-        Crypto.BlsSimpleSwu.ARM64.FramedSchedule.preservesFPCR
-} > "$output/bls-simple-swu-fpcr-kernel.log" 2>&1
+    --isa-module RISCV64 Proofs.BlsSimpleSwu.RISCVEqual \
+    --extra-isa-claim ARM64 Proofs.BlsSimpleSwu.ARMFPCR Crypto.BlsSimpleSwu.ARM64.referenceWithFPCR \
+    --extra-isa-claim ARM64 Proofs.BlsSimpleSwu.ARMFPCR Crypto.BlsSimpleSwu.ARM64.FramedSchedule.preservesFPCR \
+    --extra-output "$output/bls-simple-swu-fpcr-kernel.log" > "$output/bls-simple-swu-kernel.log" 2>&1
 python3 -I tests/runner/test_bls_simple_swu_linked_images.py --build "$build" > "$output/bls-simple-swu-mutations.log"
 tests/runner/check_bls_simple_swu_native.sh
 python3 -I tests/runner/hmac_equal.py report --bls-simple-swu --build "$build" --evidence "$output"

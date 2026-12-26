@@ -15,9 +15,11 @@ python3 -I tests/runner/replay_audited_proofs.py Proofs.KzgFk20Equal "$output/kz
   --lean-thread-stack-kb 400000 \
   --isa-module ARM64 Proofs.KzgFk20.ARMEqual \
   --isa-module RISCV64 Proofs.KzgFk20.RISCVEqual \
-  --isa-module X86_64 Proofs.KzgFk20.X86Equal > "$output/kzg-fk20-kernel.log" 2>&1
-lake env lean --tstack=400000 --run tests/runner/lean/ReplayEqual.lean Proofs.KzgFk20.ARMFPCR \
-  Crypto.Kzg.Fk20.ARM64.FramedSchedule.preservesFPCR Crypto.Kzg.Fk20.ARM64.referenceWithFPCR Crypto.Kzg.Fk20.ARM64.execution_framed > "$output/kzg-fk20-fpcr-kernel.log" 2>&1
+  --isa-module X86_64 Proofs.KzgFk20.X86Equal \
+    --extra-isa-claim ARM64 Proofs.KzgFk20.ARMFPCR Crypto.Kzg.Fk20.ARM64.FramedSchedule.preservesFPCR \
+    --extra-isa-claim ARM64 Proofs.KzgFk20.ARMFPCR Crypto.Kzg.Fk20.ARM64.referenceWithFPCR \
+    --extra-isa-claim ARM64 Proofs.KzgFk20.ARMFPCR Crypto.Kzg.Fk20.ARM64.execution_framed \
+    --extra-output "$output/kzg-fk20-fpcr-kernel.log" > "$output/kzg-fk20-kernel.log" 2>&1
 python3 -I tests/runner/check_kzg_fk20_linked_images.py > "$output/kzg-fk20-artifacts.json"
 python3 -I tests/runner/test_kzg_fk20_linked_mutations.py > "$output/kzg-fk20-mutations.log"
 tests/runner/check_kzg_fk20_native.sh

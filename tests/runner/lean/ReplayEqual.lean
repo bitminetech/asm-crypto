@@ -7,8 +7,9 @@ import LeanChecker.Replay
 open Lean
 open Lean.Environment.Replay'
 
-private unsafe def replayClaims (moduleName : Name) (claims : List Name) : IO Unit :=
-  withImportModules #[{ module := moduleName }] {} fun source => do
+private unsafe def replayClaims (moduleSpec : String) (claims : List Name) : IO Unit :=
+  let imports := (moduleSpec.splitOn "+").map (fun m => { module := m.toName }) |>.toArray
+  withImportModules imports {} fun source => do
     let newConstants := source.constants.map₁
     let mut remaining : NameSet := {}
     for (name, info) in newConstants.toList do
@@ -43,4 +44,4 @@ unsafe def main (args : List String) : IO Unit := do
   if claims.isEmpty then
     throw <| IO.userError "at least one audited declaration is required"
   initSearchPath (← findSysroot)
-  replayClaims moduleName.toName (claims.map String.toName)
+  replayClaims moduleName (claims.map String.toName)

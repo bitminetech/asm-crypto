@@ -18,13 +18,10 @@ python3 -I tests/runner/replay_audited_proofs.py Proofs.BlsSignEqual "$output/bl
     --lean-thread-stack-kb 400000 \
     --isa-module ARM64 Proofs.BlsSign.ARMEqual \
     --isa-module X86_64 Proofs.BlsSign.X86Equal \
-    --isa-module RISCV64 Proofs.BlsSign.RISCVEqual > "$output/bls-sign-kernel.log" 2>&1
-{
-    lake env lean --trust=0 --tstack=400000 --run tests/runner/lean/ReplayEqual.lean Proofs.BlsSign.ARMAmbient \
-        Crypto.BlsSign.ARM64.Stages.Serial.realize
-    lake env lean --trust=0 --tstack=400000 --run tests/runner/lean/ReplayEqual.lean Proofs.BlsXmd.ARMSchedule \
-        Crypto.BlsXmd.ARM64.Schedule.preservesFPCR
-} > "$output/bls-sign-fpcr-kernel.log" 2>&1
+    --isa-module RISCV64 Proofs.BlsSign.RISCVEqual \
+    --extra-isa-claim ARM64 Proofs.BlsSign.ARMAmbient Crypto.BlsSign.ARM64.Stages.Serial.realize \
+    --extra-isa-claim ARM64 Proofs.BlsXmd.ARMSchedule Crypto.BlsXmd.ARM64.Schedule.preservesFPCR \
+    --extra-output "$output/bls-sign-fpcr-kernel.log" > "$output/bls-sign-kernel.log" 2>&1
 python3 -I tests/runner/test_bls_sign_linked_images.py --build "$build" > "$output/bls-sign-mutations.log"
 tests/runner/check_bls_sign_native.sh
 python3 -I tests/runner/hmac_equal.py report --bls-sign --build "$build" --evidence "$output"
