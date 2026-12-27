@@ -1,0 +1,38 @@
+name: Load single-ISA empty-kernel replay artifacts
+description: Download and commit-verify the current run's parallel ISA replay outputs
+inputs:
+  family:
+    description: Proof family or kzg-cell-wrappers
+    required: true
+runs:
+  using: composite
+  steps:
+    - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+      with:
+        pattern: isa-replay-${{ inputs.family }}--*
+        path: ${{ runner.temp }}/isa-replay-raw/${{ inputs.family }}
+    - name: Verify commit binding of parallel ISA replay outputs
+      shell: bash
+      env:
+        FAMILY: ${{ inputs.family }}
+      run: |
+        set -euo pipefail
+        raw="$RUNNER_TEMP/isa-replay-raw/$FAMILY"
+        ready="$RUNNER_TEMP/isa-replay-ready/$FAMILY"
+        rm -rf "$ready"
+        mkdir -p "$ready"
+        head_sha=$(git rev-parse HEAD)
+        count=0
+        for dir in "$raw"/isa-replay-*; do
+          test -d "$dir"
+          base=$(basename "$dir")
+          key=${base#"isa-replay-${FAMILY}--"}
+          test "$key" != "$base"
+          test -f "$dir/commit" && test "$(cat "$dir/commit")" = "$head_sha"
+          test -f "$dir/kernel.log"
+          mv "$dir" "$ready/$key"
+          count=$((count + 1))
+        done
+        expected=$([[ "$FAMILY" == "kzg-cell-wrappers" ]] && echo 6 || echo 3)
+        test "$count" -eq "$expected"
+        echo "ASM_CRYPTO_PRECOMPUTED_REPLAY_DIR=$ready" >> "$GITHUB_ENV"

@@ -108,10 +108,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          ref: ${{ github.event.pull_request.head.sha || github.sha }}
-          submodules: true
+      - *checkout-source
       - name: Clear pre-existing bytecode and reject source symlinks
         run: |
           find tests platform -type l -name '__pycache__' -delete
@@ -505,7 +502,7 @@ jobs:
         run: |
           ulimit -s 524288
           python3 -I tests/runner/check_lean_dependencies.py
-          lake build +Proofs.BlsG2DoubleEqual:olean +Proofs.BlsG2AddEqual:olean +Proofs.BlsFp12MulStandardEqual:olean +Proofs.BlsFp12SquareEqual:olean +Proofs.BlsFinalExponentiationEqual:olean
+          lake build +Proofs.BlsG2DoubleEqual:olean +Proofs.BlsG2AddEqual:olean +Proofs.BlsFp12MulStandardEqual:olean +Proofs.BlsFp12SquareEqual:olean +Proofs.BlsFinalExponentiationEqual:olean +Proofs.SailClaimAudit:olean +Proofs.BlsFinalExponentiation.SailClaimAudit:olean +Proofs.BlsFp12Square.ARMFPCR:olean +Proofs.BlsFinalExponentiation.ARMFPCR:olean
       - *package-dependencies
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with: { name: pairing-dependencies, path: "${{ runner.temp }}/proof-imports/", if-no-files-found: error, compression-level: 0 }
@@ -595,7 +592,7 @@ jobs:
         run: |
           ulimit -s 524288
           python3 -I tests/runner/check_lean_dependencies.py
-          lake build +Proofs.KzgFk20Equal:olean +Proofs.KzgComputeCellsAndKzgProofsEqual:olean +Proofs.KzgComputeKzgProofEqual:olean +Proofs.KzgComputeBlobKzgProofEqual:olean
+          lake build +Proofs.KzgFk20Equal:olean +Proofs.KzgComputeCellsAndKzgProofsEqual:olean +Proofs.KzgComputeKzgProofEqual:olean +Proofs.KzgComputeBlobKzgProofEqual:olean +Proofs.SailClaimAudit:olean +Proofs.KzgComputeCellsAndKzgProofs.ARMFPCR:olean +Proofs.KzgFk20.ARMFPCR:olean
       - *package-dependencies
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with: { name: kzg-fk20-dependencies, path: "${{ runner.temp }}/proof-imports/", if-no-files-found: error, compression-level: 0 }
@@ -707,7 +704,7 @@ jobs:
         run: |
           ulimit -s 524288
           python3 -I tests/runner/check_lean_dependencies.py
-          lake build +Proofs.BlsCoreVerifyEqual:olean +Proofs.BlsVerifyEqual:olean +Proofs.BlsFastVerifyEqual:olean +Proofs.KzgVerifyKzgProofEqual:olean +Proofs.KzgVerifyBlobKzgProofEqual:olean
+          lake build +Proofs.BlsCoreVerifyEqual:olean +Proofs.BlsVerifyEqual:olean +Proofs.BlsFastVerifyEqual:olean +Proofs.BlsFastAggregateVerifyEqual:olean +Proofs.BlsFastAggregateVerifyCachedEqual:olean +Proofs.BlsEthFastAggregateVerifyEqual:olean +Proofs.KzgVerifyKzgProofEqual:olean +Proofs.KzgVerifyBlobKzgProofEqual:olean +Proofs.BlsCoreVerify.SailClaimAudit:olean +Proofs.BlsVerify.SailClaimAudit:olean +Proofs.BlsFastVerify.SailClaimAudit:olean +Proofs.BlsFastAggregateVerify.SailClaimAudit:olean +Proofs.BlsFastAggregateVerifyCached.SailClaimAudit:olean +Proofs.BlsEthFastAggregateVerify.SailClaimAudit:olean +Proofs.BlsXmd.ARMSchedule:olean
       - *package-dependencies
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with: { name: bls-verify-dependencies, path: "${{ runner.temp }}/proof-imports/", if-no-files-found: error, compression-level: 0 }
@@ -729,7 +726,7 @@ jobs:
         run: |
           ulimit -s 524288
           python3 -I tests/runner/check_lean_dependencies.py
-          lake build +Proofs.KzgVerifyBlobKzgProofBatchEqual:olean
+          lake build +Proofs.KzgVerifyBlobKzgProofBatchEqual:olean +Proofs.KzgVerifyBlobKzgProofBatch.SailClaimAudit:olean +Proofs.KzgVerifyBlobKzgProofBatch.Examples:olean +Proofs.KzgVerifyBlobKzgProofBatch.ARMPrefix:olean +Proofs.KzgVerifyBlobKzgProofBatch.X86Prefix:olean +Proofs.KzgVerifyBlobKzgProofBatch.RISCVPrefix:olean
       - *package-dependencies
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with: { name: kzg-batch-blob-dependencies, path: "${{ runner.temp }}/proof-imports/", if-no-files-found: error, compression-level: 0 }
@@ -752,10 +749,103 @@ jobs:
         run: |
           ulimit -s 524288
           python3 -I tests/runner/check_lean_dependencies.py
-          lake build +Proofs.KzgVerifyCellKzgProofBatchEqual:olean
+          lake build +Proofs.KzgVerifyCellKzgProofBatchEqual:olean +Proofs.KzgRecoverCellsAndKzgProofsEqual:olean +Proofs.KzgCellBatchAll:olean +Proofs.KzgCellSailAudit:olean +Proofs.KzgCellExamples:olean +Proofs.KzgVerifyCellKzgProofBatch.ARMFPCR:olean +Proofs.KzgVerifyCellKzgProofBatch.Examples:olean +Proofs.KzgRecoverCellsAndKzgProofs.ARMFPCR:olean +Proofs.KzgRecoverCellsAndKzgProofs.Examples:olean
       - *package-dependencies
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with: { name: kzg-batch-cell-dependencies, path: "${{ runner.temp }}/proof-imports/", if-no-files-found: error, compression-level: 0 }
+
+  g2-subgroup-dependencies:
+    needs: kzg-poly-dependencies
+    runs-on: ubuntu-24.04
+    timeout-minutes: 360
+    env: { LEAN_NUM_THREADS: "1" }
+    steps:
+      - *checkout-source
+      - *clean-source
+      - *install-lean
+      - *fetch-curve-mathlib
+      - *restore-dep-kzg-poly-dependencies
+      - name: Elaborate g2-subgroup-dependencies
+        run: |
+          ulimit -s 524288
+          python3 -I tests/runner/check_lean_dependencies.py
+          lake build +Proofs.BlsG2InSubgroupEqual:olean +Proofs.BlsClearCofactorEqual:olean +Proofs.SailClaimAudit:olean +Proofs.KzgFrPow.ARMFPCR:olean
+      - *package-dependencies
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with: { name: g2-subgroup-dependencies, path: "${{ runner.temp }}/proof-imports/", if-no-files-found: error, compression-level: 0 }
+
+  kzg-fk20-isa-replay:
+    needs: kzg-fk20-dependencies
+    runs-on: ubuntu-24.04
+    timeout-minutes: 360
+    strategy:
+      fail-fast: false
+      matrix: { isa: [ARM64, X86_64, RISCV64] }
+    env: { LEAN_NUM_THREADS: "1" }
+    steps:
+      - *checkout-source
+      - *clean-source
+      - *install-lean
+      - *fetch-curve-mathlib
+      - *restore-dep-kzg-fk20-dependencies
+      - uses: ./.github/actions/run-isa-replay
+        with: { mode: audited, family: kzg-compute-cells-and-kzg-proofs, isa: "${{ matrix.isa }}" }
+
+  bls-verify-isa-replay:
+    needs: bls-verify-dependencies
+    runs-on: ubuntu-24.04
+    timeout-minutes: 360
+    strategy:
+      fail-fast: false
+      matrix:
+        family: [bls-core-verify, bls-verify, bls-fast-verify, bls-fast-aggregate-verify, bls-fast-aggregate-verify-cached, bls-eth-fast-aggregate-verify]
+        isa: [ARM64, X86_64, RISCV64]
+    env: { LEAN_NUM_THREADS: "1" }
+    steps:
+      - *checkout-source
+      - *clean-source
+      - *install-lean
+      - *fetch-curve-mathlib
+      - *restore-dep-bls-verify-dependencies
+      - uses: ./.github/actions/run-isa-replay
+        with: { mode: audited, family: "${{ matrix.family }}", isa: "${{ matrix.isa }}" }
+
+  kzg-blob-batch-isa-replay:
+    needs: kzg-batch-blob-dependencies
+    runs-on: ubuntu-24.04
+    timeout-minutes: 360
+    strategy:
+      fail-fast: false
+      matrix: { isa: [ARM, X86, RISCV] }
+    env: { LEAN_NUM_THREADS: "1" }
+    steps:
+      - *checkout-source
+      - *clean-source
+      - *install-lean
+      - *fetch-curve-mathlib
+      - *restore-dep-kzg-batch-blob-dependencies
+      - uses: ./.github/actions/run-isa-replay
+        with: { mode: kzg-blob-batch, family: kzg-verify-blob-kzg-proof-batch, isa: "${{ matrix.isa }}" }
+
+  kzg-cell-batch-isa-replay:
+    needs: kzg-batch-cell-dependencies
+    runs-on: ubuntu-24.04
+    timeout-minutes: 360
+    strategy:
+      fail-fast: false
+      matrix:
+        stem: [KzgVerifyCellKzgProofBatch, KzgRecoverCellsAndKzgProofs]
+        isa: [ARM, X86, RISCV]
+    env: { LEAN_NUM_THREADS: "1" }
+    steps:
+      - *checkout-source
+      - *clean-source
+      - *install-lean
+      - *fetch-curve-mathlib
+      - uses: ./.github/actions/restore-lean-dependencies
+        with: { archive: kzg-batch-cell-dependencies }
+      - uses: ./.github/actions/run-isa-replay
+        with: { mode: kzg-cell-batch, family: kzg-cell-wrappers, stem: "${{ matrix.stem }}", isa: "${{ matrix.isa }}" }
 
   poly1305-proofs:
     needs: [build, lean-dependencies]
@@ -1695,18 +1785,8 @@ jobs:
       SOURCE_DATE_EPOCH: "0"
       LEAN_NUM_THREADS: "1"
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          ref: ${{ github.event.pull_request.head.sha || github.sha }}
-          submodules: true
-      - name: Clear pre-existing bytecode and reject source symlinks
-        run: |
-          find tests platform -type l -name '__pycache__' -delete
-          find tests platform \( -type f -o -type l \) \( -name '*.pyc' -o -name '*.pyo' \) -delete
-          if [ -n "$(find tests platform .github -type l -print -quit)" ]; then
-            echo 'Symbolic links in CI source trees are not permitted' >&2
-            exit 1
-          fi
+      - *checkout-source
+      - *clean-source
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with: { name: build, path: build }
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
@@ -4067,7 +4147,7 @@ jobs:
           path: build/verification/
 
   bls-fp12-square-proofs:
-    needs: [build, fp6-dependencies]
+    needs: [build, pairing-dependencies]
     runs-on: ubuntu-24.04
     timeout-minutes: 360
     env:
@@ -4080,7 +4160,7 @@ jobs:
       - *download-vectors
       - *install-lean
       - *fetch-curve-mathlib
-      - *restore-fp6
+      - *restore-dep-pairing-dependencies
       - name: Check BLS degree-twelve field squaring axioms, fresh kernel replay and artifacts
         run: |
           export PATH="/usr/lib/llvm-18/bin:$PATH"
@@ -4176,7 +4256,7 @@ jobs:
           path: build/verification/
 
   bls-final-exponentiation-proofs:
-    needs: [build, fp6-dependencies]
+    needs: [build, pairing-dependencies]
     runs-on: ubuntu-24.04
     timeout-minutes: 360
     env:
@@ -4189,7 +4269,7 @@ jobs:
       - *download-vectors
       - *install-lean
       - *fetch-curve-mathlib
-      - *restore-fp6
+      - *restore-dep-pairing-dependencies
       - name: Check BLS degree-twelve field final exponentiation axioms, fresh kernel replay and artifacts
         run: |
           export PATH="/usr/lib/llvm-18/bin:$PATH"
@@ -6309,10 +6389,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 240
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          ref: ${{ github.event.pull_request.head.sha || github.sha }}
-          submodules: true
+      - *checkout-source
       - *clean-source
       - *download-build
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
@@ -6356,18 +6433,8 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 240
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          ref: ${{ github.event.pull_request.head.sha || github.sha }}
-          submodules: true
-      - name: Clear pre-existing bytecode and reject source symlinks
-        run: |
-          find tests platform -type l -name '__pycache__' -delete
-          find tests platform \( -type f -o -type l \) \( -name '*.pyc' -o -name '*.pyo' \) -delete
-          if [ -n "$(find tests platform .github -type l -print -quit)" ]; then
-            echo 'Symbolic links in CI source trees are not permitted' >&2
-            exit 1
-          fi
+      - *checkout-source
+      - *clean-source
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with: { name: build, path: build }
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
@@ -6411,10 +6478,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 240
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          ref: ${{ github.event.pull_request.head.sha || github.sha }}
-          submodules: true
+      - *checkout-source
       - *clean-source
       - *download-build
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
@@ -6458,18 +6522,8 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 240
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          ref: ${{ github.event.pull_request.head.sha || github.sha }}
-          submodules: true
-      - name: Clear pre-existing bytecode and reject source symlinks
-        run: |
-          find tests platform -type l -name '__pycache__' -delete
-          find tests platform \( -type f -o -type l \) \( -name '*.pyc' -o -name '*.pyo' \) -delete
-          if [ -n "$(find tests platform .github -type l -print -quit)" ]; then
-            echo 'Symbolic links in CI source trees are not permitted' >&2
-            exit 1
-          fi
+      - *checkout-source
+      - *clean-source
       - *download-build
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with: { name: vectors, path: vectors }
@@ -6510,18 +6564,8 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 240
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          ref: ${{ github.event.pull_request.head.sha || github.sha }}
-          submodules: true
-      - name: Clear pre-existing bytecode and reject source symlinks
-        run: |
-          find tests platform -type l -name '__pycache__' -delete
-          find tests platform \( -type f -o -type l \) \( -name '*.pyc' -o -name '*.pyo' \) -delete
-          if [ -n "$(find tests platform .github -type l -print -quit)" ]; then
-            echo 'Symbolic links in CI source trees are not permitted' >&2
-            exit 1
-          fi
+      - *checkout-source
+      - *clean-source
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with: { name: build, path: build }
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
@@ -6561,18 +6605,8 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 240
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          ref: ${{ github.event.pull_request.head.sha || github.sha }}
-          submodules: true
-      - name: Clear pre-existing bytecode and reject source symlinks
-        run: |
-          find tests platform -type l -name '__pycache__' -delete
-          find tests platform \( -type f -o -type l \) \( -name '*.pyc' -o -name '*.pyo' \) -delete
-          if [ -n "$(find tests platform .github -type l -print -quit)" ]; then
-            echo 'Symbolic links in CI source trees are not permitted' >&2
-            exit 1
-          fi
+      - *checkout-source
+      - *clean-source
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with: { name: build, path: build }
       - name: Install pinned Lean
@@ -6609,18 +6643,8 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 240
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          ref: ${{ github.event.pull_request.head.sha || github.sha }}
-          submodules: true
-      - name: Clear pre-existing bytecode and reject source symlinks
-        run: |
-          find tests platform -type l -name '__pycache__' -delete
-          find tests platform \( -type f -o -type l \) \( -name '*.pyc' -o -name '*.pyo' \) -delete
-          if [ -n "$(find tests platform .github -type l -print -quit)" ]; then
-            echo 'Symbolic links in CI source trees are not permitted' >&2
-            exit 1
-          fi
+      - *checkout-source
+      - *clean-source
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with: { name: build, path: build }
       - name: Install pinned Lean
@@ -6657,18 +6681,8 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 240
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          ref: ${{ github.event.pull_request.head.sha || github.sha }}
-          submodules: true
-      - name: Clear pre-existing bytecode and reject source symlinks
-        run: |
-          find tests platform -type l -name '__pycache__' -delete
-          find tests platform \( -type f -o -type l \) \( -name '*.pyc' -o -name '*.pyo' \) -delete
-          if [ -n "$(find tests platform .github -type l -print -quit)" ]; then
-            echo 'Symbolic links in CI source trees are not permitted' >&2
-            exit 1
-          fi
+      - *checkout-source
+      - *clean-source
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with: { name: build, path: build }
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
@@ -6712,14 +6726,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
-      - name: Clear pre-existing bytecode and reject source symlinks
-        run: |
-          find tests platform -type l -name '__pycache__' -delete
-          find tests platform \( -type f -o -type l \) \( -name '*.pyc' -o -name '*.pyo' \) -delete
-          if [ -n "$(find tests platform .github -type l -print -quit)" ]; then
-            echo 'Symbolic links in CI source trees are not permitted' >&2
-            exit 1
-          fi
+      - *clean-source
       - name: Generate vectors
         run: python3 -I tests/generator/generate.py "$RUNNER_TEMP/vectors"
       - name: Generate Keccak-256, HMAC, HKDF, AES, secp256k1, ChaCha20-Poly1305, X25519, P-256, SHA-512, Ed25519, BLS12-381 and KZG vectors
@@ -6899,14 +6906,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
-      - name: Clear pre-existing bytecode and reject source symlinks
-        run: |
-          find tests platform -type l -name '__pycache__' -delete
-          find tests platform \( -type f -o -type l \) \( -name '*.pyc' -o -name '*.pyo' \) -delete
-          if [ -n "$(find tests platform .github -type l -print -quit)" ]; then
-            echo 'Symbolic links in CI source trees are not permitted' >&2
-            exit 1
-          fi
+      - *clean-source
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with: { name: build, path: build }
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
@@ -6925,7 +6925,7 @@ jobs:
   # On a push to main, commit them when they changed. When main has moved on,
   # the push is skipped: the newer run writes the tables then.
   bls-g2-in-subgroup-proofs:
-    needs: [build, kzg-poly-dependencies]
+    needs: [build, g2-subgroup-dependencies]
     runs-on: ubuntu-24.04
     timeout-minutes: 360
     env: { LEAN_NUM_THREADS: "1" }
@@ -6942,10 +6942,10 @@ jobs:
         name: Fetch pinned proof dependencies
         if: steps.replay.outputs.matched != 'true'
         run: bash tests/runner/fetch_ci_mathlib.sh
-      - &restore-dep-kzg-poly-dependencies-cond
+      - &restore-dep-g2-subgroup-dependencies-cond
         uses: ./.github/actions/restore-lean-dependencies
         if: steps.replay.outputs.matched != 'true'
-        with: { archive: kzg-poly-dependencies }
+        with: { archive: g2-subgroup-dependencies }
       - name: Check BLS G2 subgroup membership axioms, fresh kernel replay and artifacts
         run: |
           export PATH="/usr/lib/llvm-18/bin:$PATH"
@@ -7045,7 +7045,7 @@ jobs:
         with: { name: bls-g2-decode-proof-checks, path: build/verification/ }
 
   bls-clear-cofactor-proofs:
-    needs: [build, kzg-poly-dependencies]
+    needs: [build, g2-subgroup-dependencies]
     runs-on: ubuntu-24.04
     timeout-minutes: 360
     env: { LEAN_NUM_THREADS: "1" }
@@ -7059,7 +7059,7 @@ jobs:
         with: { proofs: --bls-clear-cofactor }
       - *install-lean-if-needed
       - *fetch-imported-mathlib-if-needed
-      - *restore-dep-kzg-poly-dependencies-cond
+      - *restore-dep-g2-subgroup-dependencies-cond
       - name: Check BLS G2 cofactor clearing axioms, fresh kernel replay and artifacts
         run: |
           export PATH="/usr/lib/llvm-18/bin:$PATH"
@@ -7270,7 +7270,7 @@ jobs:
         with: { name: bls-expand-message-xmd-proof-checks, path: build/verification/ }
 
   bls-fast-verify-proofs:
-    needs: [build, bls-verify-dependencies]
+    needs: [build, bls-verify-dependencies, bls-verify-isa-replay]
     runs-on: ubuntu-24.04
     timeout-minutes: 360
     env: { LEAN_NUM_THREADS: "1" }
@@ -7288,6 +7288,9 @@ jobs:
         uses: ./.github/actions/restore-lean-dependencies
         if: steps.replay.outputs.matched != 'true'
         with: { archive: bls-verify-dependencies }
+      - uses: ./.github/actions/load-isa-replay
+        if: steps.replay.outputs.matched != 'true'
+        with: { family: bls-fast-verify }
       - name: Check BLS verification axioms, fresh kernel replay and artifacts
         run: |
           export PATH="/usr/lib/llvm-18/bin:$PATH"
@@ -7345,7 +7348,7 @@ jobs:
         with: { name: kzg-verify-blob-kzg-proof-proof-checks, path: build/verification/ }
 
   kzg-verify-blob-kzg-proof-batch-proofs:
-    needs: [build, kzg-batch-blob-dependencies]
+    needs: [build, kzg-batch-blob-dependencies, kzg-blob-batch-isa-replay]
     runs-on: ubuntu-24.04
     timeout-minutes: 360
     env: { LEAN_NUM_THREADS: "1" }
@@ -7359,6 +7362,8 @@ jobs:
         uses: ./.github/actions/restore-lean-dependencies
         if: steps.replay.outputs.matched != 'true'
         with: { archive: kzg-batch-blob-dependencies }
+      - uses: ./.github/actions/load-isa-replay
+        with: { family: kzg-verify-blob-kzg-proof-batch }
       - name: Check KZG blob batch verification axioms, fresh kernel replay and artifacts
         run: |
           export PATH="/usr/lib/llvm-18/bin:$PATH"
@@ -7379,7 +7384,7 @@ jobs:
         with: { name: kzg-verify-blob-kzg-proof-batch-proof-checks, path: build/verification/ }
 
   kzg-cell-wrappers-proofs:
-    needs: [build, kzg-batch-cell-dependencies]
+    needs: [build, kzg-batch-cell-dependencies, kzg-cell-batch-isa-replay]
     runs-on: ubuntu-24.04
     timeout-minutes: 360
     env: { LEAN_NUM_THREADS: "1" }
@@ -7393,6 +7398,8 @@ jobs:
         uses: ./.github/actions/restore-lean-dependencies
         if: steps.replay.outputs.matched != 'true'
         with: { archive: kzg-batch-cell-dependencies }
+      - uses: ./.github/actions/load-isa-replay
+        with: { family: kzg-cell-wrappers }
       - name: Check both KZG cell wrappers, axioms, fresh kernel replay and artifacts
         run: |
           export PATH="/usr/lib/llvm-18/bin:$PATH"
@@ -7533,7 +7540,7 @@ jobs:
         with: { name: kzg-trusted-setup-of-bytes-proof-checks, path: build/verification/ }
 
   bls-eth-fast-aggregate-verify-proofs:
-    needs: [build, bls-verify-dependencies]
+    needs: [build, bls-verify-dependencies, bls-verify-isa-replay]
     runs-on: ubuntu-24.04
     timeout-minutes: 360
     env: { LEAN_NUM_THREADS: "1" }
@@ -7548,6 +7555,9 @@ jobs:
       - *install-lean-if-needed
       - *fetch-imported-mathlib-if-needed
       - *restore-dep-bls-verify-dependencies-cond
+      - uses: ./.github/actions/load-isa-replay
+        if: steps.replay.outputs.matched != 'true'
+        with: { family: bls-eth-fast-aggregate-verify }
       - name: Check BLS verification axioms, fresh kernel replay and artifacts
         run: |
           export PATH="/usr/lib/llvm-18/bin:$PATH"
@@ -7569,7 +7579,7 @@ jobs:
         with: { name: bls-eth-fast-aggregate-verify-proof-checks, path: build/verification/ }
 
   bls-fast-aggregate-verify-cached-proofs:
-    needs: [build, bls-verify-dependencies]
+    needs: [build, bls-verify-dependencies, bls-verify-isa-replay]
     runs-on: ubuntu-24.04
     timeout-minutes: 360
     env: { LEAN_NUM_THREADS: "1" }
@@ -7584,6 +7594,9 @@ jobs:
       - *install-lean-if-needed
       - *fetch-imported-mathlib-if-needed
       - *restore-dep-bls-verify-dependencies-cond
+      - uses: ./.github/actions/load-isa-replay
+        if: steps.replay.outputs.matched != 'true'
+        with: { family: bls-fast-aggregate-verify-cached }
       - name: Check BLS verification axioms, fresh kernel replay and artifacts
         run: |
           export PATH="/usr/lib/llvm-18/bin:$PATH"
@@ -7605,7 +7618,7 @@ jobs:
         with: { name: bls-fast-aggregate-verify-cached-proof-checks, path: build/verification/ }
 
   bls-fast-aggregate-verify-proofs:
-    needs: [build, bls-verify-dependencies]
+    needs: [build, bls-verify-dependencies, bls-verify-isa-replay]
     runs-on: ubuntu-24.04
     timeout-minutes: 360
     env: { LEAN_NUM_THREADS: "1" }
@@ -7620,6 +7633,9 @@ jobs:
       - *install-lean-if-needed
       - *fetch-imported-mathlib-if-needed
       - *restore-dep-bls-verify-dependencies-cond
+      - uses: ./.github/actions/load-isa-replay
+        if: steps.replay.outputs.matched != 'true'
+        with: { family: bls-fast-aggregate-verify }
       - name: Check BLS verification axioms, fresh kernel replay and artifacts
         run: |
           export PATH="/usr/lib/llvm-18/bin:$PATH"
@@ -7641,7 +7657,7 @@ jobs:
         with: { name: bls-fast-aggregate-verify-proof-checks, path: build/verification/ }
 
   bls-verify-proofs:
-    needs: [build, bls-verify-dependencies]
+    needs: [build, bls-verify-dependencies, bls-verify-isa-replay]
     runs-on: ubuntu-24.04
     timeout-minutes: 360
     env: { LEAN_NUM_THREADS: "1" }
@@ -7656,6 +7672,9 @@ jobs:
       - *install-lean-if-needed
       - *fetch-imported-mathlib-if-needed
       - *restore-dep-bls-verify-dependencies-cond
+      - uses: ./.github/actions/load-isa-replay
+        if: steps.replay.outputs.matched != 'true'
+        with: { family: bls-verify }
       - name: Check BLS verification axioms, fresh kernel replay and artifacts
         run: |
           export PATH="/usr/lib/llvm-18/bin:$PATH"
@@ -7677,7 +7696,7 @@ jobs:
         with: { name: bls-verify-proof-checks, path: build/verification/ }
 
   bls-core-verify-proofs:
-    needs: [build, bls-verify-dependencies]
+    needs: [build, bls-verify-dependencies, bls-verify-isa-replay]
     runs-on: ubuntu-24.04
     timeout-minutes: 360
     env: { LEAN_NUM_THREADS: "1" }
@@ -7692,6 +7711,9 @@ jobs:
       - *install-lean-if-needed
       - *fetch-imported-mathlib-if-needed
       - *restore-dep-bls-verify-dependencies-cond
+      - uses: ./.github/actions/load-isa-replay
+        if: steps.replay.outputs.matched != 'true'
+        with: { family: bls-core-verify }
       - name: Check BLS core verification axioms, fresh kernel replay and artifacts
         run: |
           export PATH="/usr/lib/llvm-18/bin:$PATH"
@@ -8562,7 +8584,7 @@ jobs:
         with: { name: kzg-blob-to-kzg-commitment-proof-checks, path: build/verification/ }
 
   kzg-compute-cells-and-kzg-proofs-proofs:
-    needs: [build, kzg-fk20-dependencies]
+    needs: [build, kzg-fk20-dependencies, kzg-fk20-isa-replay]
     runs-on: ubuntu-24.04
     timeout-minutes: 360
     env:
@@ -8576,6 +8598,8 @@ jobs:
       - *install-lean
       - *fetch-curve-mathlib
       - *restore-dep-kzg-fk20-dependencies
+      - uses: ./.github/actions/load-isa-replay
+        with: { family: kzg-compute-cells-and-kzg-proofs }
       - name: Check KZG compute cells and KZG proofs axioms, fresh kernel replay and artifacts
         run: |
           export PATH="/usr/lib/llvm-18/bin:$PATH"
@@ -10129,10 +10153,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          ref: ${{ github.event.pull_request.head.sha || github.sha }}
-          submodules: true
+      - *checkout-source
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with: { name: build, path: build }
       - name: Install pinned Lean and build tools

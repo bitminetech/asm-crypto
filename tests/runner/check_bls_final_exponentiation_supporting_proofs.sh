@@ -15,9 +15,9 @@ python3 -I tests/runner/replay_audited_proofs.py Proofs.BlsFinalExponentiationEq
   --lean-thread-stack-kb 400000 \
   --isa-module ARM64 Proofs.BlsFinalExponentiation.ARMEqual \
   --isa-module RISCV64 Proofs.BlsFinalExponentiation.RISCVEqual \
-  --isa-module X86_64 Proofs.BlsFinalExponentiation.X86Equal > "$output/bls-final-exponentiation-kernel.log" 2>&1
-lake env lean --tstack=400000 --run tests/runner/lean/ReplayEqual.lean Proofs.BlsFinalExponentiation.ARMFPCR \
-  Crypto.BlsFinalExponentiation.ARM64.FramedSchedule.preservesFPCR > "$output/bls-final-exponentiation-fpcr-kernel.log" 2>&1
+  --isa-module X86_64 Proofs.BlsFinalExponentiation.X86Equal \
+  --extra-isa-claim ARM64 Proofs.BlsFinalExponentiation.ARMFPCR Crypto.BlsFinalExponentiation.ARM64.FramedSchedule.preservesFPCR \
+  --extra-output "$output/bls-final-exponentiation-fpcr-kernel.log" > "$output/bls-final-exponentiation-kernel.log" 2>&1
 python3 -I tests/runner/check_bls_final_exponentiation_linked_images.py > "$output/bls-final-exponentiation-artifacts.json"
 python3 -I tests/runner/test_bls_final_exponentiation_linked_images.py > "$output/bls-final-exponentiation-mutations.log"
 lake env lean --run tests/runner/lean/GenerateBlsFinalExponentiation.lean > "$output/bls-final-exponentiation-inputs.txt"

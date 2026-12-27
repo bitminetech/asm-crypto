@@ -19,13 +19,10 @@ python3 -I tests/runner/replay_audited_proofs.py Proofs.BlsClearCofactorEqual "$
     --lean-thread-stack-kb 400000 \
     --isa-module ARM64 Proofs.BlsClearCofactor.ARMEqual \
     --isa-module X86_64 Proofs.BlsClearCofactor.X86Equal \
-    --isa-module RISCV64 Proofs.BlsClearCofactor.RISCVEqual > "$output/bls-clear-cofactor-kernel.log" 2>&1
-{
-    lake env lean --trust=0 --tstack=400000 --run tests/runner/lean/ReplayEqual.lean Proofs.BlsClearCofactor.ARMEqual \
-        Crypto.BlsClearCofactor.ARM64.scheduled_fpcr
-    lake env lean --trust=0 --tstack=400000 --run tests/runner/lean/ReplayEqual.lean Proofs.KzgFrPow.ARMFPCR \
-        Crypto.Kzg.FrPow.ARM64.FramedSchedule.preservesFPCR
-} > "$output/bls-clear-cofactor-fpcr-kernel.log" 2>&1
+    --isa-module RISCV64 Proofs.BlsClearCofactor.RISCVEqual \
+    --extra-isa-claim ARM64 Proofs.BlsClearCofactor.ARMEqual Crypto.BlsClearCofactor.ARM64.scheduled_fpcr \
+    --extra-isa-claim ARM64 Proofs.KzgFrPow.ARMFPCR Crypto.Kzg.FrPow.ARM64.FramedSchedule.preservesFPCR \
+    --extra-output "$output/bls-clear-cofactor-fpcr-kernel.log" > "$output/bls-clear-cofactor-kernel.log" 2>&1
 python3 -I tests/runner/test_bls_clear_cofactor_linked_images.py --build "$build" > "$output/bls-clear-cofactor-mutations.log"
 tests/runner/check_bls_clear_cofactor_native.sh
 python3 -I tests/runner/hmac_equal.py report --bls-clear-cofactor --build "$build" --evidence "$output"

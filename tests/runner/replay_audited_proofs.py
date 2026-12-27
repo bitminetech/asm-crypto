@@ -11,6 +11,7 @@ import subprocess
 
 
 PASS = re.compile(r"\bAXIOMS PASS ([\w.']+):")
+KERNEL_PASS = re.compile(r"^KERNEL PASS ([\w.']+)$", re.MULTILINE)
 
 
 def main():
@@ -23,6 +24,8 @@ def main():
                         help="replay an additional claim inside the given ISA's empty-kernel process")
     parser.add_argument("--extra-output", type=Path,
                         help="write KERNEL PASS lines for --extra-isa-claim to this file")
+    parser.add_argument("--only-isa", choices=("ARM64", "X86_64", "RISCV64"),
+                        help="replay only the selected ISA after validating the full ISA partition")
     parser.add_argument("--lean-thread-stack-kb", type=int,
                         help="override Lean's worker thread stack size for fresh replay")
     args = parser.parse_args()
@@ -58,9 +61,46 @@ def main():
             runs[idx] = (r_isa, r_mod, r_claims, r_extra)
             if claim not in extra_order:
                 extra_order.append(claim)
+    if args.only_isa:
+        if not args.isa_module:
+            parser.error("--only-isa requires --isa-module")
+        runs = [r for r in runs if r[0] == args.only_isa]
+        if not runs:
+            parser.error(f"no replay configured for ISA {args.only_isa!r}")
+        selected_extras = {c for _, _, _, extra in runs for c in extra}
+        extra_order = [c for c in extra_order if c in selected_extras]
+
+    precomputed = os.getenv("ASM_CRYPTO_PRECOMPUTED_REPLAY_DIR")
+    if precomputed and not args.only_isa and args.isa_module:
+        pre_dir = Path(precomputed)
+        head = subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip()
+        extra_seen = set()
+        for r_isa, _, claims, extra_claims in runs:
+            isa_dir = pre_dir / r_isa
+            commit_file = isa_dir / "commit"
+            if not commit_file.is_file() or commit_file.read_text(encoding="utf-8").strip() != head:
+                raise SystemExit(f"missing or mismatched commit for precomputed {r_isa} replay")
+            raw = (isa_dir / "kernel.log").read_bytes()
+            replayed = KERNEL_PASS.findall(raw.decode("utf-8", errors="replace"))
+            if len(replayed) != len(claims) or set(replayed) != set(claims):
+                raise SystemExit(f"precomputed {r_isa} replay declarations differ from audited set")
+            sys.stdout.buffer.write(raw)
+            if extra_claims:
+                eraw = (isa_dir / "fpcr-kernel.log").read_text(encoding="utf-8")
+                ereplayed = KERNEL_PASS.findall(eraw)
+                if ereplayed != extra_claims:
+                    raise SystemExit(f"precomputed {r_isa} extra replay declarations differ")
+                extra_seen.update(ereplayed)
+        if args.extra_output:
+            if extra_seen != set(extra_order):
+                raise SystemExit(f"missing extra replayed declarations: {sorted(set(extra_order) - extra_seen)}")
+            args.extra_output.write_text("".join(f"KERNEL PASS {c}\n" for c in extra_order), encoding="utf-8")
+        return
+
     lean_options = []
     if args.lean_thread_stack_kb is not None:
         lean_options.append(f"--tstack={args.lean_thread_stack_kb}")
+
     def replay(run):
         _, module, claims, extra_claims = run
         all_claims = claims + [c for c in extra_claims if c not in claims]
@@ -100,7 +140,7 @@ def main():
         except subprocess.CalledProcessError as error:
             sys.stderr.buffer.write(error.stdout)
             raise
-    if args.extra_output:
+    if args.extra_output and (extra_order or not args.only_isa):
         if extra_seen != set(extra_order):
             raise SystemExit(f"missing extra replayed declarations: {sorted(set(extra_order) - extra_seen)}")
         args.extra_output.write_text("".join(f"KERNEL PASS {c}\n" for c in extra_order), encoding="utf-8")

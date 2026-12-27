@@ -1,0 +1,98 @@
+name: Run single-ISA empty-kernel replay
+description: Replay one ISA root in a fresh Lean kernel on the current commit
+inputs:
+  mode:
+    description: Replay mode (audited, kzg-blob-batch, or kzg-cell-batch)
+    required: true
+  family:
+    description: Proof family name
+    required: true
+  isa:
+    description: Target ISA leg
+    required: true
+  stem:
+    description: Optional KZG cell wrapper stem
+    default: ""
+runs:
+  using: composite
+  steps:
+    - name: Execute fresh single-ISA kernel replay
+      shell: bash
+      env:
+        MODE: ${{ inputs.mode }}
+        FAMILY: ${{ inputs.family }}
+        ISA: ${{ inputs.isa }}
+        STEM: ${{ inputs.stem }}
+      run: |
+        set -euo pipefail
+        out="$RUNNER_TEMP/isa-replay-out"
+        rm -rf "$out"
+        mkdir -p "$out"
+        git rev-parse HEAD > "$out/commit"
+        ulimit -s 524288
+        python3 -I tests/runner/check_lean_dependencies.py > /dev/null
+        if [[ "$MODE" == "audited" ]]; then
+          case "$FAMILY" in
+            kzg-compute-cells-and-kzg-proofs)
+              stem=KzgComputeCellsAndKzgProofs
+              lake build +Proofs.KzgComputeCellsAndKzgProofsEqual:olean +Proofs.SailClaimAudit:olean +Proofs.KzgComputeCellsAndKzgProofs.ARMFPCR:olean
+              lake env lean --tstack=400000 --trust=0 "tests/runner/lean/Check${stem}.lean" > "$RUNNER_TEMP/axioms.log"
+              python3 -I tests/runner/replay_audited_proofs.py "Proofs.${stem}Equal" "$RUNNER_TEMP/axioms.log" \
+                --only-isa "$ISA" \
+                --lean-thread-stack-kb 400000 \
+                --isa-module ARM64 "Proofs.${stem}.ARMEqual" \
+                --isa-module RISCV64 "Proofs.${stem}.RISCVEqual" \
+                --isa-module X86_64 "Proofs.${stem}.X86Equal" \
+                --extra-isa-claim ARM64 "Proofs.${stem}.ARMFPCR" Crypto.Kzg.ComputeCellsAndKzgProofs.ARM64.execution_framed \
+                --extra-output "$out/fpcr-kernel.log" > "$out/kernel.log" 2>&1 || { cat "$out/kernel.log" >&2; exit 1; }
+              ;;
+            bls-core-verify) stem=BlsCoreVerify ;;
+            bls-verify) stem=BlsVerify ;;
+            bls-fast-verify) stem=BlsFastVerify ;;
+            bls-fast-aggregate-verify) stem=BlsFastAggregateVerify ;;
+            bls-fast-aggregate-verify-cached) stem=BlsFastAggregateVerifyCached ;;
+            bls-eth-fast-aggregate-verify) stem=BlsEthFastAggregateVerify ;;
+            *) echo "Unknown audited family: $FAMILY" >&2; exit 1 ;;
+          esac
+          if [[ "$FAMILY" != "kzg-compute-cells-and-kzg-proofs" ]]; then
+            lake build "+Proofs.${stem}Equal:olean" "+Proofs.${stem}.SailClaimAudit:olean"
+            lake env lean --trust=0 --tstack=400000 "tests/runner/lean/Check${stem}.lean" > "$RUNNER_TEMP/axioms.log"
+            python3 -I tests/runner/replay_audited_proofs.py "Proofs.${stem}Equal" "$RUNNER_TEMP/axioms.log" \
+              --only-isa "$ISA" \
+              --lean-thread-stack-kb 400000 \
+              --isa-module ARM64 "Proofs.${stem}.ARMEqual" \
+              --isa-module X86_64 "Proofs.${stem}.X86Equal" \
+              --isa-module RISCV64 "Proofs.${stem}.RISCVEqual" \
+              --extra-isa-claim ARM64 "Proofs.${stem}.ARMInvocation" "Crypto.${stem}.ARM64.Stages.Call.realize" \
+              --extra-isa-claim ARM64 Proofs.BlsXmd.ARMSchedule Crypto.BlsXmd.ARM64.Schedule.preservesFPCR \
+              --extra-output "$out/fpcr-kernel.log" > "$out/kernel.log" 2>&1 || { cat "$out/kernel.log" >&2; exit 1; }
+          fi
+        elif [[ "$MODE" == "kzg-blob-batch" ]]; then
+          target="Proofs.KzgVerifyBlobKzgProofBatch.${ISA}Equal"
+          lake build "+${target}:olean"
+          LEAN_PATH=$(lake env printenv LEAN_PATH)
+          export LEAN_PATH
+          (
+            ulimit -s 262144 || exit 1
+            leanchecker --fresh "$target" || exit 1
+            printf 'leanchecker --fresh %s passed\n' "$target"
+          ) > "$out/kernel.log" 2>&1 || { cat "$out/kernel.log" >&2; exit 1; }
+        elif [[ "$MODE" == "kzg-cell-batch" ]]; then
+          target="Proofs.${STEM}.${ISA}Equal"
+          lake build "+${target}:olean"
+          LEAN_PATH=$(lake env printenv LEAN_PATH)
+          export LEAN_PATH
+          (
+            ulimit -s unlimited || exit 1
+            leanchecker --fresh "$target" || exit 1
+            printf 'leanchecker --fresh %s passed\n' "$target"
+          ) > "$out/kernel.log" 2>&1 || { cat "$out/kernel.log" >&2; exit 1; }
+        else
+          echo "Unknown mode: $MODE" >&2
+          exit 1
+        fi
+    - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+      with:
+        name: isa-replay-${{ inputs.family }}--${{ inputs.stem != '' && format('{0}-{1}', inputs.stem, inputs.isa) || inputs.isa }}
+        path: ${{ runner.temp }}/isa-replay-out/
+        if-no-files-found: error

@@ -37,11 +37,23 @@ for i in 0 1; do
     lean -j3 --tstack=400000 --run tests/runner/lean/KzgBatchVectors.lean "$op" "$tmp/$op.bin" > "$log-oracle.log"
     python3 -I tests/runner/check_kzg_batch_vectors.py "$op" "$tmp/$op.bin" > "$log-direct.log"
 done
-(
-    ulimit -s unlimited || exit 1
-    lake env leanchecker --fresh Proofs.KzgCellBatchAll || exit 1
-    printf 'leanchecker --fresh Proofs.KzgCellBatchAll passed\n'
-) > "$tmp/kernel.log" 2>&1 || { cat "$tmp/kernel.log" >&2; exit 1; }
+if [[ -n "${ASM_CRYPTO_PRECOMPUTED_REPLAY_DIR:-}" ]]; then
+    head_sha=$(git rev-parse HEAD)
+    for stem in "${stems[@]}"; do
+        for isa in ARM X86 RISCV; do
+            pre="$ASM_CRYPTO_PRECOMPUTED_REPLAY_DIR/$stem-$isa"
+            test -f "$pre/commit" && test "$(cat "$pre/commit")" = "$head_sha"
+            test -f "$pre/kernel.log" && test "$(cat "$pre/kernel.log")" = "leanchecker --fresh Proofs.$stem.${isa}Equal passed"
+        done
+    done
+    printf 'leanchecker --fresh Proofs.KzgCellBatchAll passed\n' > "$tmp/kernel.log"
+else
+    (
+        ulimit -s unlimited || exit 1
+        lake env leanchecker --fresh Proofs.KzgCellBatchAll || exit 1
+        printf 'leanchecker --fresh Proofs.KzgCellBatchAll passed\n'
+    ) > "$tmp/kernel.log" 2>&1 || { cat "$tmp/kernel.log" >&2; exit 1; }
+fi
 for family in "${families[@]}"; do
     cp "$tmp/kernel.log" "build/verification/$family-kernel.log"
     python3 -I tests/runner/hmac_equal.py report "--$family"

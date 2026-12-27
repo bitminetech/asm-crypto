@@ -15,9 +15,9 @@ python3 -I tests/runner/replay_audited_proofs.py Proofs.BlsFp12SquareEqual "$out
   --lean-thread-stack-kb 400000 \
   --isa-module ARM64 Proofs.BlsFp12Square.ARMAmbient \
   --isa-module RISCV64 Proofs.BlsFp12Square.RISCVAmbient \
-  --isa-module X86_64 Proofs.BlsFp12SquareEqual > "$output/bls-fp12-square-kernel.log" 2>&1
-lake env lean --tstack=400000 --run tests/runner/lean/ReplayEqual.lean Proofs.BlsFp12Square.ARMFPCR \
-  Crypto.BlsFp12Square.ARM64.FramedSchedule.preservesFPCR > "$output/bls-fp12-square-fpcr-kernel.log" 2>&1
+  --isa-module X86_64 Proofs.BlsFp12SquareEqual \
+  --extra-isa-claim ARM64 Proofs.BlsFp12Square.ARMFPCR Crypto.BlsFp12Square.ARM64.FramedSchedule.preservesFPCR \
+  --extra-output "$output/bls-fp12-square-fpcr-kernel.log" > "$output/bls-fp12-square-kernel.log" 2>&1
 python3 -I tests/runner/check_bls_fp12_square_linked_images.py > "$output/bls-fp12-square-artifacts.json"
 python3 -I tests/runner/test_bls_fp12_square_linked_images.py > "$output/bls-fp12-square-mutations.log"
 lake env lean --run tests/runner/lean/GenerateBlsFp12Square.lean > "$output/bls-fp12-square-inputs.txt"

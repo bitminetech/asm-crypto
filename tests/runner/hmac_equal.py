@@ -12313,10 +12313,10 @@ def fresh_bls_fp12_mul_line_replay(root, build, support):
                         "Proofs.SailClaimAudit")
 
 
-def fresh_bls_final_exponentiation_replay(root, build, support):
+def fresh_bls_final_exponentiation_replay(root, build, support, *, replay=True):
     fresh_profile_replay(root, build, support, BLS_FINAL_EXPONENTIATION, bls_final_exponentiation_checks(),
                         "BlsFinalExponentiation", "test_bls_final_exponentiation_linked_images.py",
-                        "Proofs.BlsFinalExponentiation.SailClaimAudit")
+                        "Proofs.BlsFinalExponentiation.SailClaimAudit", replay=replay)
 
 
 def fresh_kzg_interpolate_replay(root, build, support):
@@ -12481,10 +12481,10 @@ def fresh_bls_fp12_frobenius_replay(root, build, support):
                         "Proofs.SailClaimAudit")
 
 
-def fresh_bls_fp12_square_replay(root, build, support):
+def fresh_bls_fp12_square_replay(root, build, support, *, replay=True):
     fresh_profile_replay(root, build, support, BLS_FP12_SQUARE, bls_fp12_square_checks(),
                         "BlsFp12Square", "test_bls_fp12_square_linked_images.py",
-                        "Proofs.SailClaimAudit")
+                        "Proofs.SailClaimAudit", replay=replay)
 
 
 def fresh_bls_fp6_mul_replay(root, build, support):
@@ -14943,7 +14943,7 @@ def main():
             if proof.name == "bls-fp12-mul-line":
                 fresh_bls_fp12_mul_line_replay(ROOT, build, support)
             if proof.name == "bls-final-exponentiation":
-                fresh_bls_final_exponentiation_replay(ROOT, build, support)
+                fresh_bls_final_exponentiation_replay(ROOT, build, support, replay=False)
             if proof.name == "kzg-interpolate":
                 fresh_kzg_interpolate_replay(ROOT, build, support)
             if proof.name == "kzg-compute-verify-cell-kzg-proof-batch-challenge":
@@ -14999,7 +14999,7 @@ def main():
             if proof.name == "bls-fp12-frobenius":
                 fresh_bls_fp12_frobenius_replay(ROOT, build, support)
             if proof.name == "bls-fp12-square":
-                fresh_bls_fp12_square_replay(ROOT, build, support)
+                fresh_bls_fp12_square_replay(ROOT, build, support, replay=False)
             if proof.name == "bls-fp6-mul":
                 fresh_bls_fp6_mul_replay(ROOT, build, support)
             if proof.name == "bls-g1-affine":

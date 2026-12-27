@@ -29,6 +29,13 @@ python3 -I tests/runner/check_kzg_batch_vectors.py blob "$tmp/blob.bin" > "$log-
 
 replay_equal_root() {
     local target="Proofs.$stem.${1}Equal"
+    if [[ -n "${ASM_CRYPTO_PRECOMPUTED_REPLAY_DIR:-}" ]]; then
+        local pre="$ASM_CRYPTO_PRECOMPUTED_REPLAY_DIR/$1"
+        test -f "$pre/commit" && test "$(cat "$pre/commit")" = "$(git rev-parse HEAD)"
+        test -f "$pre/kernel.log" && test "$(cat "$pre/kernel.log")" = "leanchecker --fresh $target passed"
+        cp "$pre/kernel.log" "$log-$1-kernel.log"
+        return 0
+    fi
     (
         ulimit -s 262144 || exit 1
         leanchecker --fresh "$target" || exit 1

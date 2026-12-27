@@ -40,7 +40,7 @@ RUN set -eu; \
       arm64) f=llvm-mingw-20261104-ucrt-ubuntu-22.04-aarch64.tar.xz; s=595e95bdffabfc62559fe26e30bdfbccf277cbaed4902793555015ee47306b94 ;; \
       amd64) f=llvm-mingw-20261104-ucrt-ubuntu-22.04-x86_64.tar.xz;  s=919380403de87dca3c581c2053230cd298af5e891286628ba0613b7fed370926 ;; \
     esac; \
-    curl -fsSL -o /tmp/mingw.tar.xz "https://github.com/mstorsjo/llvm-mingw/releases/download/20261104/$f"; \
+    curl -fsSL --retry 5 --retry-all-errors --retry-delay 15 -o /tmp/mingw.tar.xz "https://github.com/mstorsjo/llvm-mingw/releases/download/20261104/$f"; \
     echo "$s  /tmp/mingw.tar.xz" | sha256sum -c -; \
     mkdir -p /opt/llvm-mingw; \
     tar -xJf /tmp/mingw.tar.xz -C /opt/llvm-mingw --strip-components=1; \
