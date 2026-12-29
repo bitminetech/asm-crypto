@@ -338,6 +338,7 @@ jobs:
                       print(f"Extracting producer Lean build archive {name}...", flush=True)
                       subprocess.run(["tar", "--zstd", "-xf", str(archive_file), "-C", "candidate"], check=True)
           PYTHON
+          (cd candidate && lake build +Proofs.P256ModPow.Executable:olean +Reference.ModularAdd:olean +Reference.ModularSub:olean +Proofs.P256PublicKey.GeneratorBridge:olean +Reference.P256PublicKeyEthLib:olean +Reference.P256PublicKey:olean)
           df -h /
       - name: Validate all nine Linux HMAC-SHA-256 claims
         if: >-
