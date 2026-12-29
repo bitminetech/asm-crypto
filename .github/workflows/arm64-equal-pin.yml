@@ -101,17 +101,22 @@ jobs:
               successful = sorted(jobs)
           pin_text = Path("trusted/.github/workflows/arm64-equal-pin.yml").read_text()
           shard_idx = int(os.environ["SHARD_INDEX"])
-          shard_arts = {"supporting-proof-checks"}
-          for block in re.split(r"\n      - name: ", pin_text.split("  publish-verified-lean-replays:", 1)[0])[1:]:
+          shard_arts = {"supporting-proof-checks"} if shard_idx == 0 else set()
+          marker = "\n  publish-verified-" + "lean-replays:\n"
+          for block in pin_text.split(marker, 1)[0].split("\n      - name: ")[1:]:
               m_sh = re.search(r"matrix\.shard\s*==\s*(\d+)", block)
               if m_sh and int(m_sh.group(1)) == shard_idx:
                   shard_arts.update(re.findall(r"proof-downloads/([A-Za-z0-9._-]+)", block))
-          artifact_pattern = "{" + ",".join(sorted(shard_arts)) + "}"
+          raw_arts = subprocess.check_output([
+              "gh", "api", "--paginate", f"repos/{repository}/actions/runs/{run_id}/artifacts?per_page=100",
+              "--jq", ".artifacts[] | select(.expired == false) | .name",
+          ], text=True)
+          wanted = sorted(shard_arts & set(raw_arts.splitlines()))
           with open(os.environ["GITHUB_OUTPUT"], "a") as output:
               output.write("sha=" + sha + "\nrun_id=" + str(run_id) + "\n")
               output.write("partial=" + str(partial).lower() + "\n")
               output.write("successful_jobs=" + json.dumps(successful) + "\n")
-              output.write("artifact_pattern=" + artifact_pattern + "\n")
+              output.write("wanted_artifacts=" + json.dumps(wanted) + "\n")
           PYTHON
       - name: Check out candidate without running its code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
@@ -122,12 +127,33 @@ jobs:
       - name: Pace per-shard artifact download
         run: sleep "$(( ${{ matrix.shard }} * 4 ))"
       - name: Download that run's proof job evidence
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
-        with:
-          pattern: ${{ steps.candidate.outputs.artifact_pattern }}
-          path: proof-downloads
-          github-token: ${{ github.token }}
-          run-id: ${{ steps.candidate.outputs.run_id }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ steps.candidate.outputs.run_id }}
+          WANTED_JSON: ${{ steps.candidate.outputs.wanted_artifacts }}
+        run: |
+          mkdir -p proof-downloads
+          python3 -I - <<'PYTHON'
+          import json
+          import os
+          import subprocess
+          import time
+          repo = os.environ["GITHUB_REPOSITORY"]
+          run_id = os.environ["RUN_ID"]
+          wanted = json.loads(os.environ["WANTED_JSON"])
+          print(f"Downloading {len(wanted)} shard proof artifacts from run {run_id}...")
+          for name in wanted:
+              dest = f"proof-downloads/{name}"
+              os.makedirs(dest, exist_ok=True)
+              for attempt in range(5):
+                  res = subprocess.run(["gh", "run", "download", run_id, "-R", repo, "-n", name, "-D", dest])
+                  if res.returncode == 0:
+                      break
+                  time.sleep(5 * (attempt + 1))
+              else:
+                  raise SystemExit(f"Failed to download artifact {name}")
+              time.sleep(0.25)
+          PYTHON
       - name: Download that run's library builds
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
         with:
