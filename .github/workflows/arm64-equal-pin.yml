@@ -335,7 +335,18 @@ jobs:
                       print(f"Extracting producer Lean build archive {name}...", flush=True)
                       subprocess.run(["tar", "--zstd", "-xf", str(archive_file), "-C", "candidate"], check=True)
           PYTHON
-          (cd candidate && lake build +Proofs.P256ModPow.Executable:olean +Reference.ModularAdd:olean +Reference.ModularSub:olean +Proofs.P256PublicKey.GeneratorBridge:olean +Reference.P256PublicKeyEthLib:olean +Reference.P256PublicKey:olean)
+          ln -sfn "$PWD/current-vectors" vectors
+          ln -sfn "$PWD/current-vectors" candidate/vectors
+          for var in BLS_VECTORS KZG_VECTORS P256_VECTORS SECP256K1_VECTORS CHACHA20_VECTORS POLY1305_VECTORS; do
+            echo "${var}=$PWD/current-vectors" >> "$GITHUB_ENV"
+          done
+          (cd candidate && lake build \
+            +Proofs.P256ModPow.Executable:olean +Reference.ModularAdd:olean +Reference.ModularSub:olean \
+            +Proofs.P256PublicKey.GeneratorBridge:olean +Reference.P256PublicKeyEthLib:olean +Reference.P256PublicKey:olean \
+            +Proofs.BlsSimpleSwu.ARMFPCR:olean +Proofs.BlsAggregate.ARMFPCR:olean +Proofs.BlsMiller.ARMFPCR:olean \
+            +Proofs.Ed25519Expand.ReferenceBridge:olean +Proofs.Ed25519Hash.ReferenceBridge:olean +Proofs.Ed25519PublicKey.ReferenceBridge:olean \
+            +Proofs.P256PointDouble.EthLibBridge:olean +Proofs.P256PointMul.EthLibBridge:olean +Proofs.P256PointAdd.EthLibBridge:olean \
+            +Proofs.BlsFpCanonical.ARMAmbient:olean)
           df -h /
       - name: Validate all nine Linux HMAC-SHA-256 claims
         if: >-
