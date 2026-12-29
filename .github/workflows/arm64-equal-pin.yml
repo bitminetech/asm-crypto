@@ -215,10 +215,7 @@ jobs:
           chmod +x "$RUNNER_TEMP/pinned-lean/bin/leanchecker"
           echo "$RUNNER_TEMP/pinned-lean/bin" >> "$GITHUB_PATH"
       - name: Install cross tools for native verification
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y clang-18 llvm-18 lld-18 qemu-user gcc-aarch64-linux-gnu gcc-riscv64-linux-gnu libc6-dev-arm64-cross libc6-dev-riscv64-cross
-          echo "/usr/lib/llvm-18/bin" >> "$GITHUB_PATH"
+        run: bash trusted/tests/runner/install_ci_cross_tools.sh
       - name: Validate external pin before importing candidate validators
         if: >-
           matrix.shard == 0 &&
