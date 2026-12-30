@@ -12156,12 +12156,6 @@ def fresh_bls_g2_group_replay(proof, root, build, selected_statement, evidence_d
         frames = re.findall(r"^FPCR FRAME PASS ([\w.]+):", audit, re.M)
         if frames != checks["arm64_fpcr_replayed"]:
             raise ValueError(f"{proof.name} fresh FPCR audit differs")
-        def replay_module(entry):
-            isa, module = entry
-            names = sorted(decl for decl in proof.theorems if isa in decl.split("."))
-            subprocess.run([*lean, "--run", suite / "ReplayEqual.lean",
-                            f"Proofs.{module_stem}.{module}", *names], cwd=root, check=True)
-
         modules = (("ARM64", "ARMEqual"), ("X86_64", "X86Equal"), ("RISCV64", "RISCVEqual"))
         if proof is BLS_G2_UNCOMPRESS:
             modules = (("ARM64", "ARMImageEqual"), ("X86_64", "X86ImageEqual"), ("RISCV64", "RISCVImageEqual"))
@@ -12178,10 +12172,6 @@ def fresh_bls_g2_group_replay(proof, root, build, selected_statement, evidence_d
         if proof is BLS_G2_MUL_NEG_X:
             subprocess.run([sys.executable, "-I", "tests/runner/generate_bls_g2_mul_neg_x_sail.py", "--check"],
                            cwd=root, check=True)
-        workers = max(1, min(3, int(os.getenv("ASM_CRYPTO_REPLAY_JOBS", "1"))))
-        if replay:
-            with ThreadPoolExecutor(max_workers=workers) as pool:
-                list(pool.map(replay_module, modules))
         frame_modules = (f"Proofs.{module_stem}.{dict(modules)['ARM64']}", "Proofs.KzgFrPow.ARMFPCR")
         mutation = [ROOT / f"tests/runner/test_{stem}_linked_images.py"]
         if proof in (BLS_MILLER_DOUBLE, BLS_MILLER_ADD):
@@ -12224,9 +12214,24 @@ def fresh_bls_g2_group_replay(proof, root, build, selected_statement, evidence_d
         if proof in (BLS_XMD, BLS_EXPAND_MESSAGE_XMD):
             frame_modules = ("Proofs.BlsXmd.ARMSchedule", "Proofs.BlsXmd.ARMSchedule")
             mutation = [ROOT / "tests/runner/test_bls_xmd_linked_images.py"]
+        def replay_module(entry):
+            isa, module = entry
+            names = sorted(decl for decl in proof.theorems if isa in decl.split("."))
+            extra_mods = frame_modules if isa == "ARM64" else ()
+            extra_names = tuple(dict.fromkeys(checks["arm64_fpcr_replayed"])) if isa == "ARM64" else ()
+            module_spec = "+".join(dict.fromkeys([f"Proofs.{module_stem}.{module}", *extra_mods]))
+            subprocess.run([*lean, "--run", suite / "ReplayEqual.lean",
+                            module_spec, *dict.fromkeys([*names, *extra_names])], cwd=root, check=True)
+
+        workers = max(1, min(3, int(os.getenv("ASM_CRYPTO_REPLAY_JOBS", "1"))))
         if replay:
-            for module, name in zip(frame_modules, checks["arm64_fpcr_replayed"]):
-                subprocess.run([*lean, "--run", suite / "ReplayEqual.lean", module, name], cwd=root, check=True)
+            arm_entries = [m for m in modules if m[0] == "ARM64"]
+            other_entries = [m for m in modules if m[0] != "ARM64"]
+            for entry in arm_entries:
+                replay_module(entry)
+            other_workers = max(2 if os.getenv("GITHUB_ACTIONS") else 1, min(2, workers))
+            with ThreadPoolExecutor(max_workers=other_workers) as pool:
+                list(pool.map(replay_module, other_entries))
         mutations = subprocess.check_output([sys.executable, "-I", *mutation,
                                              "--build", build.resolve(), "--source-root", root], cwd=root, text=True)
         if mutations.splitlines() != checks["linked_mutations"]:
