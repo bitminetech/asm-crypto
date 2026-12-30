@@ -2,10 +2,18 @@
 # Free unused preinstalled runner SDKs so 48G swap + Lake builds never exhaust /.
 set -euo pipefail
 sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /usr/local/share/boost /opt/hostedtoolcache/CodeQL || true
-sudo fallocate -l 48G /swapfile2
-sudo chmod 600 /swapfile2
-sudo mkswap /swapfile2
-sudo swapon /swapfile2
+if sudo modprobe zram 2>/dev/null && [ -e /sys/block/zram0/disksize ] && ! swapon --show=NAME --noheadings | grep -qx /dev/zram0; then
+  echo zstd | sudo tee /sys/block/zram0/comp_algorithm >/dev/null || true
+  echo 16G | sudo tee /sys/block/zram0/disksize >/dev/null && sudo mkswap /dev/zram0 >/dev/null && sudo swapon -p 100 /dev/zram0 || true
+  sudo sysctl -qw vm.page-cluster=0 vm.swappiness=100 || true
+fi
+if ! swapon --show=NAME --noheadings | grep -qx /swapfile2; then
+  sudo rm -f /swapfile2
+  sudo fallocate -l 48G /swapfile2
+  sudo chmod 600 /swapfile2
+  sudo mkswap /swapfile2
+  sudo swapon -p 10 /swapfile2
+fi
 free -h
 df -h /
 

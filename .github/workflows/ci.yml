@@ -619,15 +619,6 @@ jobs:
     env: { LEAN_NUM_THREADS: "1" }
     steps:
       - *checkout-source
-      - &prepare-runner-memory-and-disk
-        name: Prepare runner swap, zram and free disk
-        run: |
-          sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /usr/local/share/boost /opt/hostedtoolcache/CodeQL || true
-          if sudo modprobe zram 2>/dev/null; then
-            echo zstd | sudo tee /sys/block/zram0/comp_algorithm >/dev/null || true
-            echo 12G | sudo tee /sys/block/zram0/disksize >/dev/null && sudo mkswap /dev/zram0 >/dev/null && sudo swapon -p 100 /dev/zram0 || true
-          fi
-          sudo fallocate -l 36G /swapfile2 && sudo chmod 600 /swapfile2 && sudo mkswap /swapfile2 >/dev/null && sudo swapon -p 10 /swapfile2
       - *clean-source
       - *install-lean
       - *fetch-curve-mathlib
@@ -649,7 +640,6 @@ jobs:
     env: { LEAN_NUM_THREADS: "1" }
     steps:
       - *checkout-source
-      - *prepare-runner-memory-and-disk
       - *clean-source
       - *install-lean
       - *fetch-curve-mathlib
@@ -2884,7 +2874,7 @@ jobs:
     timeout-minutes: 360
     env:
       SOURCE_DATE_EPOCH: "0"
-      LEAN_NUM_THREADS: "2"
+      LEAN_NUM_THREADS: "1"
     steps:
       - *checkout-source
       - *clean-source
@@ -3444,7 +3434,7 @@ jobs:
     timeout-minutes: 360
     env:
       SOURCE_DATE_EPOCH: "0"
-      LEAN_NUM_THREADS: "2"
+      LEAN_NUM_THREADS: "1"
     steps:
       - *checkout-source
       - *clean-source
@@ -3518,10 +3508,9 @@ jobs:
     timeout-minutes: 360
     env:
       SOURCE_DATE_EPOCH: "0"
-      LEAN_NUM_THREADS: "2"
+      LEAN_NUM_THREADS: "1"
     steps:
       - *checkout-source
-      - *prepare-runner-memory-and-disk
       - *clean-source
       - *download-build
       - *download-vectors
@@ -3892,7 +3881,7 @@ jobs:
     timeout-minutes: 360
     env:
       SOURCE_DATE_EPOCH: "0"
-      LEAN_NUM_THREADS: "2"
+      LEAN_NUM_THREADS: "1"
     steps:
       - *checkout-source
       - *clean-source
@@ -4077,7 +4066,7 @@ jobs:
     timeout-minutes: 360
     env:
       SOURCE_DATE_EPOCH: "0"
-      LEAN_NUM_THREADS: "2"
+      LEAN_NUM_THREADS: "1"
     steps:
       - *checkout-source
       - *clean-source
@@ -4223,7 +4212,7 @@ jobs:
     timeout-minutes: 360
     env:
       SOURCE_DATE_EPOCH: "0"
-      LEAN_NUM_THREADS: "2"
+      LEAN_NUM_THREADS: "1"
     steps:
       - *checkout-source
       - *clean-source
@@ -4260,7 +4249,7 @@ jobs:
     timeout-minutes: 360
     env:
       SOURCE_DATE_EPOCH: "0"
-      LEAN_NUM_THREADS: "2"
+      LEAN_NUM_THREADS: "1"
     steps:
       - *checkout-source
       - *clean-source
@@ -7170,7 +7159,6 @@ jobs:
     env: { LEAN_NUM_THREADS: "1" }
     steps:
       - *checkout-source
-      - *prepare-runner-memory-and-disk
       - *clean-source
       - *download-build
       - *install-lean-if-needed
@@ -7207,7 +7195,6 @@ jobs:
     env: { LEAN_NUM_THREADS: "1" }
     steps:
       - *checkout-source
-      - *prepare-runner-memory-and-disk
       - *clean-source
       - *download-build
       - *install-lean-if-needed
@@ -8416,7 +8403,6 @@ jobs:
       LEAN_NUM_THREADS: "1"
     steps:
       - *checkout-source
-      - *prepare-runner-memory-and-disk
       - *clean-source
       - *download-build
       - *download-vectors
