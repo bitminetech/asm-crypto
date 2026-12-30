@@ -13344,7 +13344,7 @@ def evidence(root, build, output, proof=HMAC):
     secp_checks = {}
     if proof.name in {"secp256k1-mod-add", "secp256k1-mod-sub", "secp256k1-mod-mul", "secp256k1-mod-pow", "p256-mod-pow", "p256-mod-add", "p256-mod-sub", "p256-mod-mul", "p256-point-double", "p256-point-add", "p256-point-affine", "p256-point-mul", "p256-public-key", "secp256k1-point-affine", "secp256k1-point-double", "secp256k1-point-add", "secp256k1-point-mul", "secp256k1-public-key", "secp256k1-lift-x", "secp256k1-decompress", "secp256k1-ecdh", "secp256k1-sign", "secp256k1-verify", "p256-sign", "p256-verify"}:
         secp_checks = secp_modular_logs(output, proof) or {}
-    audit = (output / f"{proof.name}-axioms.log").read_text().splitlines()
+    audit = re.sub(r",\n\s+", ", ", (output / f"{proof.name}-axioms.log").read_text()).splitlines()
     if isinstance(proof, Fp2CompatProof):
         check_fp2_compat_logs(output, proof, audit)
     if isinstance(proof, KzgBatchProof):
