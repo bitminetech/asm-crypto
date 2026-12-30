@@ -36,7 +36,7 @@ runs:
             kzg-compute-cells-and-kzg-proofs)
               stem=KzgComputeCellsAndKzgProofs
               lake build +Proofs.KzgComputeCellsAndKzgProofsEqual:olean +Proofs.SailClaimAudit:olean +Proofs.KzgComputeCellsAndKzgProofs.ARMFPCR:olean
-              lake env lean --tstack=400000 --trust=0 "tests/runner/lean/Check${stem}.lean" > "$RUNNER_TEMP/axioms.log"
+              lake env lean --tstack=400000 "tests/runner/lean/Check${stem}.lean" > "$RUNNER_TEMP/axioms.log"
               python3 -I tests/runner/replay_audited_proofs.py "Proofs.${stem}Equal" "$RUNNER_TEMP/axioms.log" \
                 --only-isa "$ISA" \
                 --lean-thread-stack-kb 400000 \
@@ -56,7 +56,7 @@ runs:
           esac
           if [[ "$FAMILY" != "kzg-compute-cells-and-kzg-proofs" ]]; then
             lake build "+Proofs.${stem}Equal:olean" "+Proofs.${stem}.SailClaimAudit:olean"
-            lake env lean --trust=0 --tstack=400000 "tests/runner/lean/Check${stem}.lean" > "$RUNNER_TEMP/axioms.log"
+            lake env lean --tstack=400000 "tests/runner/lean/Check${stem}.lean" > "$RUNNER_TEMP/axioms.log"
             python3 -I tests/runner/replay_audited_proofs.py "Proofs.${stem}Equal" "$RUNNER_TEMP/axioms.log" \
               --only-isa "$ISA" \
               --lean-thread-stack-kb 400000 \

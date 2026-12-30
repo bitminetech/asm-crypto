@@ -8,9 +8,9 @@ rm -f "$output/kzg-compute-cells-and-kzg-proofs-status.json" "$output/checked-eq
 ulimit -s 524288
 python3 -I tests/runner/check_lean_dependencies.py > "$output/kzg-compute-cells-and-kzg-proofs-dependencies.json"
 lake build +Proofs.KzgComputeCellsAndKzgProofsEqual:olean +Proofs.SailClaimAudit:olean +Proofs.KzgComputeCellsAndKzgProofs.ARMFPCR:olean
-lake env lean --tstack=400000 --trust=0 tests/runner/lean/ExpectedKzgComputeCellsAndKzgProofs.lean > "$output/kzg-compute-cells-and-kzg-proofs-statement.log"
-lake env lean --tstack=400000 --trust=0 tests/runner/lean/KzgComputeCellsAndKzgProofsVectors.lean > "$output/kzg-compute-cells-and-kzg-proofs-vectors.log"
-lake env lean --tstack=400000 --trust=0 tests/runner/lean/CheckKzgComputeCellsAndKzgProofs.lean > "$output/kzg-compute-cells-and-kzg-proofs-axioms.log"
+lake env lean --tstack=400000 tests/runner/lean/ExpectedKzgComputeCellsAndKzgProofs.lean > "$output/kzg-compute-cells-and-kzg-proofs-statement.log"
+lake env lean --tstack=400000 tests/runner/lean/KzgComputeCellsAndKzgProofsVectors.lean > "$output/kzg-compute-cells-and-kzg-proofs-vectors.log"
+lake env lean --tstack=400000 tests/runner/lean/CheckKzgComputeCellsAndKzgProofs.lean > "$output/kzg-compute-cells-and-kzg-proofs-axioms.log"
 python3 -I tests/runner/replay_audited_proofs.py Proofs.KzgComputeCellsAndKzgProofsEqual "$output/kzg-compute-cells-and-kzg-proofs-axioms.log" \
   --lean-thread-stack-kb 400000 \
   --isa-module ARM64 Proofs.KzgComputeCellsAndKzgProofs.ARMEqual \

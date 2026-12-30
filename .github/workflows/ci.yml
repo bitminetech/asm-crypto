@@ -369,410 +369,205 @@ jobs:
     needs: lean-dependencies
     runs-on: ubuntu-24.04
     timeout-minutes: 360
-    env:
-      LEAN_NUM_THREADS: "1"
+    permissions: { contents: read, actions: read }
+    env: { LEAN_NUM_THREADS: "1" }
     steps:
       - *checkout-source
       - *clean-source
-      - *install-lean
-      - *fetch-curve-mathlib
-      - *restore-models
-      - name: Elaborate shared field modules in bounded batches
-        run: |
-          ulimit -s 524288
-          python3 -I tests/runner/check_lean_dependencies.py
-          lake build +Proofs.BlsFpMulEqual:olean
-          lake build +Proofs.BlsFpPowStandardEqual:olean
-          lake build +Proofs.BlsFp2MulStandardEqual:olean
-          lake build +Proofs.P256PointLoad.X86Public:olean
-      - &package-dependencies
-        name: Package the build for this commit
-        run: |
-          archive="$RUNNER_TEMP/proof-imports"
-          mkdir -p "$archive"
-          git rev-parse HEAD > "$archive/commit"
-          tar --zstd -cf "$archive/imported-models.tar.zst" .lake/build
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-        with:
-          name: field-dependencies
-          path: ${{ runner.temp }}/proof-imports/
-          if-no-files-found: error
-          compression-level: 0
+      - uses: ./.github/actions/build-lean-dependencies
+        with: { artifact: field-dependencies, restore1: lean-dependencies, commands: "lake build +Proofs.BlsFpMulEqual:olean && lake build +Proofs.BlsFpPowStandardEqual:olean && lake build +Proofs.BlsFp2MulStandardEqual:olean && lake build +Proofs.P256PointLoad.X86Public:olean" }
 
   g1-dependencies:
     needs: field-dependencies
     runs-on: ubuntu-24.04
     timeout-minutes: 360
-    env:
-      LEAN_NUM_THREADS: "1"
+    permissions: { contents: read, actions: read }
+    env: { LEAN_NUM_THREADS: "1" }
     steps:
       - *checkout-source
       - *clean-source
-      - *install-lean
-      - *fetch-curve-mathlib
-      - &restore-field
-        uses: ./.github/actions/restore-lean-dependencies
-        with: { archive: field-dependencies }
-      - name: Elaborate shared G1 imports
-        run: |
-          ulimit -s 524288
-          python3 -I tests/runner/check_lean_dependencies.py
-          lake build +Proofs.BlsFpSqrtEqual:olean
-          lake build +Proofs.BlsG1DoubleCanonicalEqual:olean
-          lake build +Proofs.BlsG1AddCanonicalEqual:olean
-          lake build +Proofs.BlsG1MulEqual:olean
-          lake build +Proofs.BlsG1UncompressEqual:olean
-      - *package-dependencies
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-        with:
-          name: g1-dependencies
-          path: ${{ runner.temp }}/proof-imports/
-          if-no-files-found: error
-          compression-level: 0
+      - uses: ./.github/actions/build-lean-dependencies
+        with: { artifact: g1-dependencies, restore1: field-dependencies, commands: "lake build +Proofs.BlsFpSqrtEqual:olean && lake build +Proofs.BlsG1DoubleCanonicalEqual:olean && lake build +Proofs.BlsG1AddCanonicalEqual:olean && lake build +Proofs.BlsG1MulEqual:olean && lake build +Proofs.BlsG1UncompressEqual:olean" }
 
   fp6-dependencies:
     needs: field-dependencies
     runs-on: ubuntu-24.04
     timeout-minutes: 360
-    env:
-      LEAN_NUM_THREADS: "1"
+    permissions: { contents: read, actions: read }
+    env: { LEAN_NUM_THREADS: "1" }
     steps:
       - *checkout-source
       - *clean-source
-      - *install-lean
-      - *fetch-curve-mathlib
-      - *restore-field
-      - name: Elaborate shared Fp6 imports
-        run: |
-          ulimit -s 524288
-          python3 -I tests/runner/check_lean_dependencies.py
-          lake build +Proofs.BlsFp6MulStandardEqual:olean
-          lake build +Proofs.BlsFp6InverseEqual:olean
-      - *package-dependencies
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-        with:
-          name: fp6-dependencies
-          path: ${{ runner.temp }}/proof-imports/
-          if-no-files-found: error
-          compression-level: 0
+      - uses: ./.github/actions/build-lean-dependencies
+        with: { artifact: fp6-dependencies, restore1: field-dependencies, commands: "lake build +Proofs.BlsFp6MulStandardEqual:olean && lake build +Proofs.BlsFp6InverseEqual:olean" }
 
   ed25519-dependencies:
     needs: field-dependencies
     runs-on: ubuntu-24.04
     timeout-minutes: 360
-    env:
-      LEAN_NUM_THREADS: "1"
+    permissions: { contents: read, actions: read }
+    env: { LEAN_NUM_THREADS: "1" }
     steps:
       - *checkout-source
       - *clean-source
-      - *install-lean
-      - *fetch-curve-mathlib
-      - *restore-field
-      - name: Elaborate shared Ed25519 imports
-        run: |
-          ulimit -s 524288
-          python3 -I tests/runner/check_lean_dependencies.py
-          lake build +Proofs.Ed25519PublicKey.AllEqual:olean
-          lake build +Proofs.Ed25519Hash.AllEqual:olean
-      - *package-dependencies
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-        with:
-          name: ed25519-dependencies
-          path: ${{ runner.temp }}/proof-imports/
-          if-no-files-found: error
-          compression-level: 0
+      - uses: ./.github/actions/build-lean-dependencies
+        with: { artifact: ed25519-dependencies, restore1: field-dependencies, commands: "lake build +Proofs.Ed25519PublicKey.AllEqual:olean && lake build +Proofs.Ed25519Hash.AllEqual:olean" }
 
   pairing-dependencies:
     needs: [g1-dependencies, fp6-dependencies]
     runs-on: ubuntu-24.04
     timeout-minutes: 360
+    permissions: { contents: read, actions: read }
     env: { LEAN_NUM_THREADS: "1" }
     steps:
       - *checkout-source
       - *clean-source
-      - *install-lean
-      - *fetch-curve-mathlib
-      - &restore-dep-g1-dependencies
-        uses: ./.github/actions/restore-lean-dependencies
-        with: { archive: g1-dependencies }
-      - &restore-dep-fp6-dependencies
-        uses: ./.github/actions/restore-lean-dependencies
-        with: { archive: fp6-dependencies }
-      - name: Elaborate pairing-dependencies
-        run: |
-          ulimit -s 524288
-          python3 -I tests/runner/check_lean_dependencies.py
-          lake build +Proofs.BlsG2DoubleEqual:olean +Proofs.BlsG2AddEqual:olean +Proofs.BlsFp12MulStandardEqual:olean +Proofs.BlsFp12SquareEqual:olean +Proofs.BlsFinalExponentiationEqual:olean +Proofs.SailClaimAudit:olean +Proofs.BlsFinalExponentiation.SailClaimAudit:olean +Proofs.BlsFp12Square.ARMFPCR:olean +Proofs.BlsFinalExponentiation.ARMFPCR:olean
-      - *package-dependencies
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-        with: { name: pairing-dependencies, path: "${{ runner.temp }}/proof-imports/", if-no-files-found: error, compression-level: 0 }
+      - uses: ./.github/actions/build-lean-dependencies
+        with: { artifact: pairing-dependencies, restore1: g1-dependencies, restore2: fp6-dependencies, commands: "lake build +Proofs.BlsG2DoubleEqual:olean +Proofs.BlsG2AddEqual:olean +Proofs.BlsFp12MulStandardEqual:olean +Proofs.BlsFp12SquareEqual:olean +Proofs.BlsFinalExponentiationEqual:olean +Proofs.SailClaimAudit:olean +Proofs.BlsFinalExponentiation.SailClaimAudit:olean +Proofs.BlsFp12Square.ARMFPCR:olean +Proofs.BlsFinalExponentiation.ARMFPCR:olean" }
 
   kzg-fft-dependencies:
     needs: [g1-dependencies, fp6-dependencies]
     runs-on: ubuntu-24.04
     timeout-minutes: 360
+    permissions: { contents: read, actions: read }
     env: { LEAN_NUM_THREADS: "1" }
     steps:
       - *checkout-source
       - *clean-source
-      - *install-lean
-      - *fetch-curve-mathlib
-      - *restore-dep-g1-dependencies
-      - *restore-dep-fp6-dependencies
-      - name: Elaborate kzg-fft-dependencies
-        run: |
-          ulimit -s 524288
-          python3 -I tests/runner/check_lean_dependencies.py
-          lake build +Proofs.KzgFftEqual:olean +Proofs.KzgG1LincombEqual:olean
-      - *package-dependencies
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-        with: { name: kzg-fft-dependencies, path: "${{ runner.temp }}/proof-imports/", if-no-files-found: error, compression-level: 0 }
+      - uses: ./.github/actions/build-lean-dependencies
+        with: { artifact: kzg-fft-dependencies, restore1: g1-dependencies, restore2: fp6-dependencies, commands: "lake build +Proofs.KzgFftEqual:olean +Proofs.KzgG1LincombEqual:olean" }
 
   kzg-poly-dependencies:
     needs: [kzg-fft-dependencies, pairing-dependencies]
     runs-on: ubuntu-24.04
     timeout-minutes: 360
+    permissions: { contents: read, actions: read }
     env: { LEAN_NUM_THREADS: "1" }
     steps:
       - *checkout-source
       - *clean-source
-      - *install-lean
-      - *fetch-curve-mathlib
-      - &restore-dep-kzg-fft-dependencies
-        uses: ./.github/actions/restore-lean-dependencies
-        with: { archive: kzg-fft-dependencies }
-      - &restore-dep-pairing-dependencies
-        uses: ./.github/actions/restore-lean-dependencies
-        with: { archive: pairing-dependencies }
-      - name: Elaborate kzg-poly-dependencies
-        run: |
-          ulimit -s 524288
-          python3 -I tests/runner/check_lean_dependencies.py
-          lake build +Proofs.KzgEvaluateEqual:olean +Proofs.KzgQuotientInDomainEqual:olean +Proofs.KzgInterpolateEqual:olean +Proofs.KzgProofImplEqual:olean
-      - *package-dependencies
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-        with: { name: kzg-poly-dependencies, path: "${{ runner.temp }}/proof-imports/", if-no-files-found: error, compression-level: 0 }
+      - uses: ./.github/actions/build-lean-dependencies
+        with: { artifact: kzg-poly-dependencies, restore1: kzg-fft-dependencies, restore2: pairing-dependencies, commands: "lake build +Proofs.KzgEvaluateEqual:olean +Proofs.KzgQuotientInDomainEqual:olean +Proofs.KzgInterpolateEqual:olean +Proofs.KzgProofImplEqual:olean" }
 
   kzg-commit-dependencies:
     needs: kzg-poly-dependencies
     runs-on: ubuntu-24.04
     timeout-minutes: 360
+    permissions: { contents: read, actions: read }
     env: { LEAN_NUM_THREADS: "1" }
     steps:
       - *checkout-source
       - *clean-source
-      - *install-lean
-      - *fetch-curve-mathlib
-      - &restore-dep-kzg-poly-dependencies
-        uses: ./.github/actions/restore-lean-dependencies
-        with: { archive: kzg-poly-dependencies }
-      - name: Elaborate kzg-commit-dependencies
-        run: |
-          ulimit -s 524288
-          python3 -I tests/runner/check_lean_dependencies.py
-          lake build +Proofs.KzgBlobToKzgCommitmentEqual:olean +Proofs.KzgComputeChallengeEqual:olean +Proofs.KzgComputeCellsEqual:olean
-      - *package-dependencies
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-        with: { name: kzg-commit-dependencies, path: "${{ runner.temp }}/proof-imports/", if-no-files-found: error, compression-level: 0 }
+      - uses: ./.github/actions/build-lean-dependencies
+        with: { artifact: kzg-commit-dependencies, restore1: kzg-poly-dependencies, commands: "lake build +Proofs.KzgBlobToKzgCommitmentEqual:olean +Proofs.KzgComputeChallengeEqual:olean +Proofs.KzgComputeCellsEqual:olean" }
 
   kzg-fk20-dependencies:
     needs: kzg-commit-dependencies
     runs-on: ubuntu-24.04
     timeout-minutes: 360
+    permissions: { contents: read, actions: read }
     env: { LEAN_NUM_THREADS: "1" }
     steps:
       - *checkout-source
       - *clean-source
-      - *install-lean
-      - *fetch-curve-mathlib
-      - &restore-dep-kzg-commit-dependencies
-        uses: ./.github/actions/restore-lean-dependencies
-        with: { archive: kzg-commit-dependencies }
-      - name: Elaborate kzg-fk20-dependencies
-        run: |
-          ulimit -s 524288
-          python3 -I tests/runner/check_lean_dependencies.py
-          lake build +Proofs.KzgFk20Equal:olean +Proofs.KzgComputeCellsAndKzgProofsEqual:olean +Proofs.KzgComputeKzgProofEqual:olean +Proofs.KzgComputeBlobKzgProofEqual:olean +Proofs.SailClaimAudit:olean +Proofs.KzgComputeCellsAndKzgProofs.ARMFPCR:olean +Proofs.KzgFk20.ARMFPCR:olean
-      - *package-dependencies
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-        with: { name: kzg-fk20-dependencies, path: "${{ runner.temp }}/proof-imports/", if-no-files-found: error, compression-level: 0 }
+      - uses: ./.github/actions/build-lean-dependencies
+        with: { artifact: kzg-fk20-dependencies, restore1: kzg-commit-dependencies, commands: "lake build +Proofs.KzgFk20Equal:olean +Proofs.KzgComputeCellsAndKzgProofsEqual:olean +Proofs.KzgComputeKzgProofEqual:olean +Proofs.KzgComputeBlobKzgProofEqual:olean +Proofs.SailClaimAudit:olean +Proofs.KzgComputeCellsAndKzgProofs.ARMFPCR:olean +Proofs.KzgFk20.ARMFPCR:olean" }
 
   g2-miller-dependencies:
     needs: [pairing-dependencies, kzg-fft-dependencies]
     runs-on: ubuntu-24.04
     timeout-minutes: 360
+    permissions: { contents: read, actions: read }
     env: { LEAN_NUM_THREADS: "1" }
     steps:
       - *checkout-source
       - *clean-source
-      - *install-lean
-      - *fetch-curve-mathlib
-      - *restore-dep-pairing-dependencies
-      - *restore-dep-kzg-fft-dependencies
-      - name: Elaborate g2-miller-dependencies
-        run: |
-          ulimit -s 524288
-          python3 -I tests/runner/check_lean_dependencies.py
-          lake build +Proofs.BlsMillerLoopEqual:olean +Proofs.BlsPairingCheckEqual:olean +Proofs.BlsG2UncompressEqual:olean
-      - *package-dependencies
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-        with: { name: g2-miller-dependencies, path: "${{ runner.temp }}/proof-imports/", if-no-files-found: error, compression-level: 0 }
+      - uses: ./.github/actions/build-lean-dependencies
+        with: { artifact: g2-miller-dependencies, restore1: pairing-dependencies, restore2: kzg-fft-dependencies, commands: "lake build +Proofs.BlsMillerLoopEqual:olean +Proofs.BlsPairingCheckEqual:olean +Proofs.BlsG2UncompressEqual:olean" }
 
   g2-decode-dependencies:
     needs: g2-miller-dependencies
     runs-on: ubuntu-24.04
     timeout-minutes: 360
+    permissions: { contents: read, actions: read }
     env: { LEAN_NUM_THREADS: "1" }
     steps:
       - *checkout-source
       - *clean-source
-      - *install-lean
-      - *fetch-curve-mathlib
-      - &restore-dep-g2-miller-dependencies
-        uses: ./.github/actions/restore-lean-dependencies
-        with: { archive: g2-miller-dependencies }
-      - name: Elaborate g2-decode-dependencies
-        run: |
-          ulimit -s 524288
-          python3 -I tests/runner/check_lean_dependencies.py
-          lake build +Proofs.BlsG2DecodeEqual:olean +Proofs.BlsSimpleSwuEqual:olean
-      - *package-dependencies
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-        with: { name: g2-decode-dependencies, path: "${{ runner.temp }}/proof-imports/", if-no-files-found: error, compression-level: 0 }
+      - uses: ./.github/actions/build-lean-dependencies
+        with: { artifact: g2-decode-dependencies, restore1: g2-miller-dependencies, commands: "lake build +Proofs.BlsG2DecodeEqual:olean +Proofs.BlsSimpleSwuEqual:olean" }
 
   g2-sign-dependencies:
     needs: g2-decode-dependencies
     runs-on: ubuntu-24.04
     timeout-minutes: 360
+    permissions: { contents: read, actions: read }
     env: { LEAN_NUM_THREADS: "1" }
     steps:
       - *checkout-source
       - *clean-source
-      - *install-lean
-      - *fetch-curve-mathlib
-      - &restore-dep-g2-decode-dependencies
-        uses: ./.github/actions/restore-lean-dependencies
-        with: { archive: g2-decode-dependencies }
-      - name: Elaborate g2-sign-dependencies
-        run: |
-          ulimit -s 524288
-          python3 -I tests/runner/check_lean_dependencies.py
-          lake build +Proofs.BlsHashToG2PointEqual:olean +Proofs.BlsHashToG2Equal:olean +Proofs.BlsSignEqual:olean
-      - *package-dependencies
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-        with: { name: g2-sign-dependencies, path: "${{ runner.temp }}/proof-imports/", if-no-files-found: error, compression-level: 0 }
+      - uses: ./.github/actions/build-lean-dependencies
+        with: { artifact: g2-sign-dependencies, restore1: g2-decode-dependencies, commands: "lake build +Proofs.BlsHashToG2PointEqual:olean +Proofs.BlsHashToG2Equal:olean +Proofs.BlsSignEqual:olean" }
 
   bls-core-verify-dependencies:
     needs: [g2-sign-dependencies, kzg-fk20-dependencies]
     runs-on: ubuntu-24.04
     timeout-minutes: 360
+    permissions: { contents: read, actions: read }
     env: { LEAN_NUM_THREADS: "1" }
     steps:
       - *checkout-source
       - *clean-source
-      - *install-lean
-      - *fetch-curve-mathlib
-      - &restore-dep-g2-sign-dependencies
-        uses: ./.github/actions/restore-lean-dependencies
-        with: { archive: g2-sign-dependencies }
-      - &restore-dep-kzg-fk20-dependencies
-        uses: ./.github/actions/restore-lean-dependencies
-        with: { archive: kzg-fk20-dependencies }
-      - name: Elaborate bls-core-verify-dependencies
-        run: |
-          ulimit -s 524288
-          python3 -I tests/runner/check_lean_dependencies.py
-          lake build +Proofs.KzgTrustedSetupOfBytesEqual:olean +Proofs.BlsCoreVerifyPointEqual:olean +Proofs.KzgVerifyImplEqual:olean +Proofs.KzgComputeVerifyCellKzgProofBatchChallengeEqual:olean +Proofs.KzgCellExamples:olean
-      - *package-dependencies
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-        with: { name: bls-core-verify-dependencies, path: "${{ runner.temp }}/proof-imports/", if-no-files-found: error, compression-level: 0 }
+      - uses: ./.github/actions/build-lean-dependencies
+        with: { artifact: bls-core-verify-dependencies, restore1: g2-sign-dependencies, restore2: kzg-fk20-dependencies, commands: "lake build +Proofs.KzgTrustedSetupOfBytesEqual:olean +Proofs.BlsCoreVerifyPointEqual:olean +Proofs.KzgVerifyImplEqual:olean +Proofs.KzgComputeVerifyCellKzgProofBatchChallengeEqual:olean +Proofs.KzgCellExamples:olean" }
 
   bls-verify-dependencies:
     needs: bls-core-verify-dependencies
     runs-on: ubuntu-24.04
     timeout-minutes: 360
+    permissions: { contents: read, actions: read }
     env: { LEAN_NUM_THREADS: "1" }
     steps:
       - *checkout-source
       - *clean-source
-      - *install-lean
-      - *fetch-curve-mathlib
-      - &restore-dep-bls-core-verify-dependencies
-        uses: ./.github/actions/restore-lean-dependencies
-        with: { archive: bls-core-verify-dependencies }
-      - name: Elaborate bls-verify-dependencies
-        run: |
-          ulimit -s 524288
-          python3 -I tests/runner/check_lean_dependencies.py
-          lake build +Proofs.BlsCoreVerifyEqual:olean +Proofs.BlsVerifyEqual:olean +Proofs.BlsFastVerifyEqual:olean +Proofs.BlsFastAggregateVerifyEqual:olean +Proofs.BlsFastAggregateVerifyCachedEqual:olean +Proofs.BlsEthFastAggregateVerifyEqual:olean +Proofs.KzgVerifyKzgProofEqual:olean +Proofs.KzgVerifyBlobKzgProofEqual:olean +Proofs.BlsCoreVerify.SailClaimAudit:olean +Proofs.BlsVerify.SailClaimAudit:olean +Proofs.BlsFastVerify.SailClaimAudit:olean +Proofs.BlsFastAggregateVerify.SailClaimAudit:olean +Proofs.BlsFastAggregateVerifyCached.SailClaimAudit:olean +Proofs.BlsEthFastAggregateVerify.SailClaimAudit:olean +Proofs.BlsXmd.ARMSchedule:olean
-      - *package-dependencies
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-        with: { name: bls-verify-dependencies, path: "${{ runner.temp }}/proof-imports/", if-no-files-found: error, compression-level: 0 }
+      - uses: ./.github/actions/build-lean-dependencies
+        with: { artifact: bls-verify-dependencies, restore1: bls-core-verify-dependencies, commands: "lake build +Proofs.BlsCoreVerifyEqual:olean +Proofs.BlsVerifyEqual:olean +Proofs.BlsFastVerifyEqual:olean +Proofs.BlsFastAggregateVerifyEqual:olean +Proofs.BlsFastAggregateVerifyCachedEqual:olean +Proofs.BlsEthFastAggregateVerifyEqual:olean +Proofs.KzgVerifyKzgProofEqual:olean +Proofs.KzgVerifyBlobKzgProofEqual:olean +Proofs.BlsCoreVerify.SailClaimAudit:olean +Proofs.BlsVerify.SailClaimAudit:olean +Proofs.BlsFastVerify.SailClaimAudit:olean +Proofs.BlsFastAggregateVerify.SailClaimAudit:olean +Proofs.BlsFastAggregateVerifyCached.SailClaimAudit:olean +Proofs.BlsEthFastAggregateVerify.SailClaimAudit:olean +Proofs.BlsXmd.ARMSchedule:olean" }
 
   kzg-batch-blob-dependencies:
     needs: bls-verify-dependencies
     runs-on: ubuntu-24.04
     timeout-minutes: 360
+    permissions: { contents: read, actions: read }
     env: { LEAN_NUM_THREADS: "1" }
     steps:
       - *checkout-source
       - *clean-source
-      - *install-lean
-      - *fetch-curve-mathlib
-      - &restore-dep-bls-verify-dependencies
-        uses: ./.github/actions/restore-lean-dependencies
-        with: { archive: bls-verify-dependencies }
-      - name: Elaborate kzg-batch-blob-dependencies
-        run: |
-          ulimit -s 524288
-          python3 -I tests/runner/check_lean_dependencies.py
-          lake build +Proofs.KzgVerifyBlobKzgProofBatchEqual:olean +Proofs.KzgVerifyBlobKzgProofBatch.SailClaimAudit:olean +Proofs.KzgVerifyBlobKzgProofBatch.Examples:olean +Proofs.KzgVerifyBlobKzgProofBatch.ARMPrefix:olean +Proofs.KzgVerifyBlobKzgProofBatch.X86Prefix:olean +Proofs.KzgVerifyBlobKzgProofBatch.RISCVPrefix:olean
-      - *package-dependencies
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-        with: { name: kzg-batch-blob-dependencies, path: "${{ runner.temp }}/proof-imports/", if-no-files-found: error, compression-level: 0 }
+      - uses: ./.github/actions/build-lean-dependencies
+        with: { artifact: kzg-batch-blob-dependencies, restore1: bls-verify-dependencies, commands: "lake build +Proofs.KzgVerifyBlobKzgProofBatchEqual:olean +Proofs.KzgVerifyBlobKzgProofBatch.SailClaimAudit:olean +Proofs.KzgVerifyBlobKzgProofBatch.Examples:olean +Proofs.KzgVerifyBlobKzgProofBatch.ARMPrefix:olean +Proofs.KzgVerifyBlobKzgProofBatch.X86Prefix:olean +Proofs.KzgVerifyBlobKzgProofBatch.RISCVPrefix:olean" }
 
   kzg-batch-cell-dependencies:
     needs: [bls-verify-dependencies, kzg-batch-blob-dependencies]
     runs-on: ubuntu-24.04
     timeout-minutes: 360
+    permissions: { contents: read, actions: read }
     env: { LEAN_NUM_THREADS: "1" }
     steps:
       - *checkout-source
       - *clean-source
-      - *install-lean
-      - *fetch-curve-mathlib
-      - *restore-dep-bls-verify-dependencies
-      - &restore-dep-kzg-batch-blob-dependencies
-        uses: ./.github/actions/restore-lean-dependencies
-        with: { archive: kzg-batch-blob-dependencies }
-      - name: Elaborate kzg-batch-cell-dependencies
-        run: |
-          ulimit -s 524288
-          python3 -I tests/runner/check_lean_dependencies.py
-          lake build +Proofs.KzgVerifyCellKzgProofBatchEqual:olean +Proofs.KzgRecoverCellsAndKzgProofsEqual:olean +Proofs.KzgCellBatchAll:olean +Proofs.KzgCellSailAudit:olean +Proofs.KzgCellExamples:olean +Proofs.KzgVerifyCellKzgProofBatch.ARMFPCR:olean +Proofs.KzgVerifyCellKzgProofBatch.Examples:olean +Proofs.KzgRecoverCellsAndKzgProofs.ARMFPCR:olean +Proofs.KzgRecoverCellsAndKzgProofs.Examples:olean
-      - *package-dependencies
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-        with: { name: kzg-batch-cell-dependencies, path: "${{ runner.temp }}/proof-imports/", if-no-files-found: error, compression-level: 0 }
+      - uses: ./.github/actions/build-lean-dependencies
+        with: { artifact: kzg-batch-cell-dependencies, restore1: bls-verify-dependencies, restore2: kzg-batch-blob-dependencies, commands: "lake build +Proofs.KzgVerifyCellKzgProofBatchEqual:olean +Proofs.KzgRecoverCellsAndKzgProofsEqual:olean +Proofs.KzgCellBatchAll:olean +Proofs.KzgCellSailAudit:olean +Proofs.KzgCellExamples:olean +Proofs.KzgVerifyCellKzgProofBatch.ARMFPCR:olean +Proofs.KzgVerifyCellKzgProofBatch.Examples:olean +Proofs.KzgRecoverCellsAndKzgProofs.ARMFPCR:olean +Proofs.KzgRecoverCellsAndKzgProofs.Examples:olean" }
 
   g2-subgroup-dependencies:
     needs: kzg-poly-dependencies
     runs-on: ubuntu-24.04
     timeout-minutes: 360
+    permissions: { contents: read, actions: read }
     env: { LEAN_NUM_THREADS: "1" }
     steps:
       - *checkout-source
       - *clean-source
-      - *install-lean
-      - *fetch-curve-mathlib
-      - *restore-dep-kzg-poly-dependencies
-      - name: Elaborate g2-subgroup-dependencies
-        run: |
-          ulimit -s 524288
-          python3 -I tests/runner/check_lean_dependencies.py
-          lake build +Proofs.BlsG2InSubgroupEqual:olean +Proofs.BlsClearCofactorEqual:olean +Proofs.SailClaimAudit:olean +Proofs.KzgFrPow.ARMFPCR:olean
-      - *package-dependencies
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-        with: { name: g2-subgroup-dependencies, path: "${{ runner.temp }}/proof-imports/", if-no-files-found: error, compression-level: 0 }
+      - uses: ./.github/actions/build-lean-dependencies
+        with: { artifact: g2-subgroup-dependencies, restore1: kzg-poly-dependencies, commands: "lake build +Proofs.BlsG2InSubgroupEqual:olean +Proofs.BlsClearCofactorEqual:olean +Proofs.SailClaimAudit:olean +Proofs.KzgFrPow.ARMFPCR:olean" }
 
   kzg-fk20-isa-replay:
     needs: kzg-fk20-dependencies
@@ -787,7 +582,9 @@ jobs:
       - *clean-source
       - *install-lean
       - *fetch-curve-mathlib
-      - *restore-dep-kzg-fk20-dependencies
+      - &restore-dep-kzg-fk20-dependencies
+        uses: ./.github/actions/restore-lean-dependencies
+        with: { archive: kzg-fk20-dependencies }
       - uses: ./.github/actions/run-isa-replay
         with: { mode: audited, family: kzg-compute-cells-and-kzg-proofs, isa: "${{ matrix.isa }}" }
 
@@ -806,7 +603,9 @@ jobs:
       - *clean-source
       - *install-lean
       - *fetch-curve-mathlib
-      - *restore-dep-bls-verify-dependencies
+      - &restore-dep-bls-verify-dependencies
+        uses: ./.github/actions/restore-lean-dependencies
+        with: { archive: bls-verify-dependencies }
       - uses: ./.github/actions/run-isa-replay
         with: { mode: audited, family: "${{ matrix.family }}", isa: "${{ matrix.isa }}" }
 
@@ -820,10 +619,21 @@ jobs:
     env: { LEAN_NUM_THREADS: "1" }
     steps:
       - *checkout-source
+      - &prepare-runner-memory-and-disk
+        name: Prepare runner swap, zram and free disk
+        run: |
+          sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /usr/local/share/boost /opt/hostedtoolcache/CodeQL || true
+          if sudo modprobe zram 2>/dev/null; then
+            echo zstd | sudo tee /sys/block/zram0/comp_algorithm >/dev/null || true
+            echo 12G | sudo tee /sys/block/zram0/disksize >/dev/null && sudo mkswap /dev/zram0 >/dev/null && sudo swapon -p 100 /dev/zram0 || true
+          fi
+          sudo fallocate -l 36G /swapfile2 && sudo chmod 600 /swapfile2 && sudo mkswap /swapfile2 >/dev/null && sudo swapon -p 10 /swapfile2
       - *clean-source
       - *install-lean
       - *fetch-curve-mathlib
-      - *restore-dep-kzg-batch-blob-dependencies
+      - &restore-dep-kzg-batch-blob-dependencies
+        uses: ./.github/actions/restore-lean-dependencies
+        with: { archive: kzg-batch-blob-dependencies }
       - uses: ./.github/actions/run-isa-replay
         with: { mode: kzg-blob-batch, family: kzg-verify-blob-kzg-proof-batch, isa: "${{ matrix.isa }}" }
 
@@ -839,6 +649,7 @@ jobs:
     env: { LEAN_NUM_THREADS: "1" }
     steps:
       - *checkout-source
+      - *prepare-runner-memory-and-disk
       - *clean-source
       - *install-lean
       - *fetch-curve-mathlib
@@ -1389,7 +1200,9 @@ jobs:
       - *download-build
       - *install-lean
       - *fetch-curve-mathlib
-      - *restore-field
+      - &restore-field
+        uses: ./.github/actions/restore-lean-dependencies
+        with: { archive: field-dependencies }
       - name: Check BLS G1 scalar multiplication axioms, fresh kernel replay and artifacts
         run: |
           export PATH="/usr/lib/llvm-18/bin:$PATH"
@@ -3708,6 +3521,7 @@ jobs:
       LEAN_NUM_THREADS: "2"
     steps:
       - *checkout-source
+      - *prepare-runner-memory-and-disk
       - *clean-source
       - *download-build
       - *download-vectors
@@ -4160,7 +3974,9 @@ jobs:
       - *download-vectors
       - *install-lean
       - *fetch-curve-mathlib
-      - *restore-dep-pairing-dependencies
+      - &restore-dep-pairing-dependencies
+        uses: ./.github/actions/restore-lean-dependencies
+        with: { archive: pairing-dependencies }
       - name: Check BLS degree-twelve field squaring axioms, fresh kernel replay and artifacts
         run: |
           export PATH="/usr/lib/llvm-18/bin:$PATH"
@@ -7354,6 +7170,7 @@ jobs:
     env: { LEAN_NUM_THREADS: "1" }
     steps:
       - *checkout-source
+      - *prepare-runner-memory-and-disk
       - *clean-source
       - *download-build
       - *install-lean-if-needed
@@ -7390,6 +7207,7 @@ jobs:
     env: { LEAN_NUM_THREADS: "1" }
     steps:
       - *checkout-source
+      - *prepare-runner-memory-and-disk
       - *clean-source
       - *download-build
       - *install-lean-if-needed
@@ -8387,7 +8205,9 @@ jobs:
       - *download-vectors
       - *install-lean
       - *fetch-curve-mathlib
-      - *restore-dep-kzg-fft-dependencies
+      - &restore-dep-kzg-fft-dependencies
+        uses: ./.github/actions/restore-lean-dependencies
+        with: { archive: kzg-fft-dependencies }
       - name: Check KZG interpolation axioms, fresh kernel replay and artifacts
         run: |
           export PATH="/usr/lib/llvm-18/bin:$PATH"
@@ -8422,7 +8242,9 @@ jobs:
       - *download-vectors
       - *install-lean
       - *fetch-curve-mathlib
-      - *restore-dep-bls-core-verify-dependencies
+      - &restore-dep-bls-core-verify-dependencies
+        uses: ./.github/actions/restore-lean-dependencies
+        with: { archive: bls-core-verify-dependencies }
       - name: Check KZG cell batch challenge axioms, fresh kernel replay and artifacts
         run: |
           export PATH="/usr/lib/llvm-18/bin:$PATH"
@@ -8457,7 +8279,9 @@ jobs:
       - *download-vectors
       - *install-lean
       - *fetch-curve-mathlib
-      - *restore-dep-kzg-commit-dependencies
+      - &restore-dep-kzg-commit-dependencies
+        uses: ./.github/actions/restore-lean-dependencies
+        with: { archive: kzg-commit-dependencies }
       - name: Check KZG compute challenge axioms, fresh kernel replay and artifacts
         run: |
           export PATH="/usr/lib/llvm-18/bin:$PATH"
@@ -8592,6 +8416,7 @@ jobs:
       LEAN_NUM_THREADS: "1"
     steps:
       - *checkout-source
+      - *prepare-runner-memory-and-disk
       - *clean-source
       - *download-build
       - *download-vectors
@@ -8634,7 +8459,9 @@ jobs:
       - *download-vectors
       - *install-lean
       - *fetch-curve-mathlib
-      - *restore-dep-kzg-poly-dependencies
+      - &restore-dep-kzg-poly-dependencies
+        uses: ./.github/actions/restore-lean-dependencies
+        with: { archive: kzg-poly-dependencies }
       - name: Check KZG compute cells axioms, fresh kernel replay and artifacts
         run: |
           export PATH="/usr/lib/llvm-18/bin:$PATH"
@@ -9019,7 +8846,9 @@ jobs:
       - *download-vectors
       - *install-lean
       - *fetch-curve-mathlib
-      - *restore-dep-g1-dependencies
+      - &restore-dep-g1-dependencies
+        uses: ./.github/actions/restore-lean-dependencies
+        with: { archive: g1-dependencies }
       - name: Check KZG batch inverse axioms, fresh kernel replay and artifacts
         run: |
           export PATH="/usr/lib/llvm-18/bin:$PATH"

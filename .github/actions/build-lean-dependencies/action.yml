@@ -1,0 +1,66 @@
+name: Build or reuse pinned Lean dependency archive
+description: Reuse verified default-branch dependency builds when Lean inputs match, otherwise elaborate and package
+inputs:
+  artifact:
+    description: Dependency artifact name to produce
+    required: true
+  restore1:
+    description: Primary upstream dependency archive from this run
+    default: lean-dependencies
+  restore2:
+    description: Optional secondary upstream dependency archive from this run
+    default: ""
+  commands:
+    description: Newline-separated lake build commands when rebuilding
+    required: true
+runs:
+  using: composite
+  steps:
+    - name: Find previously verified builds
+      id: imported
+      shell: bash
+      env:
+        ARTIFACT: ${{ inputs.artifact }}
+        GH_TOKEN: ${{ github.token }}
+      run: |
+        archive="$RUNNER_TEMP/proof-imports"
+        python3 -I tests/runner/reuse_lean_models.py --artifact "$ARTIFACT" "$archive"
+        if [ -f "$archive/imported-models.tar.zst" ]; then
+          echo 'matched=true' >> "$GITHUB_OUTPUT"
+        fi
+    - name: Install pinned Lean
+      if: steps.imported.outputs.matched != 'true'
+      shell: bash
+      run: bash tests/runner/install_ci_lean.sh
+    - name: Fetch pinned proof dependencies
+      if: steps.imported.outputs.matched != 'true'
+      shell: bash
+      run: bash tests/runner/fetch_ci_mathlib.sh
+    - uses: ./.github/actions/restore-lean-dependencies
+      if: steps.imported.outputs.matched != 'true'
+      with:
+        archive: ${{ inputs.restore1 }}
+    - uses: ./.github/actions/restore-lean-dependencies
+      if: steps.imported.outputs.matched != 'true' && inputs.restore2 != ''
+      with:
+        archive: ${{ inputs.restore2 }}
+    - name: Elaborate and package dependency archive
+      if: steps.imported.outputs.matched != 'true'
+      shell: bash
+      env:
+        BUILD_COMMANDS: ${{ inputs.commands }}
+      run: |
+        set -euo pipefail
+        ulimit -s 524288
+        python3 -I tests/runner/check_lean_dependencies.py
+        eval "$BUILD_COMMANDS"
+        archive="$RUNNER_TEMP/proof-imports"
+        mkdir -p "$archive"
+        git rev-parse HEAD > "$archive/commit"
+        tar --zstd -cf "$archive/imported-models.tar.zst" .lake/build
+    - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+      with:
+        name: ${{ inputs.artifact }}
+        path: ${{ runner.temp }}/proof-imports/
+        if-no-files-found: error
+        compression-level: 0

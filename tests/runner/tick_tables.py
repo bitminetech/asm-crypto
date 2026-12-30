@@ -504,15 +504,29 @@ def checked_hmac_equal(receipt_path, build_dir, root, *, sources=None, hkdf=Fals
 
 
 def checked_modular_equal(receipts, build_dir, root, *, sources=None):
+    from concurrent.futures import ThreadPoolExecutor
     from hmac_equal import MODULAR_PROOFS, validate_receipt
-    claims = []
-    for family, path in receipts:
+    resolved_build = Path(build_dir).resolve()
+    items = list(receipts)
+    if not items:
+        return []
+
+    def check_one(item):
+        family, path = item
         proof = MODULAR_PROOFS[family]
         try:
             result = json.loads(Path(path).read_text())
-            claims.append(validate_receipt(root, Path(build_dir).resolve(), result, proof, sources=sources))
+            return family, validate_receipt(root, resolved_build, result, proof, sources=sources), None
         except (OSError, ValueError, TypeError, KeyError, subprocess.CalledProcessError) as error:
-            print(f"{family} equal receipt ignored: {error}", file=sys.stderr)
+            return family, None, error
+
+    claims = []
+    with ThreadPoolExecutor(max_workers=4) as executor:
+        for family, claim, error in executor.map(check_one, items):
+            if error is not None:
+                print(f"{family} equal receipt ignored: {error}", file=sys.stderr)
+            else:
+                claims.append(claim)
     return claims
 
 

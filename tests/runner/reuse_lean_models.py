@@ -15,6 +15,8 @@ import proof_replay_evidence as replay
 
 INPUTS = ("lean-toolchain", "lakefile.toml", "lake-manifest.json", ".gitmodules",
           "lean/Imports", "lean/Models/SailPlatform")
+PROOF_INPUTS = (*INPUTS, "lean")
+DEFAULT_ARTIFACT = "lean-dependencies"
 ARCHIVE = "imported-models.tar.zst"
 
 
@@ -22,11 +24,12 @@ def git(root, *args):
     return subprocess.check_output(["git", "-C", root, *args])
 
 
-def identity(root, commit):
-    return replay.sha(git(root, "ls-tree", "-rz", commit, "--", *INPUTS))
+def identity(root, commit, artifact=DEFAULT_ARTIFACT):
+    inputs = INPUTS if artifact == DEFAULT_ARTIFACT else PROOF_INPUTS
+    return replay.sha(git(root, "ls-tree", "-rz", commit, "--", *inputs))
 
 
-def producer_run(repository, commit, branch):
+def producer_run(repository, commit, branch, artifact=DEFAULT_ARTIFACT):
     workflow = replay.github_api(repository, "actions/workflows/ci.yml")
     runs = replay.github_api(repository, f"actions/workflows/ci.yml/runs?head_sha={commit}&status=completed&per_page=10")
     for run in runs["workflow_runs"]:
@@ -34,16 +37,16 @@ def producer_run(repository, commit, branch):
                 or run.get("conclusion") not in ("success", "failure")):
             continue
         _, run_id = validate_ci_run(run, workflow, repository, commit, partial_branch=branch)
-        if run["conclusion"] == "failure" and "lean-dependencies" not in successful_ci_jobs(repository, run_id):
+        if run["conclusion"] == "failure" and artifact not in successful_ci_jobs(repository, run_id):
             continue
-        artifacts = replay.github_api(repository, f"actions/runs/{run_id}/artifacts?name=lean-dependencies")
-        if any(item.get("name") == "lean-dependencies" and not item.get("expired", True)
+        artifacts = replay.github_api(repository, f"actions/runs/{run_id}/artifacts?name={artifact}")
+        if any(item.get("name") == artifact and not item.get("expired", True)
                for item in artifacts["artifacts"]):
             return run_id
     return None
 
 
-def seed(root, output):
+def seed(root, output, artifact=DEFAULT_ARTIFACT):
     repository, _, branch = replay.context()
     baseline = replay.select_index()
     if not baseline:
@@ -57,14 +60,19 @@ def seed(root, output):
     current = git(root, "rev-parse", "HEAD").decode().strip()
     if previous != current:
         subprocess.run(["git", "-C", root, "fetch", "--no-tags", "--depth=1", "origin", previous], check=True)
-    if identity(root, current) != identity(root, previous):
-        return
-    run_id = producer_run(repository, previous, branch)
+    if artifact == DEFAULT_ARTIFACT:
+        if identity(root, current) != identity(root, previous):
+            return
+        run_id = producer_run(repository, previous, branch)
+    else:
+        if identity(root, current, artifact) != identity(root, previous, artifact):
+            return
+        run_id = producer_run(repository, previous, branch, artifact)
     if run_id is None:
         return
     with tempfile.TemporaryDirectory(prefix="prior-lean-models-") as directory:
         subprocess.run(["gh", "run", "download", str(run_id), "-R", repository,
-                        "-n", "lean-dependencies", "-D", directory], check=True)
+                        "-n", artifact, "-D", directory], check=True)
         original = Path(directory)
         archive = original / ARCHIVE
         if (original / "commit").read_text().strip() != previous or archive.is_symlink() or not archive.is_file():
@@ -73,19 +81,28 @@ def seed(root, output):
         shutil.copyfile(archive, output / ARCHIVE)
         (output / "commit").write_text(current + "\n")
         (output / "verified-origin.json").write_bytes(replay.canonical({
+            "artifact": artifact,
+            "producer": run_id,
+            "verified_run": baseline["run_id"],
+            "source_commit": previous,
+        } if artifact != DEFAULT_ARTIFACT else {
             "producer": run_id,
             "verified_run": baseline["run_id"],
             "source_commit": previous,
         }))
-    print(f"Reused imported Lean models from verified producer run {run_id}")
+    print(f"Reused {artifact} from verified producer run {run_id}")
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--artifact", default=DEFAULT_ARTIFACT)
     parser.add_argument("output", type=Path)
     args = parser.parse_args()
     try:
-        seed(Path.cwd(), args.output)
+        if args.artifact == DEFAULT_ARTIFACT:
+            seed(Path.cwd(), args.output)
+        else:
+            seed(Path.cwd(), args.output, args.artifact)
     except (KeyError, OSError, TypeError, ValueError, subprocess.CalledProcessError) as err:
         for file in (ARCHIVE, "commit", "verified-origin.json"):
             (args.output / file).unlink(missing_ok=True)

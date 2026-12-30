@@ -7,7 +7,7 @@ mkdir -p "$output"
 rm -f "$output/bls-fp2-sqrt-status.json" "$output/checked-equal-bls-fp2-sqrt.json"
 ulimit -s 524288
 python3 -I tests/runner/check_lean_dependencies.py > "$output/bls-fp2-sqrt-dependencies.json"
-lake build +Proofs.BlsFp2SqrtEqual:olean +Proofs.BlsFp2Sqrt.SailClaimAudit:olean
+lake build +Proofs.BlsFp2SqrtEqual:olean +Proofs.BlsFp2Sqrt.SailClaimAudit:olean +Proofs.BlsFp2Sqrt.ARMFPCR:olean
 lake env lean --tstack=400000 tests/runner/lean/ExpectedBlsFp2Sqrt.lean > "$output/bls-fp2-sqrt-statement.log"
 lake env lean --tstack=400000 tests/runner/lean/BlsFp2SqrtVectors.lean > "$output/bls-fp2-sqrt-vectors.log"
 lake env lean --tstack=400000 tests/runner/lean/CheckBlsFp2Sqrt.lean > "$output/bls-fp2-sqrt-axioms.log"
