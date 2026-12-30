@@ -66,11 +66,21 @@ jobs:
           import re
           import runpy
           import subprocess
+          import time
           from pathlib import Path
+          shard_idx = int(os.environ["SHARD_INDEX"])
+          time.sleep((shard_idx % 16) * 0.75)
           bootstrap = runpy.run_path("trusted/tests/runner/check_arm64_equal_bootstrap.py")
           repository = os.environ["GITHUB_REPOSITORY"]
+          def gh_out(cmd):
+              for attempt in range(5):
+                  res = subprocess.run(cmd, stdout=subprocess.PIPE, text=True)
+                  if res.returncode == 0:
+                      return res.stdout
+                  time.sleep(3 * (attempt + 1))
+              return subprocess.check_output(cmd, text=True)
           def api(path):
-              return json.loads(subprocess.check_output(["gh", "api", "repos/" + repository + path], text=True))
+              return json.loads(gh_out(["gh", "api", "repos/" + repository + path]))
           event = json.loads(Path(os.environ["GITHUB_EVENT_PATH"]).read_text())
           registered = api("/actions/workflows/ci.yml")
           if os.environ["GITHUB_EVENT_NAME"] == "workflow_run":
@@ -100,22 +110,28 @@ jobs:
           partial = run.get("conclusion") == "failure"
           successful = []
           if partial:
-              jobs = bootstrap["successful_ci_jobs"](repository, run_id)
+              for attempt in range(5):
+                  try:
+                      jobs = bootstrap["successful_ci_jobs"](repository, run_id)
+                      break
+                  except Exception:
+                      if attempt == 4:
+                          raise
+                      time.sleep(3 * (attempt + 1))
               if "build" not in jobs:
                   raise SystemExit("Partial replay reuse needs the successful producer build")
               successful = sorted(jobs)
           pin_text = Path("trusted/.github/workflows/arm64-equal-pin.yml").read_text()
-          shard_idx = int(os.environ["SHARD_INDEX"])
           shard_arts = {"supporting-proof-checks"} if shard_idx == 0 else set()
           marker = "\n  publish-verified-" + "lean-replays:\n"
           for block in pin_text.split(marker, 1)[0].split("\n      - name: ")[1:]:
               m_sh = re.search(r"matrix\.shard\s*==\s*(\d+)", block)
               if m_sh and int(m_sh.group(1)) == shard_idx:
                   shard_arts.update(re.findall(r"proof-downloads/([A-Za-z0-9._-]+)", block))
-          raw_arts = subprocess.check_output([
+          raw_arts = gh_out([
               "gh", "api", "--paginate", f"repos/{repository}/actions/runs/{run_id}/artifacts?per_page=100",
               "--jq", ".artifacts[] | select(.expired == false) | .name",
-          ], text=True)
+          ])
           wanted = sorted(shard_arts & set(raw_arts.splitlines()))
           with open(os.environ["GITHUB_OUTPUT"], "a") as output:
               output.write("sha=" + sha + "\nrun_id=" + str(run_id) + "\n")
@@ -136,32 +152,44 @@ jobs:
             exit 0
           fi
           python3 -I - <<'PYTHON'
-          import json, os, shutil, subprocess, tempfile
+          import json, os, shutil, subprocess, tempfile, time
           from pathlib import Path
           repo = os.environ["GITHUB_REPOSITORY"]
           reuse_id = str(int(os.environ["REUSE_RUN_ID"]))
           shard = int(os.environ["SHARD_INDEX"])
           prod_sha = os.environ["PRODUCER_SHA"]
           prod_run = os.environ["PRODUCER_RUN"]
-          wf = json.loads(subprocess.check_output(["gh", "api", f"repos/{repo}/actions/workflows/arm64-equal-pin.yml"], text=True))
-          run = json.loads(subprocess.check_output(["gh", "api", f"repos/{repo}/actions/runs/{reuse_id}"], text=True))
+          time.sleep((shard % 16) * 0.75)
+          def gh_out(cmd):
+              for attempt in range(5):
+                  res = subprocess.run(cmd, stdout=subprocess.PIPE, text=True)
+                  if res.returncode == 0:
+                      return res.stdout
+                  time.sleep(3 * (attempt + 1))
+              return subprocess.check_output(cmd, text=True)
+          wf = json.loads(gh_out(["gh", "api", f"repos/{repo}/actions/workflows/arm64-equal-pin.yml"]))
+          run = json.loads(gh_out(["gh", "api", f"repos/{repo}/actions/runs/{reuse_id}"]))
           event = json.loads(Path(os.environ["GITHUB_EVENT_PATH"]).read_text())
           default_branch = event["repository"]["default_branch"]
           if (run.get("workflow_id") != wf.get("id")
               or run.get("head_branch") != default_branch
               or run.get("status") != "completed"):
               raise SystemExit("Reuse run must be a completed default-branch External equal proof pins run")
-          jobs_raw = subprocess.check_output([
-              "gh", "api", "--paginate", f"repos/{repo}/actions/runs/{reuse_id}/jobs?filter=latest&per_page=100",
-              "--jq", f'.jobs[] | select(.name == "check-external-pin ({shard})" and .conclusion == "success") | .id',
-          ], text=True).strip()
-          if not jobs_raw:
-              print(f"Shard {shard} did not succeed in run {reuse_id}; running full verification.")
-              raise SystemExit(0)
           art_name = f"verified-lean-shard-{shard}"
+          avail_arts = set(gh_out([
+              "gh", "api", "--paginate", f"repos/{repo}/actions/runs/{reuse_id}/artifacts?per_page=100",
+              "--jq", ".artifacts[] | select(.expired == false) | .name",
+          ]).splitlines())
+          if art_name not in avail_arts:
+              print(f"Shard {shard} did not publish {art_name} in run {reuse_id}; running full verification.")
+              raise SystemExit(0)
           with tempfile.TemporaryDirectory() as tmp:
-              res = subprocess.run(["gh", "run", "download", reuse_id, "-R", repo, "-n", art_name, "-D", tmp])
-              if res.returncode != 0:
+              for attempt in range(5):
+                  res = subprocess.run(["gh", "run", "download", reuse_id, "-R", repo, "-n", art_name, "-D", tmp])
+                  if res.returncode == 0:
+                      break
+                  time.sleep(4 * (attempt + 1))
+              else:
                   print(f"Artifact {art_name} unavailable in run {reuse_id}; running full verification.")
                   raise SystemExit(0)
               tmp_path = Path(tmp)
