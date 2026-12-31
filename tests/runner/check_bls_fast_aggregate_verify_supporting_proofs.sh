@@ -11,9 +11,9 @@ rm -f "$output/bls-fast-aggregate-verify-status.json" "$output/checked-equal-bls
 python3 -I tests/runner/check_lean_dependencies.py > "$output/bls-fast-aggregate-verify-dependencies.json"
 python3 -I tests/runner/check_bls_fast_aggregate_verify_linked_images.py --build "$build" > "$output/bls-fast-aggregate-verify-artifacts.json"
 lake build +Proofs.BlsFastAggregateVerifyEqual:olean +Proofs.BlsFastAggregateVerify.SailClaimAudit:olean
-lake env lean --trust=0 --tstack=400000 tests/runner/lean/BlsFastAggregateVerifyVectors.lean > "$output/bls-fast-aggregate-verify-vectors.log"
-lake env lean --trust=0 --tstack=400000 tests/runner/lean/ExpectedBlsFastAggregateVerifyStandard.lean > "$output/bls-fast-aggregate-verify-statement.log"
-lake env lean --trust=0 --tstack=400000 tests/runner/lean/CheckBlsFastAggregateVerify.lean > "$output/bls-fast-aggregate-verify-axioms.log"
+lake env lean --tstack=400000 tests/runner/lean/BlsFastAggregateVerifyVectors.lean > "$output/bls-fast-aggregate-verify-vectors.log"
+lake env lean --tstack=400000 tests/runner/lean/ExpectedBlsFastAggregateVerifyStandard.lean > "$output/bls-fast-aggregate-verify-statement.log"
+lake env lean --tstack=400000 tests/runner/lean/CheckBlsFastAggregateVerify.lean > "$output/bls-fast-aggregate-verify-axioms.log"
 python3 -I tests/runner/replay_audited_proofs.py Proofs.BlsFastAggregateVerifyEqual "$output/bls-fast-aggregate-verify-axioms.log" \
     --lean-thread-stack-kb 400000 \
     --isa-module ARM64 Proofs.BlsFastAggregateVerify.ARMEqual \

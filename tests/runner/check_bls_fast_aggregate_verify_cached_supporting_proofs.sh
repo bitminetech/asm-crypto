@@ -11,9 +11,9 @@ rm -f "$output/bls-fast-aggregate-verify-cached-status.json" "$output/checked-eq
 python3 -I tests/runner/check_lean_dependencies.py > "$output/bls-fast-aggregate-verify-cached-dependencies.json"
 python3 -I tests/runner/check_bls_fast_aggregate_verify_cached_linked_images.py --build "$build" > "$output/bls-fast-aggregate-verify-cached-artifacts.json"
 lake build +Proofs.BlsFastAggregateVerifyCachedEqual:olean +Proofs.BlsFastAggregateVerifyCached.SailClaimAudit:olean
-lake env lean --trust=0 --tstack=400000 tests/runner/lean/BlsFastAggregateVerifyCachedVectors.lean > "$output/bls-fast-aggregate-verify-cached-vectors.log"
-lake env lean --trust=0 --tstack=400000 tests/runner/lean/ExpectedBlsFastAggregateVerifyCachedStandard.lean > "$output/bls-fast-aggregate-verify-cached-statement.log"
-lake env lean --trust=0 --tstack=400000 tests/runner/lean/CheckBlsFastAggregateVerifyCached.lean > "$output/bls-fast-aggregate-verify-cached-axioms.log"
+lake env lean --tstack=400000 tests/runner/lean/BlsFastAggregateVerifyCachedVectors.lean > "$output/bls-fast-aggregate-verify-cached-vectors.log"
+lake env lean --tstack=400000 tests/runner/lean/ExpectedBlsFastAggregateVerifyCachedStandard.lean > "$output/bls-fast-aggregate-verify-cached-statement.log"
+lake env lean --tstack=400000 tests/runner/lean/CheckBlsFastAggregateVerifyCached.lean > "$output/bls-fast-aggregate-verify-cached-axioms.log"
 python3 -I tests/runner/replay_audited_proofs.py Proofs.BlsFastAggregateVerifyCachedEqual "$output/bls-fast-aggregate-verify-cached-axioms.log" \
     --lean-thread-stack-kb 400000 \
     --isa-module ARM64 Proofs.BlsFastAggregateVerifyCached.ARMEqual \

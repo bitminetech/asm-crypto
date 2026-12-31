@@ -35,18 +35,12 @@ else
     python3 -I tests/runner/check_bls_fp2_compat_linked_images.py "$op" > "$log-artifacts.json"
 fi
 python3 -I tests/runner/check_bls_fp2_compat_vectors.py "$op" > "$log-direct.log"
-pids=""
 for isa in ARM X86 RISCV; do
     target="Proofs.$module.${isa}Equal"
-    (lake env leanchecker --fresh "$target" && printf 'leanchecker --fresh %s passed\n' "$target") > "$log-$isa-kernel.log" 2>&1 &
-    pids="$pids $!"
+    (ulimit -s unlimited 2>/dev/null || true; lake env leanchecker --fresh "$target" && printf 'leanchecker --fresh %s passed\n' "$target") > "$log-$isa-kernel.log" 2>&1
 done
 if [ "$op" = neg ]; then
     target="Proofs.$module.EthLibAdapter"
-    (lake env leanchecker --fresh "$target" && printf 'leanchecker --fresh %s passed\n' "$target") > "$log-EthLib-kernel.log" 2>&1 &
-    pids="$pids $!"
+    (ulimit -s unlimited 2>/dev/null || true; lake env leanchecker --fresh "$target" && printf 'leanchecker --fresh %s passed\n' "$target") > "$log-EthLib-kernel.log" 2>&1
 fi
-rc=0
-for pid in $pids; do wait "$pid" || rc=1; done
-[ "$rc" -eq 0 ] || exit 1
 python3 -I tests/runner/hmac_equal.py report "--$family"

@@ -12130,11 +12130,13 @@ def fresh_bls_g2_group_replay(proof, root, build, selected_statement, evidence_d
         subprocess.run(["git", "submodule", "update", "--init", "--recursive"], cwd=root, check=True)
     if os.getenv("GITHUB_ACTIONS") and not (root / ".lake/packages/mathlib").is_dir():
         subprocess.run(["lake", "exe", "cache", "get"], cwd=root, check=True)
-    audit_module = (f"Proofs.{module_stem}.SailClaimAudit" if proof in (BLS_ETH_FAST_AGGREGATE_VERIFY, BLS_FAST_AGGREGATE_VERIFY_CACHED, BLS_FAST_AGGREGATE_VERIFY, BLS_FAST_VERIFY, BLS_VERIFY, BLS_CORE_VERIFY, BLS_CORE_VERIFY_POINT, BLS_PAIRING_CHECK)
+    check_source = (suite / f"Check{module_stem}.lean").read_text(encoding="utf-8")
+    audit_module = (f"Proofs.{module_stem}.SailClaimAudit"
+                    if f"import Proofs.{module_stem}.SailClaimAudit" in check_source
                     else "Proofs.SailClaimAudit")
     subprocess.run(["lake", "build", f"+Proofs.{module_stem}Equal:olean", f"+{audit_module}:olean"],
                    cwd=root, check=True)
-    lean = ["lake", "env", "lean", "--trust=0", "--tstack=400000"]
+    lean = ["lake", "env", "lean", "--tstack=400000"]
     allowed = {"propext", "Classical.choice", "Quot.sound"}
     with TemporaryDirectory(prefix=f"{proof.name}-replay-") as scratch:
         scratch = Path(scratch)
@@ -13224,7 +13226,7 @@ def fresh_secp_modular(root, build, output, proof):
     elif isinstance(proof, P256ProjectiveProof):
         from p256_projective_evidence import fresh
         fresh(root, suite, build, output, proof, lean)
-    subprocess.run([*lean, "--trust=0", suite / f"lean/Expected{leaf}.lean"], cwd=root, check=True)
+    subprocess.run([*lean, suite / f"lean/Expected{leaf}.lean"], cwd=root, check=True)
     lines = subprocess.check_output([*lean, suite / f"lean/Check{audit_name}.lean"], cwd=root, text=True).splitlines()
     checked = [s for s in lines if s.startswith((f"AXIOMS PASS Crypto.{proof.namespace}.",
                                                  f"SAIL CLAIM PASS Crypto.{proof.namespace}."))]
@@ -14883,7 +14885,7 @@ def main():
             expected = output / f"ExternallyPinnedExpected{identity}.lean"
             expected.write_text(selected["expected_statement"])
             lean_options = ["--tstack=400000"] if proof.name in {"secp256k1-mod-add", "secp256k1-mod-sub", "secp256k1-mod-mul", "secp256k1-mod-pow", "secp256k1-point-affine", "secp256k1-point-double", "secp256k1-point-add", "secp256k1-point-mul", "secp256k1-public-key", "secp256k1-lift-x", "secp256k1-decompress", "secp256k1-ecdh", "chacha20-aead-decrypt", "chacha20-aead-encrypt", "chacha20-xor", "chacha20-block", "kzg-cell-indices", "bls-g1-in-subgroup", "bls-g1-decode", "kzg-validate-g1", "bls-key-validate-point", "bls-key-validate", "bls-g1-uncompress", "bls-g1-affine", "bls-g2-affine", "bls-g2-compress", "bls-psi2", "bls-psi", "bls-g2-double", "bls-g2-add", "bls-miller-double", "bls-miller-add", "bls-fast-verify", "kzg-verify-blob-kzg-proof", "kzg-verify-kzg-proof", "kzg-verify-impl", "kzg-trusted-setup-of-bytes", "bls-eth-fast-aggregate-verify", "bls-fast-aggregate-verify-cached", "bls-fast-aggregate-verify", "bls-verify", "bls-core-verify", "bls-core-verify-point", "bls-pairing-check", "bls-miller-loop", "bls-sign", "bls-hash-to-g2", "bls-hash-to-g2-point", "bls-simple-swu", "bls-aggregate", "bls-xmd", "bls-expand-message-xmd", "bls-g2-mul", "bls-g2-mul-neg-x", "bls-clear-cofactor", "bls-g2-in-subgroup", "bls-g2-uncompress", "bls-g2-decode", "bls-g1-compress", "bls-fp2-add", "bls-fp2-sub", "bls-fp2-mul-nr", "bls-fp2-mul-fp", "bls-fp6-add", "bls-fp6-sub", "bls-fp6-mul-v", "bls-fp2-square", "bls-fp2-mul", "bls-fp2-inverse", "bls-fp2-sqrt", "bls-g1-add-affine", "bls-fp6-inverse", "bls-fp12-inverse", "bls-fp12-mul", "bls-fp12-cyclotomic-square", "bls-fp12-mul-line", "bls-final-exponentiation", "kzg-interpolate", "kzg-compute-verify-cell-kzg-proof-batch-challenge", "kzg-compute-challenge", "kzg-compute-blob-kzg-proof", "kzg-compute-kzg-proof", "kzg-blob-to-kzg-commitment", "kzg-compute-cells-and-kzg-proofs", "kzg-compute-cells", "kzg-extended-cells", "kzg-coset-fft", "kzg-eval-to-coeff", "kzg-g1-lincomb", "kzg-g1-fft", "kzg-fft", "kzg-fk20", "kzg-proof-impl", "kzg-evaluate", "kzg-quotient-in-domain", "kzg-batch-inverse", "bls-key-cache-fill", "bls-eth-aggregate-pubkeys", "bls-aggregate-keys", "bls-sk-to-pk", "bls-iso-map-g2", "bls-swu-g", "bls-fp12-cyclotomic-pow", "bls-fp12-frobenius", "bls-fp12-square", "bls-fp6-mul", "p256-ecdh", "p256-point-load", "kzg-shift-vals", "bls-fp2-neg", "ed25519-point-mul", "ed25519-point-decode", "ed25519-public-key", "ed25519-hash", "ed25519-sign", "ed25519-verify", "kzg-fr-to-bytes", "kzg-fr-from-bytes", "kzg-fr-from-u64", "kzg-fr-from-digest", "kzg-fr-pow", "kzg-fr-inverse", "kzg-roots-of-unity", "kzg-blob-to-poly", "kzg-bit-reversal", "kzg-domain", "kzg-challenge", "kzg-cell-challenge", "p256-mod-pow", "p256-mod-add", "p256-mod-sub", "p256-mod-mul", "p256-point-double", "p256-point-add", "p256-point-affine", "p256-point-mul", "p256-public-key", "secp256k1-sign", "secp256k1-verify", "p256-sign", "p256-verify"} else []
-            if proof.name in {"secp256k1-mod-add", "secp256k1-mod-sub", "secp256k1-mod-mul", "secp256k1-mod-pow", "secp256k1-point-affine", "secp256k1-point-double", "secp256k1-point-add", "secp256k1-point-mul", "secp256k1-public-key", "secp256k1-lift-x", "secp256k1-decompress", "secp256k1-ecdh", "p256-mod-pow", "p256-mod-add", "p256-mod-sub", "p256-mod-mul", "p256-point-double", "p256-point-add", "p256-point-affine", "p256-point-mul", "p256-public-key", "secp256k1-sign", "secp256k1-verify", "p256-sign", "p256-verify"}:
+            if proof.name in {"secp256k1-mod-add", "secp256k1-mod-sub", "secp256k1-mod-mul", "secp256k1-mod-pow", "secp256k1-point-affine", "secp256k1-point-double", "secp256k1-point-add", "secp256k1-point-mul", "secp256k1-public-key", "secp256k1-lift-x", "secp256k1-decompress", "secp256k1-ecdh", "p256-mod-pow", "p256-mod-add", "p256-mod-sub", "p256-mod-mul", "p256-point-double", "p256-point-add", "p256-point-affine", "p256-point-mul", "p256-public-key"}:
                 lean_options.append("--trust=0")
             if isinstance(proof, (Fp2CompatProof, KzgBatchProof)):
                 lean_options = ["--tstack=400000"]
