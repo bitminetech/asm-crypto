@@ -29,7 +29,7 @@ runs:
         rm -rf "$out"
         mkdir -p "$out"
         git rev-parse HEAD > "$out/commit"
-        ulimit -s 524288
+        ulimit -Ss 524288
         python3 -I tests/runner/check_lean_dependencies.py > /dev/null
         if [[ "$MODE" == "audited" ]]; then
           case "$FAMILY" in
@@ -73,7 +73,7 @@ runs:
           LEAN_PATH=$(lake env printenv LEAN_PATH)
           export LEAN_PATH
           (
-            ulimit -s unlimited || exit 1
+            ulimit -Ss unlimited || ulimit -Ss 524288 || exit 1
             leanchecker --fresh "$target" || exit 1
             printf 'leanchecker --fresh %s passed\n' "$target"
           ) > "$out/kernel.log" 2>&1 || { cat "$out/kernel.log" >&2; exit 1; }
@@ -83,7 +83,7 @@ runs:
           LEAN_PATH=$(lake env printenv LEAN_PATH)
           export LEAN_PATH
           (
-            ulimit -s unlimited || exit 1
+            ulimit -Ss unlimited || ulimit -Ss 524288 || exit 1
             leanchecker --fresh "$target" || exit 1
             printf 'leanchecker --fresh %s passed\n' "$target"
           ) > "$out/kernel.log" 2>&1 || { cat "$out/kernel.log" >&2; exit 1; }

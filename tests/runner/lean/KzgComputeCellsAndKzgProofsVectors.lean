@@ -35,6 +35,24 @@ def sampleBlob (sample : Nat) : IO Blob := do
   if h : data.data.size = 131072 then return ⟨data.data,h⟩
   throw (IO.userError "unexpected blob length")
 
+private def encodeSample (setup : TrustedSetup) (sample : Nat) : IO ByteArray := do
+  let blob ← sampleBlob sample
+  let okResult := reference required setup blob
+  let mut data := ByteArray.empty
+  for capacity in [8, required - 1, required, required + 8] do
+    let (status, cells) :=
+      if capacity < required then reference capacity setup blob else okResult
+    data := data ++ ByteArray.mk (toLE 8 capacity).toArray
+    data := data.push (UInt8.ofNat status.toNat)
+    data := data ++ ByteArray.mk blob.toArray
+    if let some (result, proofs) := cells then
+      unless result.size == 128 && proofs.size == 128 do throw (IO.userError "unexpected cell count")
+      for cell in result do
+        data := data ++ ByteArray.mk cell.toArray
+      for proof in proofs do
+        data := data ++ ByteArray.mk proof.bytes.toArray
+  return data
+
 def main (args : List String) : IO Unit := do
   let [path] := args | throw (IO.userError "expected destination for packed vectors")
   let mut data := ByteArray.empty
@@ -43,17 +61,9 @@ def main (args : List String) : IO Unit := do
   for p in setup.g1Monomial.toArray do
     for x in [p.x,p.y,p.z] do
       data := data ++ ByteArray.mk (toLE 48 (fromFp x)).toArray
-  for sample in [0:7] do
-    let blob ← sampleBlob sample
-    for capacity in [8, required - 1, required, required + 8] do
-      let (status, cells) := reference capacity setup blob
-      data := data ++ ByteArray.mk (toLE 8 capacity).toArray
-      data := data.push (UInt8.ofNat status.toNat)
-      data := data ++ ByteArray.mk blob.toArray
-      if let some (result, proofs) := cells then
-        unless result.size == 128 && proofs.size == 128 do throw (IO.userError "unexpected cell count")
-        for cell in result do
-          data := data ++ ByteArray.mk cell.toArray
-        for proof in proofs do
-          data := data ++ ByteArray.mk proof.bytes.toArray
+  let tasks ← (List.range 7).mapM fun sample =>
+    IO.asTask (prio := Task.Priority.dedicated) (encodeSample setup sample)
+  for task in tasks do
+    let chunk ← IO.ofExcept task.get
+    data := data ++ chunk
   IO.FS.writeBinFile path data

@@ -15,11 +15,11 @@ run_cmd do
     let forbidden := axioms.filter fun axiomName => !allowed.contains axiomName
     unless forbidden.isEmpty && axioms.size == allowed.size do
       throwError "Forbidden axioms in {name}: {forbidden}"
-    logInfo m!"AXIOMS PASS {name}: {axioms}"
+    logInfo m!"AXIOMS PASS {name}: {toString axioms.toList}"
   Crypto.BlsFastAggregateVerify.SailClaimAudit.check ``Crypto.BlsFastAggregateVerify.RISCV64.bls_fast_aggregate_verify.equal
   for name in #[``Crypto.BlsFastAggregateVerify.ARM64.Stages.Call.realize,
       ``Crypto.BlsXmd.ARM64.Schedule.preservesFPCR] do
     let axioms ← collectAxioms name
     unless axioms.all allowed.contains do
-      throwError "Forbidden axioms in {name}: {axioms}"
-    logInfo m!"FPCR FRAME PASS {name}: {axioms}"
+      throwError "Forbidden axioms in {name}: {toString axioms.toList}"
+    logInfo m!"FPCR FRAME PASS {name}: {toString axioms.toList}"
